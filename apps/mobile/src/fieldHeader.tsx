@@ -1,3 +1,4 @@
+import { koreanFace } from "./monoTextModel";
 import React, { useEffect, useRef, useState } from "react";
 import { fieldFonts } from "./fieldFonts";
 import { AccessibilityInfo, Animated, Easing, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
@@ -57,9 +58,9 @@ export function FieldHeader({ model, testID }: Readonly<{ model: FieldHeaderMode
   const onLayout = (event: LayoutChangeEvent) => setWidth(Math.round(event.nativeEvent.layout.width));
   return <View style={styles.shell} testID={testID} accessibilityRole="summary" accessibilityLabel={`${fieldWord(model.eyebrow)} ${fieldWord(model.statusWord)}. ${model.headline.replace("\n", " ")}. ${model.detail}`}>
     <View style={styles.statusRow}>
-      <Text style={styles.eyebrow}>{fieldWord(model.eyebrow)}</Text>
+      <Text style={[styles.eyebrow, koreanFace(fieldWord(model.eyebrow))]}>{fieldWord(model.eyebrow)}</Text>
       <View style={[styles.dot, { backgroundColor: tone }]} />
-      <Text style={[styles.status, { color: tone }]} testID={`${testID}-status`}>{fieldWord(model.statusWord)}</Text>
+      <Text style={[styles.status, { color: tone }, koreanFace(fieldWord(model.statusWord))]} testID={`${testID}-status`}>{fieldWord(model.statusWord)}</Text>
     </View>
     <View style={styles.field} onLayout={onLayout}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: presence, transform: [{ scale: spread }] }]}>
@@ -72,7 +73,7 @@ export function FieldHeader({ model, testID }: Readonly<{ model: FieldHeaderMode
     <Text style={styles.headline} testID={`${testID}-headline`}>{model.headline}</Text>
     <Text style={styles.detail}>{model.detail}</Text>
     <View style={styles.facts}>
-      {model.facts.map((fact) => <View key={fact.label} style={styles.fact}><Text style={styles.factLabel}>{fact.label}</Text><Text style={styles.factValue} numberOfLines={1}>{fact.value}</Text></View>)}
+      {model.facts.map((fact) => <View key={fact.label} style={styles.fact}><Text style={[styles.factLabel, koreanFace(fact.label)]}>{fact.label}</Text><Text style={[styles.factValue, koreanFace(fact.value)]} numberOfLines={1}>{fact.value}</Text></View>)}
     </View>
   </View>;
 }

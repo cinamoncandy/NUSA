@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
+import { MonoText } from "./monoText";
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
 import type { LiveGateSummary } from "./liveGateModel";
 import { gateDotKind, type GateDotKind } from "./gateDotsModel";
-import { fieldFonts } from "./fieldFonts";
 import { calmColors } from "./uiKitModel";
 import { readableFont } from "./designSystem";
 
@@ -46,14 +46,14 @@ export function GateDots({ gates, reducedMotion }: { readonly gates: LiveGateSum
   const gate = gates.gates[index];
   return <View testID="safety-gate-dots">
     <View style={styles.head}>
-      <Text style={[fieldFonts.mono, styles.count]} accessibilityLabel={`관문 ${gates.total}개 중 ${gates.passed}개 통과`}>{gates.passed} / {gates.total}</Text>
+      <MonoText style={styles.count} accessibilityLabel={`관문 ${gates.total}개 중 ${gates.passed}개 통과`}>{gates.passed} / {gates.total}</MonoText>
       <Text style={styles.note}>통과해도 실거래는 켜지지 않아요</Text>
     </View>
     <View style={styles.row}>
       {gates.gates.map((g, i) => <Dot key={g.id} kind={gateDotKind(g.state)} index={i} reducedMotion={reducedMotion} selected={i === index} label={`${g.title}, ${WORD[g.state]}`} onPress={() => setPickedId(g.id)} />)}
     </View>
     {gate == null ? null : <View style={styles.reason} testID="safety-gate-reason" accessibilityLiveRegion="polite">
-      <View style={styles.reasonHead}><Text style={styles.title}>{gate.title}</Text><Text style={[fieldFonts.mono, styles.state, gate.state === "PASS" ? null : styles.stateOpen]}>{WORD[gate.state]}</Text></View>
+      <View style={styles.reasonHead}><Text style={styles.title}>{gate.title}</Text><MonoText style={[styles.state, gate.state === "PASS" ? null : styles.stateOpen]}>{WORD[gate.state]}</MonoText></View>
       <Text style={styles.detail}>{gate.detail}</Text>
     </View>}
   </View>;

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { MonoText } from "./monoText";
 import { DotSphere } from "./dotSphere";
 import { CornerSphere, CORNER_SPHERE_RESERVE } from "./cornerSphere";
 import { IslandWidth } from "./islandWidth";
@@ -13,7 +14,6 @@ import { InstrumentHero, PressScale, Reveal, SectionLabel, useReducedMotion } fr
 import { CalmRow, CalmTiles } from "./uiKit";
 import { calmColors, calmToneColor, type CalmTone } from "./uiKitModel";
 import { readableFont } from "./designSystem";
-import { fieldFonts } from "./fieldFonts";
 import type { FuturesBar } from "./futuresScreenModel";
 
 /** "선물" — display-only paper futures status. `futures` is the server's futures snapshot; null/absent shows an honest "not started". */
@@ -31,14 +31,14 @@ export function FuturesView({ futures = null }: Readonly<{ futures?: unknown }>)
   ];
   return <AiShell chip={futuresScreenChip(model.started, preview, model.resting)}><ScrollView style={styles.screen} contentContainerStyle={styles.content} testID="futures-view">
     {model.started
-      ? <InstrumentHero index="04 / 선물" lines={[{ text: model.headline[0] }, { text: model.headline[1] }]} />
+      ? <InstrumentHero index="선물" lines={[{ text: model.headline[0] }, { text: model.headline[1] }]} />
       : <View style={styles.heroWrap}>
-        <InstrumentHero index="04 / 선물" reserve={CORNER_SPHERE_RESERVE} lines={[{ text: model.headline[0] }, { text: model.headline[1], amber: true }]} />
+        <InstrumentHero index="선물" reserve={CORNER_SPHERE_RESERVE} lines={[{ text: model.headline[0] }, { text: model.headline[1], amber: true }]} />
         <View style={styles.heroSphere} pointerEvents="none"><CornerSphere testID="futures-empty-sphere" /></View>
       </View>}
     <View style={styles.sub}><SectionLabel left={model.sub} /></View>
     {model.started ? <IslandWidth>{(w) => <DotSphere live={false} lastMarketEventAt={null} width={Math.min(w, 260)} reducedMotion={reduced} testID="futures-sphere" />}</IslandWidth> : null}
-    {preview ? <View style={styles.banner} testID="futures-preview-banner" accessible accessibilityLabel="예시 데이터예요. 실제 거래가 아니에요"><Text style={[fieldFonts.mono, styles.bannerText]}>예시 데이터 · 실제 거래가 아니에요</Text></View> : null}
+    {preview ? <View style={styles.banner} testID="futures-preview-banner" accessible accessibilityLabel="예시 데이터예요. 실제 거래가 아니에요"><MonoText style={styles.bannerText}>예시 데이터 · 실제 거래가 아니에요</MonoText></View> : null}
     {sections.map((s, g) => <Reveal key={s.title} index={g} reducedMotion={reduced} style={styles.group}>
       <SectionLabel left={s.title} right={`${s.rows.length}`} />
       {s.title === "상태" ? <CalmTiles rows={s.rows} testID="futures-status-tiles" /> : s.rows.map((row, i) => <View key={`${i}-${row.label}`}>
@@ -51,13 +51,13 @@ export function FuturesView({ futures = null }: Readonly<{ futures?: unknown }>)
       {model.reasons.length === 0
         ? <Text style={styles.none} testID="futures-reasons-empty">이유 기록이 없어요. 서버가 남긴 이유만 보여주고, 짐작해서 채우지 않아요.</Text>
         : model.reasons.map((r, i) => <View key={`${i}-${r.title}-${r.time}`} style={styles.why} testID="futures-reason" accessible accessibilityLabel={`${r.time} ${r.title}. 전략 ${r.strategy}. ${r.signal ?? ""} 통과 ${r.checks.filter((c) => c.passed).length}개${r.checks.some((c) => !c.passed) ? `, 실패: ${r.checks.filter((c) => !c.passed).map((c) => c.label).join(", ")}` : ""}`}>
-          <Text style={[fieldFonts.mono, styles.whyTime]}>{r.time} · {r.title}</Text>
+          <MonoText style={styles.whyTime}>{r.time} · {r.title}</MonoText>
           <Text style={styles.whyLine}>전략 {r.strategy}{r.signal ? ` · ${r.signal}` : ""}</Text>
-          <View style={styles.chips}>{r.checks.map((c, ci) => <Text key={`${ci}-${c.label}`} style={[fieldFonts.mono, styles.chip, c.passed ? styles.chipPass : styles.chipFail]}>{c.label} {c.passed ? "통과" : "실패"}</Text>)}</View>
+          <View style={styles.chips}>{r.checks.map((c, ci) => <MonoText key={`${ci}-${c.label}`} style={[styles.chip, c.passed ? styles.chipPass : styles.chipFail]}>{c.label} {c.passed ? "통과" : "실패"}</MonoText>)}</View>
         </View>)}
     </Reveal>
     <PressScale accessibilityRole="button" accessibilityLabel={preview ? "실제 화면으로 돌아가기" : "예시 화면 보기"} onPress={() => setPreview((v) => !v)} style={styles.previewBtn} testID="futures-preview-toggle">
-      <Text style={[fieldFonts.mono, styles.previewText]}>{preview ? "실제 화면으로 돌아가기" : "예시 화면 보기"}</Text>
+      <MonoText style={styles.previewText}>{preview ? "실제 화면으로 돌아가기" : "예시 화면 보기"}</MonoText>
     </PressScale>
   </ScrollView></AiShell>;
 }

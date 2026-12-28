@@ -1,4 +1,6 @@
+import { koreanFace } from "./monoTextModel";
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { MonoText } from "./monoText";
 import type { AmbientTone } from "./sparklineModel";
 import { Animated, Easing, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { Canvas, Group, LinearGradient, Points, RadialGradient, Rect, RoundedRect, Skia, vec } from "@shopify/react-native-skia";
@@ -89,8 +91,8 @@ export function GlassEdge({ radius }: { readonly radius: number }) {
 /** The small mono label inside a panel, with an optional right-hand value. */
 export function PanelLabel({ left, right = null, rightColor }: { readonly left: string; readonly right?: string | null; readonly rightColor?: string }) {
   return <View style={styles.panelLabel}>
-    <Text style={[fieldFonts.mono, styles.panelLabelText]} numberOfLines={1}>{left}</Text>
-    {right == null ? null : <Text style={[fieldFonts.mono, styles.panelLabelText, rightColor ? { color: rightColor } : null]}>{right}</Text>}
+    <MonoText style={styles.panelLabelText} numberOfLines={1}>{left}</MonoText>
+    {right == null ? null : <MonoText style={[styles.panelLabelText, rightColor ? { color: rightColor } : null]}>{right}</MonoText>}
   </View>;
 }
 
@@ -110,7 +112,7 @@ export function AiStatusChip({ text, live, reducedMotion, testID = "ai-status-ch
   const color = live ? aiIslandPalette.accentEnd : aiIslandPalette.label;
   return <View testID={testID} style={[styles.chip, live ? styles.chipLive : styles.chipIdle]} accessible accessibilityLabel={text}>
     <Animated.View style={[styles.chipDot, { backgroundColor: color, opacity: v, transform: [{ scale: v.interpolate({ inputRange: [0.3, 1], outputRange: [0.6, 1] }) }] }]} />
-    <Text style={[fieldFonts.mono, styles.chipText, { color }]} numberOfLines={1}>{text}</Text>
+    <MonoText style={[styles.chipText, { color }]} numberOfLines={1}>{text}</MonoText>
   </View>;
 }
 
@@ -126,7 +128,7 @@ function TraceLabel({ step, index, reducedMotion }: { readonly step: TraceStep; 
     anim.start();
     return () => anim.stop();
   }, [step.state, target, index, reducedMotion, v]);
-  return <Animated.Text style={[fieldFonts.mono, styles.traceLabel, step.state === "BROKEN" ? styles.traceBroken : step.state === "AHEAD" ? styles.traceAhead : null, { opacity: v }]}>{step.label}</Animated.Text>;
+  return <Animated.Text style={[fieldFonts.mono, styles.traceLabel, step.state === "BROKEN" ? styles.traceBroken : step.state === "AHEAD" ? styles.traceAhead : null, { opacity: v }, koreanFace(step.label)]}>{step.label}</Animated.Text>;
 }
 
 export function StageTrace({ steps, testID = "stage-trace" }: { readonly steps: readonly TraceStep[]; readonly testID?: string }) {

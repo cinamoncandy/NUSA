@@ -65,7 +65,7 @@ test("market ripples never push out a fill that is still on the water", () => {
   assert.ok(w.pushRipple(fills, w.tickRipple(50, 50)).every((r) => r.kind === "FILL"), "a tick finds no room among four fills");
 });
 
-test("source pin: ripples come only from real server advances, frames run only while one is alive, and the sphere is untouched", () => {
+test("source pin: ripples come only from real server advances, frames run only while one is alive, and the sphere does not depend on them", () => {
   const src = read("waterRipple.tsx"), now = read("instrumentNow.tsx");
   assert.match(src, /const animate = live && reducedMotion === false;/, "still without live data, before the OS answers and under reduce-motion");
   assert.match(src, /marketTickAdvanced\(previousMarket\.current, lastMarketEventAt\)/);
@@ -75,5 +75,5 @@ test("source pin: ripples come only from real server advances, frames run only w
   assert.doesNotMatch(src + read("waterRippleModel.ts"), /Math\.random|setInterval|fetch\(/);
   assert.ok(now.indexOf("<WaterRipple ") < now.indexOf("<DotSphere "), "the water is behind the sphere");
   assert.match(now, /<WaterRipple [^\n]*fillCount=\{fresh \? fillCount : null\}/);
-  assert.doesNotMatch(read("dotSphere.tsx"), /[Ww]ater/);
+  assert.doesNotMatch(read("dotSphere.tsx"), /waterRipple/i, "the sphere does not depend on the water drawing");
 });

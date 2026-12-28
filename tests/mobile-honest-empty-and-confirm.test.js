@@ -47,8 +47,11 @@ test("the monitor shows the result only through the known values", () => {
 });
 
 test("records entries whose screen has no content say so", () => {
-  const items = RECORDS_GROUPS.flatMap((group) => group.items);
-  const notReady = items.filter((item) => /^준비 중/.test(item.hint)).map((item) => item.destination).sort();
+  const last = RECORDS_GROUPS.at(-1);
+  assert.equal(last.title, "준비 중", "they stand together at the end");
+  const notReady = last.items.map((item) => item.destination).sort();
+  for (const group of RECORDS_GROUPS.slice(0, -1)) for (const item of group.items) assert.notEqual(item.hint, "", item.title);
+  assert.match(src("recordsView.tsx"), /준비 중이라 아직 볼 내용이 없어요/, "a screen reader hears it on each entry");
   assert.deepEqual(notReady, ["Help", "Risk", "Strategies", "SystemStatus"]);
   // When one of these screens gets real content, this fails so the hint is updated with it.
   assert.match(fs.readFileSync(path.join(root, "apps/mobile/App.tsx"), "utf8"), /<StrategiesView presentation=\{\{ champion: null, challenger: null, evidenceStatus: "UNAVAILABLE" \}\} \/>/);

@@ -6,13 +6,15 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), "utf8");
 
-test("HOME uses one canonical Intelligence OS authority rail instead of the legacy global shell header", () => {
+test("HOME uses one canonical Intelligence OS authority rail under the shared NUSA bar", () => {
   const app = read("apps/mobile/App.tsx");
   const home = read("apps/mobile/src/homeView.tsx");
   const os = read("apps/mobile/src/intelligenceOs.tsx");
 
-  assert.match(app, /const homeShellActive = utilityView === null && detailSurface === null && activeTab === "Home"/);
-  assert.match(app, /\{!homeShellActive \? <View style=\{\[styles\.header/);
+  // Owner 2026-12-28: every tab has the same top, so the NUSA bar is no longer left out on HOME.
+  assert.doesNotMatch(app, /homeShellActive/);
+  assert.match(app, /\n    <View style=\{\[styles\.header, /);
+  assert.ok(app.indexOf("<View style={[styles.header, ") < app.indexOf("<SafetyLine "), "the bar, then the safety line");
   assert.match(home, /testID="home-status-rail"/);
   assert.match(home, /testID="home-master-rail"/);
   assert.match(home, /PAPER ONLY/);

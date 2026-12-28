@@ -1,3 +1,4 @@
+import { koreanFace } from "./monoTextModel";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { StatusChip, type StatusTone } from "./components";
@@ -12,7 +13,7 @@ export function ScreenHeader({ eyebrow, title, description, statusLabel, statusT
   return <View style={[styles.screenHeader, sphere ? styles.screenHeaderSphere : null]}>
     {sphere ? <CornerSphere testID="screen-header-sphere" /> : null}
     <View style={[styles.screenHeaderCopy, sphere ? styles.screenHeaderCopySphere : null]}>
-      {eyebrow ? <Text style={[styles.eyebrow, { color: theme.colors.primary }]}>{eyebrow}</Text> : null}
+      {eyebrow ? <Text style={[styles.eyebrow, { color: theme.colors.primary }, koreanFace(eyebrow)]}>{eyebrow}</Text> : null}
       <Text style={[styles.title, { color: theme.colors.text }]}>{title}</Text>
       {description ? <Text style={[styles.description, { color: theme.colors.textMuted }]}>{description}</Text> : null}
     </View>

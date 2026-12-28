@@ -1,3 +1,4 @@
+import { koreanFace } from "./monoTextModel";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { fieldFonts } from "./fieldFonts";
@@ -20,7 +21,7 @@ export function CalmHeadline({ tone, text, sub }: Readonly<{ tone: CalmTone; tex
 export function CalmStats({ items }: Readonly<{ items: readonly { label: string; value: string; tone?: CalmTone }[] }>) {
   return <View style={styles.stats}>
     {items.map((item, index) => <View key={item.label} style={[styles.stat, index > 0 && styles.statDivider]}>
-      <Text style={[styles.statValue, fieldFonts.monoMedium, { color: calmToneColor(item.tone ?? "NORMAL") }]}>{item.value}</Text>
+      <Text style={[styles.statValue, fieldFonts.monoMedium, { color: calmToneColor(item.tone ?? "NORMAL") }, koreanFace(item.value)]}>{item.value}</Text>
       <Text style={styles.statLabel}>{item.label}</Text>
     </View>)}
   </View>;

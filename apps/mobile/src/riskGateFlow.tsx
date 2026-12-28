@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { MonoText } from "./monoText";
 import { Animated, Easing, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import { calmColors } from "./uiKitModel";
 import { readableFont } from "./designSystem";
@@ -106,10 +107,10 @@ function Rail({ width, gate, reducedMotion }: { readonly width: number; readonly
     <Animated.View style={[styles.halo, { left: xg - 9, opacity: reducedMotion !== false ? 0.3 : beat.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.2, 0.5, 0.2] }) }]} />
     <View style={[styles.gate, { left: xg - 2.5 }]} />
     {reducedMotion !== false ? null : <Animated.View style={[styles.ring, { left: xg - 14, opacity: beat.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0.9, 0.6, 0] }), transform: [{ scale: beat.interpolate({ inputRange: [0, 1], outputRange: [0.4, 2.2] }) }] }]} />}
-    <Text style={[fieldFonts.mono, styles.cap, { left: x0 }]}>판단</Text>
-    <Text style={[fieldFonts.mono, styles.cap, styles.center, { left: x1 - 50 }]}>매수 신호</Text>
-    <Text style={[fieldFonts.mono, styles.cap, styles.center, styles.amber, { left: xg - 50, top: 10 }]}>위험 단계</Text>
-    <Text style={[fieldFonts.mono, styles.cap, styles.right, { left: x3 - 100 }]}>주문</Text>
+    <MonoText style={[styles.cap, { left: x0 }]}>판단</MonoText>
+    <MonoText style={[styles.cap, styles.center, { left: x1 - 50 }]}>매수 신호</MonoText>
+    <MonoText style={[styles.cap, styles.center, styles.amber, { left: xg - 50, top: 10 }]}>위험 단계</MonoText>
+    <MonoText style={[styles.cap, styles.right, { left: x3 - 100 }]}>주문</MonoText>
     <Text style={[fieldFonts.displayStrong, styles.val, { left: x0 }]}>{num(gate.decisions)}</Text>
     <Text style={[fieldFonts.displayStrong, styles.val, styles.center, { left: x1 - 50 }]}>{num(gate.signals)}</Text>
     <Text style={[fieldFonts.displayStrong, styles.val, styles.center, styles.amber, { left: xg - 50 }, waitLabel.length > 7 ? styles.valSmall : null]} numberOfLines={1}>{waitLabel}</Text>
@@ -145,10 +146,10 @@ function DayRuler({ day, width, reducedMotion }: { readonly day: NonNullable<Ris
     <Animated.View style={[styles.rSeg, { left: xs, width: Math.max(1, xn - xs), backgroundColor: calmColors.attention, transformOrigin: "left", transform: [{ scaleX: grow }] }]} />
     {Array.from({ length: dashes }, (_, i) => <View key={i} style={[styles.rDash, { left: xn + 4 + i * 6 }]} />)}
     <View style={[styles.rFlag, { left: xs }]} />
-    <Text style={[fieldFonts.mono, styles.rFlagText, { left: stopLabelLeft }]}>{`${hhmm(day.stop)} 한도`}</Text>
+    <MonoText style={[styles.rFlagText, { left: stopLabelLeft }]}>{`${hhmm(day.stop)} 한도`}</MonoText>
     <View style={[styles.rNow, { left: xn - 5, top: nowBelow ? 50 : 26, transform: [{ rotate: nowBelow ? "225deg" : "45deg" }] }]} />
-    <Text style={[fieldFonts.mono, styles.rNowText, { left: Math.min(Math.max(0, xn - 30), width - 60), top: nowBelow ? 58 : 10 }]}>지금</Text>
-    {[0, 6, 12, 18, 24].filter((h) => !nowBelow || Math.abs((h / 24) * width - xn) > 34).map((h) => <Text key={h} style={[fieldFonts.mono, styles.rHour, { left: Math.min(width - 16, Math.max(0, (h / 24) * width - 7)) }]}>{String(h).padStart(2, "0")}</Text>)}
+    <MonoText style={[styles.rNowText, { left: Math.min(Math.max(0, xn - 30), width - 60), top: nowBelow ? 58 : 10 }]}>지금</MonoText>
+    {[0, 6, 12, 18, 24].filter((h) => !nowBelow || Math.abs((h / 24) * width - xn) > 34).map((h) => <MonoText key={h} style={[styles.rHour, { left: Math.min(width - 16, Math.max(0, (h / 24) * width - 7)) }]}>{String(h).padStart(2, "0")}</MonoText>)}
   </View>;
 }
 

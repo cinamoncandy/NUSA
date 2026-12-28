@@ -23,8 +23,9 @@ test("the launcher drawables are exactly what the lattice icon generator writes 
   assert.deepEqual(files.map((f) => read(`${res}/${f}`)), before, "regenerate with node scripts/generate-lattice-icon.js");
 });
 
-test("the brand row and learning cards carry the island mark; learning cards keep no aura parts", () => {
-  assert.match(read("apps/mobile/src/nowView.tsx"), /<View style=\{styles\.brandLeft\}><IslandMark size=\{18\} \/><Text style=\{styles\.brand\}>NUSA<\/Text><\/View>/);
+test("the learning cards carry the island mark and 지금 has no second brand row; learning cards keep no aura parts", () => {
+  // Owner 2026-12-28: the shared NUSA bar names the app on every tab, so 지금 has no second brand row.
+  assert.doesNotMatch(read("apps/mobile/src/nowView.tsx"), /IslandMark|>NUSA</);
   const learning = read("apps/mobile/src/learningPanels.tsx");
   assert.equal((learning.match(/<Deco \/>/g) || []).length, 5);
   assert.match(learning, /<IslandMark size=\{40\} opacity=\{0\.32\} \/>/);

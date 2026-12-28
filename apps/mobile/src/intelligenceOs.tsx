@@ -1,3 +1,4 @@
+import { koreanFace } from "./monoTextModel";
 import { fieldFonts } from "./fieldFonts";
 import React from "react";
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
@@ -36,7 +37,7 @@ export function ScreenLead({ eyebrow, title, detail, badge, badgeTone = "neutral
   return <View style={[styles.lead, sphere ? { minHeight: CORNER_SPHERE_HEAD_MIN_HEIGHT } : null]} testID={testID}>
     {sphere ? <CornerSphere testID="screen-lead-sphere" /> : null}
     <View style={[styles.leadTopRow, clear]}>
-      <Text style={[styles.eyebrow, { color: theme.colors.textMuted }]}>{eyebrow}</Text>
+      <Text style={[styles.eyebrow, { color: theme.colors.textMuted }, koreanFace(eyebrow)]}>{eyebrow}</Text>
       {badge ? <View style={[styles.badge, { borderColor: badgeColor }]}><Text style={[styles.badgeText, { color: badgeColor }]}>{badge}</Text></View> : null}
     </View>
     <Text style={[styles.leadTitle, clear, { color: theme.colors.text }]}>{title}</Text>

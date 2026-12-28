@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
+import { MonoText } from "./monoText";
 import { Animated, Easing, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import { calmColors } from "./uiKitModel";
 import { readableFont } from "./designSystem";
-import { fieldFonts } from "./fieldFonts";
 import { Panel, SectionLabel, useReducedMotion } from "./instrumentKit";
 
 // 안전 hero (redesign 2026-10-20, owner-chosen 계기판 design): the three fixed locks of this build (PAPER only, LIVE locked, AI no
@@ -41,13 +41,13 @@ export function SafetyCircuit() {
           {ROWS.map((r) => <React.Fragment key={r.name}>
             <View style={[styles.led, { top: r.y - 4 }]} />
             <Text style={[styles.name, { top: r.y - 12 }]}>{r.name}</Text>
-            <Text style={[fieldFonts.mono, styles.state, { top: r.y + 8 }]}>{r.state}</Text>
+            <MonoText style={[styles.state, { top: r.y + 8 }]}>{r.state}</MonoText>
             <Wire x={wireStart} y={r.y} length={bus - wireStart} flow={flow} moving={moving} />
           </React.Fragment>)}
           <Wire x={bus} y={ROWS[0].y} length={mid - ROWS[0].y} vertical flow={flow} moving={moving} />
           <Wire x={bus} y={mid} length={ROWS[2].y - mid} vertical reverse flow={flow} moving={moving} />
           <Wire x={bus} y={mid} length={gateX - bus} flow={flow} moving={moving} />
-          <View style={[styles.gate, { left: gateX, top: mid - 24, width: gateW }]}><Text style={[fieldFonts.mono, styles.and]}>AND</Text></View>
+          <View style={[styles.gate, { left: gateX, top: mid - 24, width: gateW }]}><MonoText style={styles.and}>AND</MonoText></View>
           <Wire x={out} y={mid} length={lockX - out - 12} flow={flow} moving={moving} />
           <View style={[styles.lockBody, { left: lockX - 10, top: mid - 8 }]} />
           <View style={[styles.lockShackle, { left: lockX - 5, top: mid - 18 }]} />

@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { MonoText } from "./monoText";
 import { StyleSheet, Text, View } from "react-native";
 import { Canvas, Circle } from "@shopify/react-native-skia";
 import type { DecisionTerrainModel } from "./decisionTerrainModel";
@@ -6,7 +7,6 @@ import { buildHourDial, hourDialRowAt } from "./hourDialModel";
 import { LatticeSphere } from "./latticeSphere";
 import { calmColors } from "./uiKitModel";
 import { latticePalette, wavePalette, readableFont } from "./designSystem";
-import { fieldFonts } from "./fieldFonts";
 
 /**
  * Today's hours as a ring of light around a still lattice sphere (UI v8; replaces the ridgeline). Brighter = more real decisions in
@@ -63,7 +63,7 @@ export function HourDial({ model, size, live, reducedMotion, selectedRow = null,
     </Canvas>
     <View style={StyleSheet.absoluteFill} pointerEvents="none">{[0, 6, 12, 18].filter((h) => !hidden.has(h)).map((h) => {
       const a = (h / 24) * 2 * Math.PI, r = size * 0.5 - 8;
-      return <Text key={h} pointerEvents="none" style={[fieldFonts.mono, styles.tick, { left: size / 2 + r * Math.sin(a) - 10, top: size / 2 - r * Math.cos(a) - 7 }]}>{String(h).padStart(2, "0")}</Text>;
+      return <MonoText key={h} pointerEvents="none" style={[styles.tick, { left: size / 2 + r * Math.sin(a) - 10, top: size / 2 - r * Math.cos(a) - 7 }]}>{String(h).padStart(2, "0")}</MonoText>;
     })}</View>
   </View>;
 }

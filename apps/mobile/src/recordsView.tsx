@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
+import { MonoText } from "./monoText";
 import { AiBackdropFrame } from "./aiKit";
 import { Animated, ScrollView, StyleSheet, Text, View } from "react-native";
 import { buildTodayTimeline, type TimelineEvent } from "./recordsTimelineModel";
 import { buildDecisionTerrain } from "./decisionTerrainModel";
 import { HourDial } from "./hourDial";
 import type { MoreDestination } from "./navigationContract";
-import { RECORDS_GROUPS, recordsTileCount } from "./recordsScreenModel";
+import { NOT_READY_GROUP, RECORDS_GROUPS, recordsTileCount } from "./recordsScreenModel";
 import { InstrumentHero, PressScale, Reveal, SectionLabel, useReducedMotion } from "./instrumentKit";
-import { fieldFonts } from "./fieldFonts";
 import { DotSphere } from "./dotSphere";
 import { calmColors } from "./uiKitModel";
 import { timelineDot, timelineLine, type TimelineDot } from "./timelineDotModel";
@@ -34,15 +34,15 @@ export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (de
   const pick = (index: number) => setPickedStart(index >= lastRow ? null : terrain.rows[index]?.startAt ?? null);
   const hourEvents = row == null ? [] : events.filter((e) => e.at >= row.startAt && e.at < row.startAt + 3_600_000);
   return <AiBackdropFrame><ScrollView style={styles.screen} contentContainerStyle={styles.content} testID="records-view">
-    <InstrumentHero index="05 / 기록" lines={[{ text: "오늘의" }, { text: "로그" }]} />
+    <InstrumentHero index="기록" lines={[{ text: "오늘의" }, { text: "로그" }]} />
     {/* A small lattice sphere in the corner: it never turns (this screen has no health signal, so it must not look like a healthy running system); a fresh heartbeat only keeps it white instead of grey. It lights nothing here. */}
-    <View style={styles.corner} pointerEvents="none" testID="records-sphere"><DotSphere live={hb != null} lastMarketEventAt={null} width={CORNER_SIZE} reducedMotion={reduced} testID="records-sphere-graphic" /></View>
+    <View style={styles.corner} pointerEvents="none" testID="records-sphere"><DotSphere live={false} lastMarketEventAt={null} width={CORNER_SIZE} reducedMotion={reduced} testID="records-sphere-graphic" /></View>
     {hb == null || !terrain.hasTrace || row == null ? null : <View style={styles.ridge} testID="records-ridge" onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width) - 40))}>
       <SectionLabel left="하루 · 점 하나 = 한 시간" right="눌러서 고르기" />
       {width > 0 ? <HourDial model={terrain} size={Math.min(width, 300)} live={hb != null} reducedMotion={reduced} selectedRow={rowIndex} onSelectRow={pick} testID="records-ridge-graphic" /> : null}
       <View style={styles.hour} testID="records-ridge-hour" accessible accessibilityLabel={row.decisionCount == null ? `${String(row.hour).padStart(2, "0")}시, 기록 없음` : `${String(row.hour).padStart(2, "0")}시, 판단 ${row.decisionCount}번, 주문 ${row.orderCount ?? 0}번`}>
-        <Text style={[fieldFonts.mono, styles.hourTitle]}>{String(row.hour).padStart(2, "0")}:00</Text>
-        <Text style={[fieldFonts.mono, styles.hourStat]}>{row.decisionCount == null ? "기록 없음" : `판단 ${row.decisionCount.toLocaleString("en-US")} · 주문 ${(row.orderCount ?? 0).toLocaleString("en-US")}`}</Text>
+        <MonoText style={styles.hourTitle}>{String(row.hour).padStart(2, "0")}:00</MonoText>
+        <MonoText style={styles.hourStat}>{row.decisionCount == null ? "기록 없음" : `판단 ${row.decisionCount.toLocaleString("en-US")} · 주문 ${(row.orderCount ?? 0).toLocaleString("en-US")}`}</MonoText>
       </View>
       {hourEvents.length === 0 ? <Text style={styles.hourNone}>이 시간에 따로 남은 기록은 없어요</Text> : hourEvents.map((event) => <Text key={`${event.at}-${event.text}`} style={styles.hourEvent}>{event.time}  {event.text}</Text>)}
     </View>}
@@ -51,20 +51,20 @@ export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (de
       {events.map((event, i) => <TimelineRow key={`${event.at}-${event.text}`} event={event} last={i === events.length - 1} line={timelineLine(i, events.length)} />)}
     </View>}
     {RECORDS_GROUPS.map((group, g) => <Reveal key={group.title} index={g} reducedMotion={reduced} style={styles.group}>
-      <SectionLabel left={group.title} right={`${group.items.length}`} />
+      <SectionLabel left={group.title} right={group.title === NOT_READY_GROUP ? "아직 볼 내용이 없어요" : `${group.items.length}`} />
       {group.items.map((item, i) => <PressScale
         accessibilityRole="button"
-        accessibilityLabel={`${item.title}, ${item.hint}`}
+        accessibilityLabel={`${item.title}, ${group.title === NOT_READY_GROUP ? "준비 중이라 아직 볼 내용이 없어요" : item.hint}`}
         key={item.destination}
         onPress={() => onOpen(item.destination)}
         style={({ pressed }) => [styles.row, i === 0 ? styles.rowFirst : null, { opacity: pressed ? 0.6 : 1 }]}
         testID={`more-${item.destination}`}
       >
         <View style={styles.rowMain}>
-          <Text style={styles.rowTitle}>{item.title}</Text>
-          <Text style={styles.hint}>{item.hint}</Text>
+          <Text style={[styles.rowTitle, group.title === NOT_READY_GROUP ? styles.rowTitleWaiting : null]}>{item.title}</Text>
+          {item.hint === "" ? null : <Text style={styles.hint}>{item.hint}</Text>}
         </View>
-        {recordsTileCount(item.destination, heartbeat) == null ? null : <Text style={[fieldFonts.mono, styles.tileCount]} testID={`records-count-${item.destination}`}>{recordsTileCount(item.destination, heartbeat)}</Text>}
+        {recordsTileCount(item.destination, heartbeat) == null ? null : <MonoText style={styles.tileCount} testID={`records-count-${item.destination}`}>{recordsTileCount(item.destination, heartbeat)}</MonoText>}
         <View style={styles.chevron} />
       </PressScale>)}
     </Reveal>)}
@@ -92,7 +92,7 @@ function TimelineRow({ event, last, line }: { readonly event: TimelineEvent; rea
   const now = event.tone === "NOW";
   const tag = now ? "NOW" : TAG[event.kind];
   return <View style={[styles.event, last ? styles.eventLast : null]}>
-    <Text style={[fieldFonts.mono, styles.eventTime, now ? { color: calmColors.text } : null]}>{now ? `지금\n${event.time}` : event.time}</Text>
+    <MonoText style={[styles.eventTime, now ? { color: calmColors.text } : null]}>{now ? `지금\n${event.time}` : event.time}</MonoText>
     <View style={styles.rail} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="timeline-rail">
       {line.above ? <View style={[styles.railLine, { top: 0, height: RAIL_DOT_TOP + RAIL_DOT / 2 }]} /> : null}
       {line.below ? <View style={[styles.railLine, { top: RAIL_DOT_TOP + RAIL_DOT / 2, bottom: 0 }]} /> : null}
@@ -100,7 +100,7 @@ function TimelineRow({ event, last, line }: { readonly event: TimelineEvent; rea
     </View>
     <View style={styles.eventMain}>
       <View style={styles.eventLine}>
-        <Text style={[fieldFonts.mono, styles.tag, amber ? styles.tagAmber : null]}>{tag}</Text>
+        <MonoText style={[styles.tag, amber ? styles.tagAmber : null]}>{tag}</MonoText>
         <Text style={[styles.eventText, event.tone === "MUTED" ? { color: calmColors.muted } : null]}>{event.text}</Text>
         {now ? <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.cursor, { opacity: blink }]} /> : null}
       </View>
@@ -118,6 +118,7 @@ const styles = StyleSheet.create({
   hour: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginTop: 12, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line },
   hourTitle: { color: calmColors.text, fontSize: readableFont(14) },
   hourStat: { color: calmColors.muted, fontSize: readableFont(12) },
+  rowTitleWaiting: { color: calmColors.muted },
   hourNone: { color: calmColors.muted, fontSize: readableFont(13), marginTop: 6 },
   hourEvent: { color: calmColors.text, fontSize: readableFont(13), lineHeight: 20, marginTop: 4 },
   timeline: { paddingHorizontal: 20, marginTop: 24, marginBottom: 6 },

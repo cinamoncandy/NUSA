@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { MonoText } from "./monoText";
 import { StyleSheet, Text, View } from "react-native";
 import { BlendMode, BlurStyle, Canvas, PaintStyle, Picture, PointMode, Skia, StrokeCap, createPicture, type SkPicture, type SkPoint } from "@shopify/react-native-skia";
-import { fieldFonts } from "./fieldFonts";
 import { calmPalette, labelFont } from "./designSystem";
 import { FLOW_COMETS_PER_EDGE, FLOW_COMET_TAIL_POINTS, FLOW_EDGES, FLOW_NODES, FLOW_PAPER, FLOW_SPARKS, HOLO_COLORS, HOLO_ORDER_MS, buildFlowField, easeOutCubic, flowAmbientComet, flowArrivalRing, flowBreath, flowClockSec, flowClusterPoint, flowCometProgress, flowCometStrand, flowEdgeGlow, flowEdgeOpen, flowLabelPlacement, flowNodeColor, flowNodeGlow, flowOrderRing, flowParticleSwirl, flowParticleTwinkle, flowPulsePosition, flowSpark, flowStrandCurve, flowStrandPoint, flowTailLight, flowTailProgress, holoFillMarker, holoFrameBudgetMs, holoInk, initialHoloState, isHoloQuiet, observeHolo, tickHolo, type HoloTone, type Rgb } from "./holoModel";
 
@@ -177,7 +177,7 @@ export function HoloSphere({ decisionCount, fillCount, tone, reducedMotion, size
       const width = Math.round(node.label.length * 6.4 + 18);
       return <View key={node.id} style={[styles.label, { width }, flowLabelPlacement(size, i, width)]}>
         <View style={[styles.labelDot, { backgroundColor: `rgb(${node.color.join(",")})` }]} />
-        <Text style={[fieldFonts.mono, styles.labelText]}>{node.label}</Text>
+        <MonoText style={styles.labelText}>{node.label}</MonoText>
       </View>;
     }) : null}
   </View>;

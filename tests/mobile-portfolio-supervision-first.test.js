@@ -29,7 +29,7 @@ test("Portfolio keeps server PAPER projections and REAL_READ_ONLY reference sepa
 
 test("Portfolio surfaces supervision facts and learning evidence without inventing authority", () => {
   assert.match(source, /label: "실현 손익"/);
-  assert.match(source, /label="노출" value="알 수 없음"/);
+  assert.match(source, /label="노출 · 현재 낙폭 · 최대 낙폭 · 당일 손실" value="알 수 없음"/);
   assert.match(source, /알 수 없음/);
   assert.match(source, /label="미체결 주문"/);
   assert.match(source, /학습 \/ 평가 근거 보기/);

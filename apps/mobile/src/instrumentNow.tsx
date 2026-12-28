@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Reveal, useReducedMotion } from "./instrumentKit";
 import { DotSphere } from "./dotSphere";
 import { WaterRipple } from "./waterRipple";
+import { marketRecent } from "./sphereMotionModel";
 import { DecisionLinks } from "./decisionLinks";
 import { DecodedText } from "./decodeText";
 import { NowPill, PILL_COLOR } from "./nowPill";
@@ -52,6 +53,8 @@ export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastM
   const [width, setWidth] = useState(0);
   const epoch = useRef(Date.now()).current;
   const shown = live && !dim;
+  // Turning and breathing look like market activity, so they need a recent market event, not only known counts.
+  const moving = shown && marketRecent(lastMarketEventAt, snapshotAt);
   // A count that rose while the app was away is not something that happens now, for the pill, the water and the sphere alike.
   const foreground = useForeground();
   const fresh = useFreshCounts(shown && foreground, snapshotAt);
@@ -60,7 +63,6 @@ export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastM
   const color = tone === "NORMAL" ? calmColors.text : calmToneColor(tone);
   return <View testID="now-hero">
     <View style={styles.statement} accessible accessibilityRole="header" accessibilityLabel={`모의투자. ${headline}. ${sub ?? ""}`} testID={attention ? "now-banner" : "now-statement"}>
-      <Text style={styles.kicker}>모의투자</Text>
       {splitHeroLines(headline).map((line, i) => <DecodedText key={i} text={line} reducedMotion={reduced} style={[styles.headline, { color }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} />)}
       {sub ? <Text style={styles.sub}>{sub}</Text> : null}
     </View>
@@ -69,8 +71,8 @@ export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastM
     </Pressable>}
     <View style={styles.scene} pointerEvents="none" onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width)))}>
       {width > 0 ? <WaterRipple size={Math.min(width, SPHERE_MAX)} live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={fresh ? fillCount : null} reducedMotion={reduced} /> : null}
-      {width > 0 ? <DotSphere live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={fresh ? fillCount : null} relief={shown ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} epoch={epoch} showChip={false} /> : null}
-      {width > 0 ? <DecisionLinks size={Math.min(width, SPHERE_MAX)} live={shown} eventAt={event?.at ?? null} color={event == null ? latticePalette.ice : PILL_COLOR[event.kind]} epoch={epoch} reducedMotion={reduced} /> : null}
+      {width > 0 ? <DotSphere live={shown} idle={moving} lastMarketEventAt={lastMarketEventAt} fillCount={fresh ? fillCount : null} relief={shown ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} epoch={epoch} showChip={false} alive /> : null}
+      {width > 0 ? <DecisionLinks size={Math.min(width, SPHERE_MAX)} live={shown} turning={moving} eventAt={event?.at ?? null} color={event == null ? latticePalette.ice : PILL_COLOR[event.kind]} epoch={epoch} reducedMotion={reduced} /> : null}
     </View>
     <NowPill event={event} nodes={stageNodes(stages)} period={stagePeriod(stages)} dim={dim} available={width} reducedMotion={reduced} />
   </View>;
@@ -128,11 +130,11 @@ export function MiniSpark({ line, color, label }: { readonly line: Sparkline; re
 
 const styles = StyleSheet.create({
   dim: { opacity: 0.75 },
-  statement: { paddingHorizontal: 20, paddingTop: 20 },
-  kicker: { color: calmColors.muted, fontSize: readableFont(14), fontWeight: "600" },
-  headline: { fontSize: 38, lineHeight: 46, fontWeight: "700", letterSpacing: -1 },
+  // The shared NUSA bar above takes about 18 dp more than the old brand row: these gaps give it back so the three tiles stay above the menu.
+  statement: { paddingHorizontal: 20, paddingTop: 2 },
+  headline: { fontSize: 38, lineHeight: 46, fontWeight: "300", letterSpacing: -1.4 },
   sub: { color: calmColors.muted, fontSize: readableFont(15), lineHeight: 22, marginTop: 8 },
-  action: { alignSelf: "flex-start", minHeight: 48, justifyContent: "center", marginHorizontal: 20, marginTop: 14, paddingHorizontal: 22, borderRadius: 24, backgroundColor: calmColors.text },
+  action: { alignSelf: "flex-start", minHeight: 48, justifyContent: "center", marginHorizontal: 20, marginTop: 10, paddingHorizontal: 22, borderRadius: 24, backgroundColor: calmColors.text },
   actionText: { color: calmColors.ground, fontSize: readableFont(15), fontWeight: "700" },
   // The sphere's own square has about 30 empty points above the minute dial; the sphere moves up into that space, unchanged. The same space below
   // stays: the water lies there.
