@@ -84,6 +84,13 @@ function dayBootstrapP(trades, costBp, { rounds = 10_000, seed = 20261228 } = {}
   for (let r = 0; r < rounds; r += 1) { let sum = 0; for (let k = 0; k < list.length; k += 1) sum += list[Math.floor(rand() * list.length)][0]; if (sum <= 0) bad += 1; }
   return (1 + bad) / (rounds + 1);
 }
+/** Mean net per trade without the five best days: does the result rest on a few lucky days? Reported only, never part of the verdict. */
+function withoutBestDays(trades, costBp, drop = 5) {
+  const days = new Map();
+  for (const t of trades) { const d = Math.floor(t.at / DAY); days.set(d, (days.get(d) ?? 0) + t.gross - costBp / 10_000); }
+  const best = new Set([...days].sort((a, b) => b[1] - a[1]).slice(0, drop).map(([d]) => d));
+  return mean(trades.filter((t) => !best.has(Math.floor(t.at / DAY))).map((t) => t.gross - costBp / 10_000));
+}
 function summarise(trades, days) {
   const bp = (x) => (x == null ? null : Math.round(x * 1e6) / 100), gross = trades.map((t) => t.gross), part = (f) => bp(mean(trades.filter(f).map((t) => t.gross)));
   const net = (c) => gross.map((g) => g - c / 10_000), why = {};
@@ -91,7 +98,7 @@ function summarise(trades, days) {
   return { trades: trades.length, perWeek: Math.round((trades.length / days) * 70) / 10, tradeDays: new Set(trades.map((t) => Math.floor(t.at / DAY))).size,
     breakEvenRoundTripBp: bp(mean(gross)), medianGrossBp: bp(median(gross)), halfAGrossBp: part((t) => t.at < HALF), halfBGrossBp: part((t) => t.at >= HALF),
     netBp: Object.fromEntries(Object.entries(COSTS_BP).map(([k, c]) => [k, bp(mean(net(c)))])), winShareBase: trades.length === 0 ? null : Math.round((net(COSTS_BP.base).filter((x) => x > 0).length / trades.length) * 1000) / 1000,
-    worstBp: gross.length === 0 ? null : bp(gross.reduce((a, b) => Math.min(a, b))), ...(Object.keys(why).length > 0 ? { exits: why, medianRiskBp: Math.round(median(trades.map((t) => t.riskBp)) * 10) / 10 } : {}), pBase: dayBootstrapP(trades, COSTS_BP.base) };
+    netBaseWithoutBest5DaysBp: bp(withoutBestDays(trades, COSTS_BP.base)), worstBp: gross.length === 0 ? null : bp(gross.reduce((a, b) => Math.min(a, b))), ...(Object.keys(why).length > 0 ? { exits: why, medianRiskBp: Math.round(median(trades.map((t) => t.riskBp)) * 10) / 10 } : {}), pBase: dayBootstrapP(trades, COSTS_BP.base) };
 }
 function verdictOf(s) {
   if (s.trades < 100) return "INSUFFICIENT";
@@ -161,7 +168,7 @@ function evaluate(dir) {
     settings: SETTINGS.map((s, i) => { const oft = summarise(all[i].trades, days); return { ...s, verdict: verdictOf(oft), marketsTraded: all[i].markets.size, unpriced: all[i].unpriced, oft, chase: summarise(all[i].chase, days) }; }) };
 }
 
-module.exports = { SETTINGS, RETRACE, MIN, entryAt, chaseAt, simulate, neededSpans, summarise, verdictOf, dayBootstrapP };
+module.exports = { SETTINGS, RETRACE, MIN, entryAt, chaseAt, simulate, neededSpans, summarise, verdictOf, dayBootstrapP, withoutBestDays };
 if (require.main === module) {
   const [mode, dir] = process.argv.slice(2);
   if (!dir || !["fetch", "evaluate"].includes(mode)) { console.error("usage: fetch|evaluate <dir>"); process.exit(2); }

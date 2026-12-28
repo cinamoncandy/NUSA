@@ -47,3 +47,10 @@ test("verdict needs trades, both halves and the corrected p", () => {
   assert.ok(m.dayBootstrapP(Array.from({ length: 20 }, (_, d) => at(d, 0.01)), 30, { rounds: 500 }) < 0.01);
   assert.ok(m.dayBootstrapP(Array.from({ length: 20 }, (_, d) => at(d, 0.001)), 30, { rounds: 500 }) > 0.99);
 });
+
+test("the five best days can be taken out, and that never changes the verdict", () => {
+  const rows = Array.from({ length: 10 }, (_, d) => ({ at: T0 + d * 864e5, gross: d < 5 ? 0.1 : 0 }));
+  assert.ok(Math.abs(m.withoutBestDays(rows, 30) - -0.003) < 1e-12);
+  assert.equal(m.withoutBestDays(rows.slice(0, 5), 30), null);
+  assert.doesNotMatch(m.verdictOf.toString(), /Best5/);
+});
