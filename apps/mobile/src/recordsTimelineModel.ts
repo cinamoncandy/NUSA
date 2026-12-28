@@ -20,11 +20,11 @@ export function buildTodayTimeline(heartbeat: unknown, now: number): readonly Ti
   if (decided != null) events.push({ at: decided, time: hhmm(decided), text: "마지막 판단", tone: now - decided <= NOW_WINDOW_MS ? "NOW" : "NORMAL", kind: "DECISION" });
   const fill = ts(h.lastPaperFillAt, now);
   if (fill != null) events.push({ at: fill, time: hhmm(fill), text: "마지막 PAPER 체결", tone: "NORMAL", kind: "FILL" });
-  // The loss limit is its own row, timed by the server's evaluation; it never claims which fill caused it.
+  // The loss limit is its own row, timed by the moment the server says it was reached; an older server only sends when it last looked.
   const loss = h.lossLimit as Record<string, unknown> | undefined;
-  const lossCount = int(loss?.consecutiveLossCount); const lossMax = int(loss?.maxConsecutiveLosses); const lossAt = ts(loss?.evaluatedAt, now);
+  const lossCount = int(loss?.consecutiveLossCount); const lossMax = int(loss?.maxConsecutiveLosses); const reachedAt = ts(loss?.limitReachedAt, now); const lossAt = reachedAt ?? ts(loss?.evaluatedAt, now);
   if (lossAt != null && lossCount != null && lossMax != null && lossMax > 0 && lossCount >= lossMax && loss?.consecutiveLossLimitEnabled !== false) {
-    events.push({ at: lossAt, time: hhmm(lossAt), text: `연속 손실 ${lossCount}/${lossMax} 확인 · 새 매수 멈춤`, tone: "ATTENTION", kind: "LOSS_LIMIT" });
+    events.push({ at: lossAt, time: hhmm(lossAt), text: `연속 손실 ${lossCount}/${lossMax} ${reachedAt == null ? "확인" : "도달"} · 새 매수 멈춤`, tone: "ATTENTION", kind: "LOSS_LIMIT" });
   }
   const started = ts(h.startedAt, now);
   if (started != null) events.push({ at: started, time: hhmm(started), text: "서버 시작", tone: "MUTED", kind: "START" });
