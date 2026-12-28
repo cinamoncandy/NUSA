@@ -54,3 +54,34 @@ test("the five best days can be taken out, and that never changes the verdict", 
   assert.equal(m.withoutBestDays(rows.slice(0, 5), 30), null);
   assert.doesNotMatch(m.verdictOf.toString(), /Best5/);
 });
+
+test("resampling day totals is the test of the mean per trade: both have the same sign in every round (automatic independent review)", () => {
+  const rand = mulberry32(3), rows = [];
+  for (let d = 0; d < 30; d += 1) for (let k = 0, n = 1 + Math.floor(rand() * 40); k < n; k += 1) rows.push({ at: T0 + d * 864e5, gross: 0.003 + (rand() - 0.5) * 0.04 });
+  const days = new Map();
+  for (const t of rows) { const d = Math.floor(t.at / 864e5), s = days.get(d) ?? [0, 0]; s[0] += t.gross - 0.003; s[1] += 1; days.set(d, s); }
+  const list = [...days.values()], again = mulberry32(11); let bad = 0;
+  for (let r = 0; r < 2000; r += 1) { let sum = 0, n = 0; for (let k = 0; k < list.length; k += 1) { const x = list[Math.floor(again() * list.length)]; sum += x[0]; n += x[1]; } if (sum / n <= 0) bad += 1; }
+  assert.ok(bad > 100 && bad < 1900, `a case that can go either way (${bad})`);
+  assert.equal(m.dayBootstrapP(rows, 30, { rounds: 2000, seed: 11 }), (1 + bad) / 2001);
+});
+
+test("the prescreened spans give exactly the trades of the unbroken minutes (automatic independent review)", () => {
+  const rand = mulberry32(5), H = 3_600_000, full = []; let c = 100, burst = 0;
+  for (let i = 0; i < 40 * 24 * 60; i += 1) {
+    if (burst === 0 && rand() < 0.004) burst = 12;
+    c *= 1 + (burst > 8 ? rand() * 0.025 : burst > 0 ? (rand() - 0.5) * 0.02 : (rand() - 0.5) * 0.0004);
+    if (burst > 0) burst -= 1; else c += (100 - c) * 0.002;
+    if (rand() > 0.03 || burst > 0) full.push(bar(i, c, c * (1 + (rand() - 0.5) * 0.001)));
+  }
+  const byHour = new Map();
+  for (const [t, o, x] of full) { const s = Math.floor(t / H) * H, v = byHour.get(s) ?? [s, 0, Infinity]; v[1] = Math.max(v[1], o, x); v[2] = Math.min(v[2], o, x); byHour.set(s, v); }
+  const spans = m.neededSpans([...byHour.values()]), limits = { from: T0 + H, to: T0 + 39 * 864e5 }, target = (e, s) => e + 2 * (e - s) + 0.5;
+  const kept = spans.reduce((n, [a, b]) => n + (b - a), 0) / (40 * 864e5);
+  assert.ok(kept > 0.05 && kept < 0.95, `the prescreen really leaves minutes out (${kept})`);
+  for (const s of m.SETTINGS) {
+    const all = m.simulate(full, s, target, limits).trades, parts = spans.flatMap(([a, b]) => m.simulate(full.filter(([t]) => t >= a && t < b), s, target, limits).trades);
+    assert.ok(all.length > 5, `${s.id} trades ${all.length}`);
+    assert.deepEqual(parts, all, s.id);
+  }
+});
