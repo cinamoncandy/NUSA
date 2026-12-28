@@ -37,10 +37,10 @@ export function UpbitConnectionPanel() {
   return <View style={styles.sectionBlock} testID="settings-upbit-connection">
     <View style={styles.sectionHeader}>
       <View>
-        <Text style={[styles.eyebrow, { color: theme.colors.textMuted }]}>02 · UPBIT CONNECTION</Text>
+        <Text style={[styles.eyebrow, { color: theme.colors.textMuted }]}>업비트 연결</Text>
         <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>UPBIT READ ONLY</Text>
       </View>
-      <StatusChip label="READ ONLY" tone="info" />
+      <StatusChip label="읽기 전용" tone="info" />
     </View>
     <InlineNotice title={label} detail={detail} tone={tone} testID="settings-upbit-connection-summary" />
     <Text style={[styles.hint, { color: theme.colors.textMuted }]}>별도 토큰 없이 인증된 PAPER 보안 세션을 사용해 자동 연결합니다. 계좌 상태는 30초마다 갱신되며 주문 생성·취소·출금·이체 권한은 없습니다.</Text>

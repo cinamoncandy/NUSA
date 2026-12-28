@@ -26,7 +26,7 @@ test("system learning presents attention, freshness and result before progressiv
   const evidenceToggle = view.indexOf('testID="system-learning-evidence-toggle"');
   const details = view.indexOf('testID="system-learning-evidence-details"');
   assert.ok(attention >= 0 && freshness > attention && result > freshness && historyToggle > result && evidenceToggle > historyToggle && details > evidenceToggle);
-  assert.match(view, /검증 \{latest\.validationStatus\}/);
+  assert.match(view, /검증 \{monitorCode\(latest\.validationStatus\)\}/);
   assert.match(view, /재사용 \{latest\.reusable/);
   assert.match(view, /headHash\.slice/);
   assert.match(view, /evidenceReferences\.map/);
