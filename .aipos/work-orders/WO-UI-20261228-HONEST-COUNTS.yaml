@@ -7,9 +7,9 @@ evidence:
   measured: "Compared with the server code: turned down buys were called waiting although they are dropped; numbers counted from 09:00 KST were called today beside a loss limit that counts from midnight; hours before the server start read 0 decisions; prices read as arriving although none had come for a while; the loss limit row moved with every look; counts since the server start had no span."
   hypothesis: "Each word can follow the server value it stands for."
 scope:
-  - apps/mobile/src/decisionTerrainModel.ts, recordsTimelineModel.ts, recordsScreenModel.ts, recordsView.tsx, riskGateModel.ts, riskGateFlow.tsx, stageLineModel.ts, nowView.tsx, learningView.tsx
+  - apps/mobile/src/performanceModel.ts, paperShadowMonitorView.tsx, settingsView.tsx, decisionTerrainModel.ts, recordsTimelineModel.ts, recordsScreenModel.ts, recordsView.tsx, riskGateModel.ts, riskGateFlow.tsx, stageLineModel.ts, nowView.tsx, learningView.tsx
   - tests/mobile-honest-counts.test.js, mobile-risk-gate.test.js, mobile-stage-line.test.js, mobile-now-statement.test.js, riskGateModel.test.ts
-change: "The words and the unknown states follow the server values. Reading the Lab again no longer empties it first."
+change: "The words and the unknown states follow the server values. In 성과 an unchanged hour is no longer drawn as one without a record. Reading the Lab again no longer empties it first."
 verification: "Model tests, tsc, lint-mobile, type-safety, all mobile tests, preflight. No device check."
 prediction: "If a count is shown for an unobserved hour again, tests/mobile-honest-counts.test.js fails."
 not_done: "No server value, limit or reset time changes."
