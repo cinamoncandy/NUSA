@@ -1,3 +1,4 @@
+import { upbitErrorCopy } from "./upbitPanelModel";
 import { krwPrice } from "./krwPrice";
 import { serverErrorCopy } from "./serverErrorCopy";
 import { AiShell } from "./aiKit";
@@ -130,7 +131,7 @@ function PortfolioBody({ snapshot, investmentPercent, positions, riskSummary, pa
     </IntelligenceSection>}
     <IntelligenceSection style={tablet ? styles.column : undefined} title="실계좌 기준선" kicker="실계좌 · 읽기 전용" tone="info" testID="portfolio-upbit-read-only">
       <FactRow label="연결" value={UPBIT_STATUS_WORD[upbitStatus]} tone={upbitConnected ? "success" : upbitError ? "danger" : "neutral"} />{upbitSnapshot == null ? null : <><FactRow label="원화 사용 가능" value={money(upbitSnapshot.cash.available)} /><FactRow label="원화 묶임" value={money(upbitSnapshot.cash.locked)} /><FactRow label="보유 자산" value={String(upbitSnapshot.assets.length)} /></>}
-      {upbitError ? <StateNotice title="실계좌 정보 일부 불완전" detail={upbitError} tone="warning" testID="portfolio-upbit-monitor-error" /> : null}
+      {upbitError ? <StateNotice title="실계좌 정보 일부 불완전" detail={upbitErrorCopy(upbitStatus === "ERROR" ? "OFFLINE" : "STALE", upbitError)} tone="warning" testID="portfolio-upbit-monitor-error" /> : null}
       <Text style={[styles.note, { color: theme.colors.textMuted }]}>실계좌 잔고는 감독용 기준선이며 PAPER 성과와 절대 합산하지 않습니다.</Text>
     </IntelligenceSection>
     </View>
