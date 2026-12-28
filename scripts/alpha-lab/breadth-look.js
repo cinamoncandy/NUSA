@@ -29,6 +29,10 @@ const BREADTH_WORKFLOW_NAME = "Registered breadth staged look";
 const BREADTH_JOB_PREFIX = "Breadth look ";
 const BREADTH_COMPUTE_STEP = "Compute the registered look once";
 const RESULT_RETENTION_MS = 90 * DAY_MS;
+// Upbit answers 404 for every candle of a market once it is delisted, also for the days before. The registered rule keeps the
+// loss of a delisted market in the result, so its candles are kept here on its last trading day (amendment of 2026-12-28).
+const DELISTED_ARCHIVE_DIRECTORY = path.join(__dirname, "breadth-delisted");
+const DELISTED_ARCHIVE_KIND = "BREADTH_DELISTED_MARKET_CANDLES";
 
 // Static membership copied from the registered discovery/forward pool union,
 // with KRW-BTC added as required by the pre-registration.
@@ -738,7 +742,11 @@ async function fetchMarketCandles(market, fetchedAt, fetchImpl = globalThis.fetc
   const fetchedAtMs = Date.parse(fetchedAt);
   if (!Number.isFinite(fetchedAtMs) || fetchedAtMs < Date.parse(look.runAt)) throw new Error("LOOK_REQUIRES_POST_RUN_FETCH");
   if (fetchedAtMs > Date.now()) throw new Error("FETCH_TIME_IN_FUTURE");
-  let cursor = `${addDays(look.lastHeldDay, 1)}T00:00:00.000Z`;
+  return collectClosedCandles(market, fetchedAtMs, look.lastHeldDay, fetchImpl);
+}
+
+async function collectClosedCandles(market, fetchedAtMs, lastDay, fetchImpl) {
+  let cursor = `${addDays(lastDay, 1)}T00:00:00.000Z`;
   const candles = new Map();
   let previousOldest = null;
   while (true) {
@@ -749,7 +757,7 @@ async function fetchMarketCandles(market, fetchedAt, fetchImpl = globalThis.fetc
     const normalized = page.map(normalizeCandle).filter(Boolean);
     if (normalized.length !== page.length) throw new Error("UPBIT_PAGE_INVALID");
     if (page.some((row) => row.market !== undefined && row.market !== market)) throw new Error("UPBIT_MARKET_MISMATCH");
-    if (normalized.some((candle) => candle.date > look.lastHeldDay)) throw new Error("CANDLE_AFTER_LOOK_WINDOW");
+    if (normalized.some((candle) => candle.date > lastDay)) throw new Error("CANDLE_AFTER_LOOK_WINDOW");
     for (const candle of normalized) {
       if (!isClosedDay(candle.date, fetchedAtMs)) continue;
       if (candles.has(candle.date) && candles.get(candle.date) !== candle.close) throw new Error("UPBIT_DUPLICATE_CANDLE_CONFLICT");
@@ -766,8 +774,45 @@ async function fetchMarketCandles(market, fetchedAt, fetchImpl = globalThis.fetc
   return [...candles.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([date, close]) => ({ date, close }));
 }
 
-async function fetchDataset(directory, { fetchImpl = globalThis.fetch, lookName = process.env.LOOK } = {}) {
-  assertLookTime(lookName);
+/**
+ * Keeps the closed daily candles of one registered market on its last trading day. Prints and returns no price.
+ * The candle of that last day never closes under the registered rule, so the last kept day is the one before it.
+ */
+async function archiveDelistedMarket(market, lastTradingDay, filePath, { fetchImpl = globalThis.fetch } = {}) {
+  if (!MARKETS.includes(market)) throw new Error("ARCHIVE_MARKET_NOT_REGISTERED");
+  const fetchedAt = new Date().toISOString();
+  if (fetchedAt.slice(0, 10) !== lastTradingDay) throw new Error("ARCHIVE_REQUIRES_LAST_TRADING_DAY");
+  const candles = await collectClosedCandles(market, Date.parse(fetchedAt), addDays(lastTradingDay, -1), fetchImpl);
+  const envelope = hashedEnvelope({ schemaVersion: 1, kind: DELISTED_ARCHIVE_KIND, market, lastTradingDay, fetchedAt, source: UPBIT_DAILY_CANDLES, candles });
+  verifyDelistedArchive(envelope, market);
+  fs.writeFileSync(filePath, serializeJson(envelope), { flag: "wx" });
+  return { market, candles: candles.length, firstDay: candles[0].date, lastDay: candles.at(-1).date, sha256: envelope.sha256 };
+}
+
+function verifyDelistedArchive(envelope, market) {
+  const archive = verifyEnvelope(envelope, "DELISTED_ARCHIVE");
+  const fetchedAtMs = Date.parse(archive.fetchedAt);
+  if (archive.schemaVersion !== 1 || archive.kind !== DELISTED_ARCHIVE_KIND || archive.market !== market || archive.source !== UPBIT_DAILY_CANDLES
+    || !Array.isArray(archive.candles) || !Number.isFinite(fetchedAtMs) || fetchedAtMs > Date.now()
+    || new Date(fetchedAtMs).toISOString().slice(0, 10) !== archive.lastTradingDay) throw new Error("DELISTED_ARCHIVE_INVALID");
+  // An archive that stops earlier would drop held days, possibly the loss itself, without a trace.
+  if (archive.candles.at(-1)?.date !== addDays(archive.lastTradingDay, -1)) throw new Error("DELISTED_ARCHIVE_INCOMPLETE");
+  return archive;
+}
+
+function readDelistedArchive(directory, market, lastHeldDay) {
+  const filePath = path.join(directory, `${market}.json`);
+  if (!fs.existsSync(filePath)) return null;
+  const envelope = readJsonFile(filePath, "DELISTED_ARCHIVE");
+  const archive = verifyDelistedArchive(envelope, market);
+  return {
+    candles: archive.candles.filter((candle) => candle.date <= lastHeldDay),
+    archive: { sha256: envelope.sha256, fetchedAt: archive.fetchedAt, lastTradingDay: archive.lastTradingDay },
+  };
+}
+
+async function fetchDataset(directory, { fetchImpl = globalThis.fetch, lookName = process.env.LOOK, archiveDirectory = DELISTED_ARCHIVE_DIRECTORY } = {}) {
+  const look = assertLookTime(lookName);
   if (typeof fetchImpl !== "function") throw new Error("FETCH_UNAVAILABLE");
   const fetchedAt = new Date().toISOString();
   fs.mkdirSync(directory, { recursive: true });
@@ -777,11 +822,20 @@ async function fetchDataset(directory, { fetchImpl = globalThis.fetch, lookName 
   fs.mkdirSync(candlesDirectory, { recursive: true });
   const files = [];
   for (const market of MARKETS) {
-    const candles = await fetchMarketCandles(market, fetchedAt, fetchImpl, lookName);
+    let candles;
+    let archive;
+    try {
+      candles = await fetchMarketCandles(market, fetchedAt, fetchImpl, lookName);
+    } catch (error) {
+      // Only a market Upbit no longer knows may come from its archive; without one the look still fails.
+      const kept = error.message === "UPBIT_HTTP_404" ? readDelistedArchive(archiveDirectory, market, look.lastHeldDay) : null;
+      if (kept === null) throw error;
+      ({ candles, archive } = kept);
+    }
     const file = `candles/${market}.json`;
     const buffer = Buffer.from(serializeJson(candles));
     fs.writeFileSync(path.join(directory, file), buffer, { flag: "wx" });
-    files.push({ market, file, sha256: sha256(buffer) });
+    files.push({ market, file, sha256: sha256(buffer), ...(archive === undefined ? {} : { archive }) });
   }
   const envelope = hashedEnvelope({
     schemaVersion: 1,
@@ -862,12 +916,17 @@ async function main(argv = process.argv.slice(2)) {
     process.stdout.write(`BREADTH_FETCH_WRITTEN ${result.manifestPath} sha256=${result.manifestSha256} fetchedAt=${result.fetchedAt}\n`);
     return;
   }
+  if (argv[0] === "archive" && argv.length === 4) {
+    const kept = await archiveDelistedMarket(argv[1], argv[2], path.resolve(argv[3]));
+    process.stdout.write(`BREADTH_ARCHIVE_WRITTEN ${kept.market} candles=${kept.candles} first=${kept.firstDay} last=${kept.lastDay} sha256=${kept.sha256}\n`);
+    return;
+  }
   if (argv[0] === "look" && argv.length === 3) {
     const result = runLook(path.resolve(argv[2]), argv[1]);
     process.stdout.write(serializeJson(result.envelope));
     return;
   }
-  throw new Error("USAGE: LOOK=<look> fetch <dir> | look <L30|L60|L90|L183> <dir> | guard <look> <guard-input.json> <run-id> | ledger-result <look> <manifest.json> <result.json> <source-run.json> <comment.md> | ledger-indeterminate <look> <source-run.json> <reason> <comment.md> | ledger-run-status <run-id> <comments.json>");
+  throw new Error("USAGE: LOOK=<look> fetch <dir> | archive <market> <last-trading-day> <file> | look <L30|L60|L90|L183> <dir> | guard <look> <guard-input.json> <run-id> | ledger-result <look> <manifest.json> <result.json> <source-run.json> <comment.md> | ledger-indeterminate <look> <source-run.json> <reason> <comment.md> | ledger-run-status <run-id> <comments.json>");
 }
 
 if (require.main === module) {
@@ -883,6 +942,7 @@ module.exports = {
   LOOKS,
   MARKETS,
   addDays,
+  archiveDelistedMarket,
   assertLookTime,
   buildSeries,
   countSwitches,
