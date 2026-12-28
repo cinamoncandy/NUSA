@@ -13,7 +13,7 @@ scope:
   - tests/mobile-sphere-motion.test.js
 change:
   - the big sphere plays a 1.9 second entrance when the screen opens, at most once a minute; it says nothing about the market
-  - the sphere turns and the surface breathes (at most 2.6 percent) only within 60 seconds of the last market event, compared on server times; known counts alone keep it still (independent review)
+  - the sphere turns and the surface breathes (at most 2.6 percent) only within 60 seconds of the last market event, compared on server times; known counts alone keep it still, and a real fill still plays its effect then (independent review)
   - the small sphere on the records screen is still, because that screen has no market event to move with
   - a real market tick dents the surface where it lands and a real fill lifts it; no event, no push
   - other small corner spheres are unchanged; reduce-motion shows the finished sphere at once

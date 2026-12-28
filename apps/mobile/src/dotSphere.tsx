@@ -6,6 +6,8 @@ import { FILL_LOCK_S, TICK_DROP_S, TICK_RING_S, apparentRadius, dot, dotYaw, fib
 import { GATHER_S, fillPush, gatherBody, gatherDue, gatherPoint, gatherProgress, gathering, pushed, swell, tickPush } from "./sphereMotionModel";
 
 const DOTS = fibonacciDots();
+/** After the dots have gathered, the breathing and the hourly relief grow in over this time (s). */
+const SETTLE_S = 0.9;
 
 /**
  * The dot sphere of "지금" (구체B, owner-named 2026-12-12). Idle motion (turning, dim twinkle, a thin scan band) runs only while market events
@@ -14,7 +16,7 @@ const DOTS = fibonacciDots();
  * No event, no effect. With `alive` (the big 지금 sphere) the dots also gather from the water when the screen opens, the surface breathes while live,
  * and the two events move the surface itself (sphereMotionModel). Under reduce-motion nothing moves. Presentation only: it reads no data of its own and invents no values.
  */
-export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = null, width, reducedMotion, testID = "now-sphere", epoch, showChip = true, alive = false }: {
+export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = null, width, reducedMotion, testID = "now-sphere", epoch, showChip = true, alive = false, idle = true }: {
   readonly live: boolean;
   readonly lastMarketEventAt: number | null;
   readonly fillCount?: number | null;
@@ -29,10 +31,13 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
   readonly showChip?: boolean;
   /** The big sphere: gathers when the screen opens, breathes while live, and gives way under a real event. */
   readonly alive?: boolean;
+  /** False while no market event is recent: no turning or breathing. A real fill or tick still plays, then the sphere is still again. */
+  readonly idle?: boolean;
 }) {
   const size = Math.max(0, Math.min(width, 360));
   const moving = reducedMotion === false;
   const animate = moving && live;
+  const ambient = animate && idle;
   const ticks = useRef<readonly Tick[]>([]);
   const fills = useRef<readonly FillFx[]>([]);
   const previousMarket = useRef<number | null>(lastMarketEventAt);
@@ -86,24 +91,26 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
     return () => clearTimeout(timer);
   }, [chip]);
   useEffect(() => {
-    const entering = (): boolean => moving && gatherFrom.current != null && gathering((Date.now() - gatherFrom.current) / 1000);
-    if (!active || (!animate && !entering())) { setFrame((n) => n + 1); return undefined; }
+    const entering = (): boolean => moving && gatherFrom.current != null && gathering((Date.now() - gatherFrom.current) / 1000 - (live ? SETTLE_S : 0));
+    // Without a recent market event only a real tick or fill asks for frames, and only until it is over.
+    const playing = (): boolean => animate && (idle || ticks.current.some((t) => tickPhase(t, Date.now()) != null) || fills.current.some((x) => fillPhase(x, Date.now()) != null));
+    if (!active || (!playing() && !entering())) { setFrame((n) => n + 1); return undefined; }
     let running = true, handle = 0, last = 0;
     const loop = (ts: number) => {
       if (!running) return;
       if (ts - last >= 33) { last = ts; setFrame((n) => n + 1); }
       // Without live data only the entrance moves; its last frame is the still sphere.
-      if (animate || entering()) handle = requestAnimationFrame(loop);
+      if (playing() || entering()) handle = requestAnimationFrame(loop);
       else { gatherFrom.current = null; setFrame((n) => n + 1); }
     };
     handle = requestAnimationFrame(loop);
     return () => { running = false; cancelAnimationFrame(handle); };
-  }, [active, animate, moving, kick]);
+  }, [active, animate, idle, live, moving, kick]);
 
   const scene = useMemo(() => {
     const now = Date.now();
     const seconds = (now - startedAt.current) / 1000;
-    const yaw = dotYaw(seconds, live, moving);
+    const yaw = dotYaw(seconds, live && idle, moving);
     const cx = size / 2, cy = size / 2, S = size * 0.33, Rs = apparentRadius(S);
     const tickState = ticks.current.map((t) => ({ t, p: tickPhase(t, now) })).filter((x) => x.p != null);
     const fillState = fills.current.map((f) => ({ f, p: fillPhase(f, now) })).filter((x) => x.p != null);
@@ -111,7 +118,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
     const since = moving && gatherFrom.current != null ? (now - gatherFrom.current) / 1000 : null;
     const entering = gathering(since), body = unanswered ? 0 : entering ? gatherBody(since!) : 1;
     // The breathing and the hourly relief grow in after the dots have settled, so nothing jumps.
-    const calm = since == null ? 1 : Math.max(0, Math.min(1, (since - GATHER_S) / 0.9));
+    const calm = since == null ? 1 : Math.max(0, Math.min(1, (since - GATHER_S) / SETTLE_S));
     const mist: { x: number; y: number }[] = [];
     // Front dots are drawn in DOT_SHADE_STEPS batches, brighter and larger where the light falls (구체B refinement, owner 2026-12-21).
     const groups: { x: number; y: number }[][] = Array.from({ length: DOT_SHADE_STEPS }, () => []);
@@ -128,7 +135,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
       }
       let by = 0.16 * rise * calm;
       if (alive && animate) {
-        by += swell(d, seconds) * calm;
+        if (ambient) by += swell(d, seconds) * calm;
         for (const { t, p } of tickState) if (p!.kind === "ring") by += tickPush(d, t.target, p!.t * TICK_RING_S);
         for (const { f, p } of fillState) if (p!.kind === "burst") by += fillPush(d, f.target, p!.t);
       }
@@ -136,7 +143,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
       let fw = 0, mw = 0, tone: -1 | 0 | 1 = 0;
       for (const { f, p } of fillState) if (p!.kind === "burst") fw = Math.max(fw, fillWave(d, f.target, p!.t));
       for (const { t, p } of tickState) if (p!.kind === "ring") { const w = waveLight(d, t.target, p!.t * TICK_RING_S); if (w > mw) { mw = w; tone = waveTone(d, t.target, p!.t * TICK_RING_S); } }
-      const sc = animate ? scanLight(q.ry, seconds) : 0;
+      const sc = ambient ? scanLight(q.ry, seconds) : 0;
       if (fw > 0.08) { lit.push({ x: q.x, y: q.y, r: 1.6 * q.k, a: 0.35 + 0.65 * fw, c: latticePalette.fill }); return; }
       if (mw > 0.08) { lit.push({ x: q.x, y: q.y, r: 1.5 * q.k, a: 0.3 + 0.7 * mw, c: tone > 0 ? spherePalette.aqua : tone < 0 ? spherePalette.white : spherePalette.lime }); return; }
       if (q.z < 0) return; // the icon shows the front face only
@@ -159,9 +166,9 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
       fx.push({ x: q.x, y: q.y, k: p!.kind, t: p!.t, k3: q.k, a: q.z > 0 ? 1 : 0 });
     }
     const flash = fillState.some(({ p }) => p!.kind === "burst" && p!.t < 0.6);
-    return { cx, cy, Rs, rimRot: animate ? seconds * 0.5 : 0, groups, lit, drops, fx, flash, seconds, mist, body };
+    return { cx, cy, Rs, rimRot: ambient ? seconds * 0.5 : 0, groups, lit, drops, fx, flash, seconds, mist, body };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frame, size, live, moving, animate, relief, alive]);
+  }, [frame, size, live, moving, animate, idle, relief, alive]);
 
   // The 60 tick minute dial (구체B refinement). Only the minute of the last real market event is lime; with no timestamp nothing is.
   const dial = useMemo(() => {
@@ -175,7 +182,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
     }
     return { short, long, hot };
   }, [size, lastMarketEventAt]);
-  const label = live ? "점 구체. 서버 시세가 들어오면 연두 점이 내려앉고, 체결이 생기면 민트빛이 퍼져요" : "점 구체. 새 시세를 확인하지 못해 멈춰 있어요";
+  const label = live && idle ? "점 구체. 서버 시세가 들어오면 연두 점이 내려앉고, 체결이 생기면 민트빛이 퍼져요" : "점 구체. 새 시세를 확인하지 못해 멈춰 있어요";
   return <View style={{ width: size, height: size, alignSelf: "center" }} testID={testID} accessible accessibilityLabel={label}>
     <Canvas style={{ width: size, height: size }} pointerEvents="none">
       <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} color="rgba(0,0,0,0.78)" opacity={scene.body} />
@@ -184,7 +191,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
       <Path path={dial.long} style="stroke" strokeCap="round" strokeWidth={0.9} color={spherePalette.white} opacity={(live ? 0.42 : 0.2) * scene.body} />
       {dial.hot.map((h, i) => <Path key={`h${i}`} path={h.path} style="stroke" strokeCap="round" strokeWidth={1.5} color={spherePalette.lime} opacity={h.hot * (live ? 1 : 0.4) * scene.body} />)}
       {scene.mist.length === 0 ? null : <Points points={scene.mist} mode="points" style="stroke" strokeCap="round" strokeWidth={1.3} color={spherePalette.dotFront} opacity={0.4} />}
-      {scene.groups.map((pts, g) => pts.length === 0 ? null : <Points key={`g${g}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={DOT_SHADE_WIDTH[g]!} color={spherePalette.dotFront} opacity={(live ? DOT_SHADE_OPACITY[g]! * (animate ? 0.88 + 0.12 * twinkle(g, scene.seconds) : 1) : DOT_SHADE_OPACITY[g]! * 0.85)} />)}
+      {scene.groups.map((pts, g) => pts.length === 0 ? null : <Points key={`g${g}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={DOT_SHADE_WIDTH[g]!} color={spherePalette.dotFront} opacity={(live ? DOT_SHADE_OPACITY[g]! * (ambient ? 0.88 + 0.12 * twinkle(g, scene.seconds) : 1) : DOT_SHADE_OPACITY[g]! * 0.85)} />)}
       {scene.lit.map((d, i) => <Circle key={`l${i}`} cx={d.x} cy={d.y} r={d.r} color={d.c} opacity={d.a} />)}
       {scene.drops.map((d, i) => <Circle key={`d${i}`} cx={d.x} cy={d.y} r={2.8} color={spherePalette.lime} opacity={d.a} />)}
       {scene.fx.map((f, i) => f.k === "lock"

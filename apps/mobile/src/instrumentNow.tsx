@@ -71,8 +71,8 @@ export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastM
     </Pressable>}
     <View style={styles.scene} pointerEvents="none" onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width)))}>
       {width > 0 ? <WaterRipple size={Math.min(width, SPHERE_MAX)} live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={fresh ? fillCount : null} reducedMotion={reduced} /> : null}
-      {width > 0 ? <DotSphere live={moving} lastMarketEventAt={lastMarketEventAt} fillCount={fresh ? fillCount : null} relief={shown ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} epoch={epoch} showChip={false} alive /> : null}
-      {width > 0 ? <DecisionLinks size={Math.min(width, SPHERE_MAX)} live={moving} eventAt={event?.at ?? null} color={event == null ? latticePalette.ice : PILL_COLOR[event.kind]} epoch={epoch} reducedMotion={reduced} /> : null}
+      {width > 0 ? <DotSphere live={shown} idle={moving} lastMarketEventAt={lastMarketEventAt} fillCount={fresh ? fillCount : null} relief={shown ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} epoch={epoch} showChip={false} alive /> : null}
+      {width > 0 ? <DecisionLinks size={Math.min(width, SPHERE_MAX)} live={shown} turning={moving} eventAt={event?.at ?? null} color={event == null ? latticePalette.ice : PILL_COLOR[event.kind]} epoch={epoch} reducedMotion={reduced} /> : null}
     </View>
     <NowPill event={event} nodes={stageNodes(stages)} period={stagePeriod(stages)} dim={dim} available={width} reducedMotion={reduced} />
   </View>;

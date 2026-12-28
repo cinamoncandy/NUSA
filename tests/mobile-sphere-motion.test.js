@@ -118,12 +118,15 @@ test("an entrance that is cut off ends as the finished sphere, never on the wate
 
 test("the hourly relief grows in after the dots have settled, so nothing jumps", (t) => {
   const relief = { decision: new Array(24).fill(1), order: new Array(24).fill(0) };
-  const v = mount(t, { live: true, relief });
+  for (const idle of [true, false]) {
+  const v = mount(t, { live: true, idle, relief });
   const top = () => Math.min(...v.all().map((p) => p.y));
   v.run(m.GATHER_S * 1000 + 40); const settled = top();
   v.run(80); assert.ok(Math.abs(top() - settled) < 4, `${top()} ${settled}`);
   v.run(1200); assert.ok(settled - top() > 8, "then it rises to its full height");
-  v.unmount();
+  if (!idle) assert.equal(v.pending(), 0, "and is still again without a recent market event");
+  v.unmount(); t.mock.timers.reset();
+  }
 });
 
 test("a sphere without `alive` is drawn finished from the first frame", (t) => {
@@ -138,16 +141,30 @@ test("known counts without a recent market event keep the sphere still (independ
   assert.deepEqual([[at, at], [at, at + m.MARKET_RECENT_MS], [at, at + m.MARKET_RECENT_MS + 1], [null, at], [at, null], [Number.NaN, at], [at + m.MARKET_RECENT_MS + 1, at]].map(([a, b]) => m.marketRecent(a, b)), [true, true, false, false, false, false, false]);
   const now = fs.readFileSync(path.join(SRC, "instrumentNow.tsx"), "utf8");
   assert.match(now, /const moving = shown && marketRecent\(lastMarketEventAt, snapshotAt\);/);
-  assert.match(now, /<DecisionLinks [^\n]*live=\{moving\}/, "the net turns with the sphere");
+  assert.match(now, /<DecisionLinks [^\n]*turning=\{moving\}/, "the net turns with the sphere");
   // The market event stays where it is while heartbeats go on arriving: a minute later nothing moves and no frame is asked for.
-  const v = mount(t, { live: m.marketRecent(at, at), lastMarketEventAt: at });
+  const v = mount(t, { live: true, idle: m.marketRecent(at, at), lastMarketEventAt: at });
   v.run(4000); assert.ok(v.pending() > 0, "moves while the event is recent");
-  v.show({ live: m.marketRecent(at, at + 61_000), lastMarketEventAt: at });
+  v.show({ live: true, idle: m.marketRecent(at, at + 61_000), lastMarketEventAt: at });
   const still = JSON.stringify(v.all()); v.run(3000);
   assert.equal(JSON.stringify(v.all()), still); assert.equal(v.pending(), 0);
-  v.show({ live: m.marketRecent(at + 90_000, at + 91_000), lastMarketEventAt: at + 90_000 });
+  v.show({ live: true, idle: m.marketRecent(at + 90_000, at + 91_000), lastMarketEventAt: at + 90_000 });
   assert.ok(v.pending() > 0, "a new event starts it again");
   v.unmount();
+});
+
+test("a real fill plays on the sphere also when the last market event is old or unknown, then it is still again (independent review)", (t) => {
+  for (const lastMarketEventAt of [1_797_999_000_000, null]) {
+    const v = mount(t, { live: true, idle: false, alive: false, lastMarketEventAt, fillCount: 3 });
+    v.run(400); const still = JSON.stringify(v.all()); assert.equal(v.pending(), 0, "nothing moves before it");
+    v.show({ fillCount: 4 });
+    assert.ok(v.pending() > 0, "the fill asks for frames");
+    let changed = false; for (let i = 0; i < 40; i += 1) { v.run(80); changed ||= JSON.stringify(v.all()) !== still; }
+    assert.ok(changed, "the wave is seen on the dots");
+    v.run(12_000); assert.equal(v.pending(), 0); assert.equal(JSON.stringify(v.all()), still);
+    v.show({ fillCount: 4, reducedMotion: true }); v.show({ fillCount: 5, reducedMotion: true }); assert.equal(v.pending(), 0, "never under reduce-motion");
+    v.unmount(); t.mock.timers.reset();
+  }
 });
 
 test("source pin: only the big sphere is alive, and its motion model has no clock and no random source", () => {
