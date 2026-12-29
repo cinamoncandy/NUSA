@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-RESEARCH-20261229-SURGE-AVOIDANCE
+title: "Out-of-period test: does buying right after a fast rise lose on Upbit, and the ranked list of next hypotheses"
+status: IN_PROGRESS
+owner_request: "2026-12-29 owner instruction 003, section 4: find and rank hypotheses that do not repeat earlier work, and run the executable ones."
+evidence:
+  measured: "In the window of PR 3755 the immediate chase after a 3 percent rise in 10 minutes lost 21.0 bp before costs over 7501 events; bought one minute later it lost 20.5 bp."
+  hypothesis: "The same loss exists in 56 other days, so it can serve as a condition for not buying."
+scope:
+  - docs/RESEARCH_PREREG_2026-12-29_SURGE_AVOIDANCE.md
+  - scripts/offline-surge-avoidance-test.js
+  - tests/offline-surge-avoidance-test.test.js
+change: "Registration, code and tests are pushed before any candle of the window is fetched. The result is added in a later commit whatever it is."
+verification: "On the files of PR 3755 the new code gives the same 7501 events, the same mean and the same data hash as the earlier script. Tests cover the surge, both buys, the sale, the verdict, the hourly prescreen and the input checks."
+prediction: "If the loss was specific to August and September 2026, one of the halves or the later buy is not below zero and the verdict is NOT_SUPPORTED."
+host_release: "Not needed. Public candles only; no host, account or order access."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Research evidence only; nothing in the runtime changes."
