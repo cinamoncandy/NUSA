@@ -142,8 +142,23 @@ export function createOperationalPaperRiskGate(input: Readonly<{
       const brokerState = broker.exportState();
       const shadow = command.path === "SHADOW";
       const now = Date.now();
-      const rateState = computeOrderRateState(brokerState.orders, now, command.side);
-      const dailyNotional = computeDailyNotional(brokerState.orders, tradingDayOf(new Date(now).toISOString()));
+      let rateState: ReturnType<typeof computeOrderRateState>;
+      let dailyNotional: ReturnType<typeof computeDailyNotional>;
+      try {
+        rateState = computeOrderRateState(brokerState.orders, now, command.side);
+        dailyNotional = computeDailyNotional(brokerState.orders, tradingDayOf(new Date(now).toISOString()));
+      } catch (error) {
+        if (error instanceof Error && error.message === "INVALID_ORDER_TIMESTAMP") {
+          return Object.freeze({
+            status: "HALT" as const,
+            reasonCodes: Object.freeze([
+              "INVALID_ORDER_TIMESTAMP",
+              "PAPER_TIMESTAMP_RECOVERY_GUIDE:docs/runbooks/PAPER_TIMESTAMP_RECOVERY.md"
+            ])
+          });
+        }
+        throw error;
+      }
       const consecutiveLossCount = computeConsecutiveLossCount(brokerState.ledger ?? []);
       const sessionPeakEquity = input.sessionPeakEquity.observe(account.equity);
       const request = {
