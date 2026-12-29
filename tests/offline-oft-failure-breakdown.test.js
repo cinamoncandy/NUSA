@@ -39,3 +39,8 @@ test("the average that unseen trades would need brings the whole mean to the goa
   assert.ok(Math.abs((1000 * -50 + 100 * b.neededBp(1000, -50, 100, 30)) / 1100 - 30) < 0.1);
   assert.equal(b.neededBp(1000, -50, 0, 0), null);
 });
+
+test("the difference of two rules is taken on the same days", () => {
+  const rows = (g) => Array.from({ length: 60 }, (_, d) => ({ at: FROM + (d % 30) * DAY, gross: g + (d % 30) * 0.001 }));
+  assert.deepEqual(b.difference(rows(0), rows(0.002)), { differenceBp: -20, low95Bp: -20, high95Bp: -20 }, "what both share on a day cancels out");
+});

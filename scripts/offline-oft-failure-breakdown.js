@@ -34,6 +34,17 @@ function describe(trades, seed = 20261229, rounds = 4000) {
   const bp = (x) => Math.round(x * 1e5) / 10, mean = trades.reduce((s, t) => s + t.gross, 0) / trades.length;
   return { trades: trades.length, days: days.size, grossBp: bp(mean), low95Bp: bp(means[Math.floor(rounds * 0.025)]), high95Bp: bp(means[Math.ceil(rounds * 0.975) - 1]), netBaseBp: bp(mean - COSTS_BP.base / 10_000) };
 }
+/** Mean per trade of one rule minus another in bp, with a 95% interval from resampling the same days for both. Added after the cuts had been run. */
+function difference(left, right, seed = 20261229, rounds = 4000) {
+  const days = new Map(), add = (rows, at) => { for (const t of rows) { const d = Math.floor(t.at / DAY), s = days.get(d) ?? [0, 0, 0, 0]; s[at] += t.gross; s[at + 1] += 1; days.set(d, s); } };
+  add(left, 0); add(right, 2);
+  const list = [...days.values()], rand = mulberry32(seed), of = (v) => v[0] / v[1] - v[2] / v[3], total = [0, 0, 0, 0], diffs = [];
+  for (const d of list) d.forEach((x, i) => { total[i] += x; });
+  for (let r = 0; r < rounds; r += 1) { const sum = [0, 0, 0, 0]; for (let k = 0; k < list.length; k += 1) list[Math.floor(rand() * list.length)].forEach((x, i) => { sum[i] += x; }); if (sum[1] > 0 && sum[3] > 0) diffs.push(of(sum)); }
+  diffs.sort((a, b) => a - b);
+  const bp = (x) => Math.round(x * 1e5) / 10;
+  return { differenceBp: bp(of(total)), low95Bp: bp(diffs[Math.floor(diffs.length * 0.025)]), high95Bp: bp(diffs[Math.ceil(diffs.length * 0.975) - 1]) };
+}
 /** Smallest price step seen in the minutes of a span, as a share of the price: no one can trade at a finer spread than this. */
 function stepBp(bars, price) {
   let least = Infinity;
@@ -70,7 +81,7 @@ function run(dir) {
       const trades = all[k], whole = describe(trades), byMarket = new Map();
       for (const t of trades) byMarket.set(t.market, (byMarket.get(t.market) ?? 0) + t.gross);
       const perMarket = trades.length / byMarket.size, sorted = [...byMarket.values()].sort((a, b) => a - b), counts = [...trades.reduce((m, t) => m.set(t.market, (m.get(t.market) ?? 0) + 1), new Map()).values()].sort((a, b) => b - a);
-      return { id: s.id, all: whole, chase: describe(chase[k]),
+      return { id: s.id, all: whole, chase: describe(chase[k]), pullbackMinusChase: difference(trades, chase[k]),
         cuts: Object.fromEntries(Object.entries(CUTS).map(([name, of]) => { const groups = new Map(); for (const t of trades) groups.set(of(t), [...(groups.get(of(t)) ?? []), t]); return [name, Object.fromEntries([...groups].sort(([a], [b]) => a.localeCompare(b)).map(([g, list]) => [g, describe(list)]))]; })),
         cost: Object.fromEntries([0, ...Object.values(COSTS_BP)].map((c) => [`${c}bp`, round(whole.grossBp - c)])),
         fill: { nextMinuteTradedShare: Math.round(mean(trades.map((t) => (t.nextMinuteTraded ? 1 : 0))) * 1000) / 1000, entryAboveSignalBp: round(mean(trades.map((t) => t.gapBp))), medianStepBp: round([...trades.map((t) => t.stepBp ?? 0)].sort((a, b) => a - b)[Math.floor(trades.length / 2)]) },
@@ -91,7 +102,7 @@ async function fetchBtc(dir) {
   fs.writeFileSync(path.join(dir, "btc-60m.json"), JSON.stringify(rows.reverse()));
 }
 
-module.exports = { CUTS, describe, stepBp, btcChange, neededBp };
+module.exports = { CUTS, describe, difference, stepBp, btcChange, neededBp };
 if (require.main === module) {
   const [mode, dir] = process.argv.slice(2);
   if (!dir || !["fetch-btc", "run"].includes(mode)) { console.error("usage: fetch-btc|run <dir>"); process.exit(2); }
