@@ -30,6 +30,10 @@ finding:
     distinct sub-millisecond instants such as 2026-07-13T05:00:02.1234Z and
     2026-07-13T05:00:02.1239Z to the same millisecond; a later source time could
     therefore compare equal to the decision time and still produce PERMIT.
+    Follow-up P2: the previous offset bound also admitted +15:00 and -15:00.
+    ISO 8601 permits a maximum magnitude of 14 hours, and an offset at that
+    magnitude requires zero minutes; invalid timezone evidence could therefore
+    pass this same canonical timestamp boundary.
   impact: >-
     Malformed evidence time can be treated as a real instant at the TradePermission
     trust boundary. A future permit producer could receive a PERMIT based on
@@ -53,7 +57,8 @@ invariants:
 acceptance:
   - Deterministic regressions reject impossible dates in generatedAt, sourceGeneratedAt, and probability.generatedAt.
   - Deterministic regressions reject more than three fractional-second digits in all three TradePermission timestamps and accept valid millisecond timestamps.
-  - Invalid hour and offset cases fail closed; a valid leap-day offset timestamp remains accepted.
+  - Invalid wall-clock times fail closed; a valid leap-day explicit-offset timestamp remains accepted.
+  - +14:00 and -14:00 are accepted; nonzero minutes at ±14:00 and offsets beyond ±14:00 are rejected.
   - Focused TradePermission engine and execution-boundary tests pass and targeted strict TypeScript compilation succeeds.
   - Exact-head CI and independent non-author review are recorded before merge; Audit and Release remain independent.
 safety:
@@ -69,22 +74,14 @@ verification_commands:
   - node scripts/validate-aipos-drift.js
   - git diff --check
 local_validation: >-
-  The new regression failed before the code change because Date.parse collapsed
-  the distinct .1234Z and .1239Z values; after the fix, TradePermission engine
-  tests passed. At merge head 6f6da5a16f6fe6a658a241685ed4363898890e89, an
-  isolated local harness compiled the unchanged engine from the PR source and
-  passed the focused engine and PAPER enforcement suites 56/56. It reused
-  prebuilt outputs for unchanged integration dependencies after matching the
-  directly imported source hashes. This is targeted test evidence, not a clean
-  full build; the full build was not rerun because only 53 MB and 98% inode
-  capacity remained. Latest main de166a391dc22395c21dfbc93e471ef609fc387b was
-  merged into the Draft branch without overlapping paths. Exact-head CI for
-  the final AIPOS-record head remains pending; this is not trade or profitability
-  evidence.
+  On Node v24.22.3, an isolated source-backed harness used the exact PR engine
+  and test sources, importing the TypeScript source directly, and passed all
+  12 TradePermission engine tests. The standard compiled-dist test command and
+  full repository compile were not run locally. Existing CI results apply to
+  the prior head only; exact-head CI for this repair is pending.
 exact_head_ci: PENDING_AFTER_PATCH
 independent_review: PENDING
 next: >-
-  Publish the latest-main update, confirm all mandatory checks on its exact
-  merge head, and keep PR #3763 Draft and unmerged pending independent review.
-  No permission producer,
-  authority, Risk, gate, host, or release change is authorized by this WO.
+  After this repair is published, verify all mandatory checks on the exact new
+  head and keep PR #3763 Draft and unmerged pending independent review. No
+  permission producer, authority, Risk, gate, host, or release change is authorized by this WO.

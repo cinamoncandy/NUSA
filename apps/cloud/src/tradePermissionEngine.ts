@@ -104,7 +104,7 @@ const parseTime = (value: string, label: string): number => {
   if (zone.toUpperCase() !== "Z") {
     const offsetHour = Number(zone.slice(1, 3));
     const offsetMinute = Number(zone.slice(4, 6));
-    if (zone === "-00:00" || offsetHour > 23 || offsetMinute > 59) throw new Error(`${label} must be a valid ISO timestamp`);
+    if (zone === "-00:00" || offsetHour > 14 || offsetMinute > 59 || (offsetHour === 14 && offsetMinute !== 0)) throw new Error(`${label} must be a valid ISO timestamp`);
   }
   const timestamp = Date.parse(value);
   if (!Number.isFinite(timestamp)) throw new Error(`${label} must be a valid ISO timestamp`);

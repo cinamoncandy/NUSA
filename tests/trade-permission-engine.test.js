@@ -158,8 +158,31 @@ test("rejects sub-millisecond timestamp precision that Date.parse truncates", ()
 });
 
 test("rejects out-of-range wall-clock and unusable UTC-offset components", () => {
-  for (const generatedAt of ["2026-03-02T24:00:00.000Z", "2026-03-02T05:00:02.000+24:00", "2026-03-02T05:00:02.000-00:00"]) {
-    assert.throws(() => evaluateTradePermission({ ...input, generatedAt }, policy), /valid ISO timestamp/);
+  for (const generatedAt of [
+    "2026-03-02T24:00:00.000Z",
+    "2026-03-02T05:00:02.000+14:01",
+    "2026-03-02T05:00:02.000-14:01",
+    "2026-03-02T05:00:02.000+15:00",
+    "2026-03-02T05:00:02.000-15:00",
+    "2026-03-02T05:00:02.000+24:00",
+    "2026-03-02T05:00:02.000-00:00"
+  ]) {
+    assert.throws(() => evaluateTradePermission({ ...input, generatedAt }, policy), /valid ISO timestamp/, generatedAt);
+  }
+});
+
+test("accepts the maximum ISO UTC offsets with minute precision", () => {
+  for (const offset of ["+14:00", "-14:00"]) {
+    const result = evaluateTradePermission({
+      ...input,
+      generatedAt: `2026-07-13T05:00:02.000${offset}`,
+      sourceGeneratedAt: `2026-07-13T05:00:01.000${offset}`,
+      probability: { ...probability, generatedAt: `2026-07-13T05:00:00.000${offset}` }
+    }, policy);
+    assert.equal(result.decision, "PERMIT", offset);
+    assert.equal(result.expiresAt, offset === "+14:00"
+      ? "2026-07-12T15:00:32.000Z"
+      : "2026-07-13T19:00:32.000Z");
   }
 });
 

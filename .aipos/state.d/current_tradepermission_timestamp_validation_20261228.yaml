@@ -3,9 +3,9 @@ current_tradepermission_timestamp_validation_20261228:
   status: IN_PROGRESS
   branch: codex/wo-core-tradepermission-timestamps
   base_sha: de166a391dc22395c21dfbc93e471ef609fc387b
-  finding: "TradePermission Date.parse normalized impossible calendar dates and collapsed distinct sub-millisecond timestamps; malformed evidence could pass the canonical timestamp check."
-  local_validation: "At merge head 6f6da5a16f6fe6a658a241685ed4363898890e89, an isolated harness compiled the unchanged engine from PR source and passed the focused engine and PAPER enforcement suites 56/56. It reused prebuilt outputs only for unchanged integration dependencies whose directly imported source hashes matched. The full build was not rerun with 53 MB and 98% inode capacity. Latest main de166a391dc22395c21dfbc93e471ef609fc387b merged without path overlap; exact-head CI for the final AIPOS-record head is pending."
+  finding: "TradePermission Date.parse normalized impossible calendar dates, collapsed distinct sub-millisecond timestamps, and the previous offset bound admitted ISO-invalid ±15:00 offsets; malformed evidence could pass the canonical timestamp check."
+  local_validation: "Node v24.22.3 source-backed harness used the exact PR engine and test sources; all 12 TradePermission engine tests passed. Standard compiled-dist test command and full repository compile were not run locally."
   exact_head_ci: PENDING_AFTER_PATCH
   independent_review: PENDING
-  next: "Publish the latest-main update, verify exact-head CI, and keep PR #3763 Draft and unmerged pending independent review. Preserve no-producer and fail-closed defaults."
+  next: "Verify mandatory checks on the exact new head and keep PR #3763 Draft and unmerged pending independent review. Preserve no-producer and fail-closed defaults."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
