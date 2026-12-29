@@ -1,0 +1,13 @@
+current_issue_2770_lease_replay_test_20261225:
+  work_order: WO-OPS-20261225-LEASE-REPLAY-NO-DUPLICATE-TEST
+  issue: 2770
+  status: COMPLETED
+  pull_request: 3734
+  base_sha: 7ad73435f17ee4adaeb73a185da8aa837bb6b28a
+  implementation_head: 64371bd96897d19566233c3da9680e61c88195f6
+  merge_commit: 7eb792b5482e02505d44ff63390f11d03c9420cf
+  exact_head_ci: "PASS: run 51916701057; required companion checks 51916700969, 51916700995, 51916700963, 51916700980, and 51916700976 succeeded."
+  independent_review: "APPROVED by sitinurjannah-bot on exact head 64371bd96897d19566233c3da9680e61c88195f6 at 2026-12-25T14:25:03Z."
+  completed_scope: "Synthetic no-duplicate replay tests only."
+  remaining: "Issue #2770 runtime acceptance is still pending; no host or runtime evidence is asserted by this work order."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
