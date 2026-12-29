@@ -25,7 +25,7 @@ function entryAt(bars, i, { surgeBars, minSurge }) {
     if (top <= base || top / base - 1 < minSurge) continue;
     const retrace = (top - support) / (top - base);
     if (retrace < RETRACE[0] || retrace > RETRACE[1] || bars[i - 1][2] <= bars[i - 2][2] || bars[i][2] <= bars[i - 1][2]) continue;
-    return { support };
+    return { support, surge: top / base - 1 };
   }
   return null;
 }
@@ -66,7 +66,7 @@ function simulate(bars, setting, targetOf, limits = { from: FROM, to: TO }) {
     const entry = fillAfter(bars, i), target = targetOf(entry, signal.support);
     if (target == null) { unpriced += 1; continue; }
     const x = run(signal.support, target);
-    trades.push({ at, gross: saleAfter(bars, x.k) / entry - 1, why: x.why, minutes: Math.round((bars[x.k][0] + MIN - at) / MIN), riskBp: (1 - signal.support / entry) * 10_000 });
+    trades.push({ at, gross: saleAfter(bars, x.k) / entry - 1, why: x.why, minutes: Math.round((bars[x.k][0] + MIN - at) / MIN), riskBp: (1 - signal.support / entry) * 10_000, surge: signal.surge });
     busyUntil = x.k;
   }
   return { trades, chase, unpriced };
@@ -81,7 +81,7 @@ function dayBootstrapP(trades, costBp, { rounds = 10_000, seed = 20261228 } = {}
   for (const t of trades) { const d = Math.floor(t.at / DAY), s = days.get(d) ?? [0, 0]; s[0] += t.gross - costBp / 10_000; s[1] += 1; days.set(d, s); }
   const list = [...days.values()], rand = mulberry32(seed); let bad = 0;
   if (list.length === 0) return 1;
-  for (let r = 0; r < rounds; r += 1) { let sum = 0; for (let k = 0; k < list.length; k += 1) sum += list[Math.floor(rand() * list.length)][0]; if (sum <= 0) bad += 1; }
+  for (let r = 0; r < rounds; r += 1) { let sum = 0, n = 0; for (let k = 0; k < list.length; k += 1) { const day = list[Math.floor(rand() * list.length)]; sum += day[0]; n += day[1]; } if (sum / n <= 0) bad += 1; }
   return (1 + bad) / (rounds + 1);
 }
 /** Mean net per trade without the five best days: does the result rest on a few lucky days? Reported only, never part of the verdict. */
@@ -172,9 +172,14 @@ async function fetchAll(dir) {
   }));
 }
 
-function evaluate(dir) {
+/** The canonical 2R target after costs. */
+function targetFor() {
   const { calculateSurgePullbackNetTwoRTarget } = require("../dist/apps/cloud/src/paperSurgePullbackContract.js");
-  const targetOf = (entry, support) => { const r = calculateSurgePullbackNetTwoRTarget({ quantity: 1, grossAverageEntryPrice: entry, entryFees: entry * COST_MODEL.feeRate, support, costModel: COST_MODEL }); return r.status === "READY" ? r.targetPrice : null; };
+  return (entry, support) => { const r = calculateSurgePullbackNetTwoRTarget({ quantity: 1, grossAverageEntryPrice: entry, entryFees: entry * COST_MODEL.feeRate, support, costModel: COST_MODEL }); return r.status === "READY" ? r.targetPrice : null; };
+}
+
+function evaluate(dir) {
+  const targetOf = targetFor();
   const markets = JSON.parse(fs.readFileSync(path.join(dir, "markets.json"), "utf8")), hash = crypto.createHash("sha256"), all = SETTINGS.map(() => ({ trades: [], chase: [], unpriced: 0, markets: new Set() }));
   let minuteBars = 0, withHours = 0;
   for (const m of markets) {
@@ -188,7 +193,7 @@ function evaluate(dir) {
     settings: SETTINGS.map((s, i) => { const oft = summarise(all[i].trades, days); return { ...s, verdict: verdictOf(oft), marketsTraded: all[i].markets.size, unpriced: all[i].unpriced, oft, chase: summarise(all[i].chase, days) }; }) };
 }
 
-module.exports = { SETTINGS, RETRACE, MIN, entryAt, chaseAt, simulate, neededSpans, summarise, verdictOf, dayBootstrapP, withoutBestDays, checkedFile };
+module.exports = { SETTINGS, RETRACE, FROM, TO, HALF, COSTS_BP, evaluate, targetFor, checkedFile, MIN, entryAt, chaseAt, simulate, neededSpans, summarise, verdictOf, dayBootstrapP, withoutBestDays };
 if (require.main === module) {
   const [mode, dir] = process.argv.slice(2);
   if (!dir || !["fetch", "evaluate"].includes(mode)) { console.error("usage: fetch|evaluate <dir>"); process.exit(2); }
