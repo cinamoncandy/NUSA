@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildMarketStructureSnapshot } from "../../../packages/contracts/src/marketStructureBuilder";
 import type { MarketStructureSnapshot } from "../../../packages/contracts/src/marketStructure";
-import { MARKET_STRUCTURE_MAX_REACTIONS, buildMarketStructureChart, formatKrwShort, marketStructureNowStat, marketStructureOverviewCells, marketStructureAccessibilityLabel, marketStructureAxisText, marketStructureEmptyTopText, marketStructureNotes, marketStructureViewState, newMarketStructureReactionKeys, signalCandidatesLine } from "./marketStructureModel";
+import { MARKET_STRUCTURE_MAX_REACTIONS, buildMarketStructureChart, formatKrwShort, marketStructureNowStat, marketStructureOverviewCells, marketStructureAccessibilityLabel, marketStructureAxisText, marketStructureChartTitle, marketStructureLeftOutText, marketStructureWindowText, keepLastMarketStructure, MARKET_STRUCTURE_KEEP_MS, marketStructureEmptyTopText, marketStructureNotes, marketStructureViewState, newMarketStructureReactionKeys, signalCandidatesLine } from "./marketStructureModel";
 
 const MIN = 60_000;
 const NOW = Date.UTC(2026, 11, 21, 3, 0, 30);
@@ -104,6 +104,8 @@ test("short KRW amounts read in 억원 or 만원 and refuse junk", () => {
   assert.equal(formatKrwShort(25_000_000_000), "250억원");
   assert.equal(formatKrwShort(45_000_000), "4,500만원");
   assert.equal(formatKrwShort(0), "0만원");
+  assert.equal(formatKrwShort(3_000), "1만원 미만", "a small value is not a zero");
+  assert.equal(formatKrwShort(99_999_000), "1.0억원", "never 10,000만원");
   for (const bad of [null, Number.NaN, -1, Number.POSITIVE_INFINITY]) assert.equal(formatKrwShort(bad), null);
 });
 
@@ -154,13 +156,14 @@ test("the now marker is only drawn when the newest minute is known, and sits on 
 });
 
 test("an axis with no known minute says unknown, a real zero says zero, and an unknown newest minute is named", () => {
-  assert.equal(marketStructureAxisText(null), "");
-  const unknown = marketStructureAxisText(buildMarketStructureChart([{ t: 0, valueKrw: null }, { t: 1, valueKrw: null }], 400, 100));
+  const live = readyOf(syntheticSnapshot({}), NOW);
+  assert.equal(marketStructureAxisText(null, live), "");
+  const unknown = marketStructureAxisText(buildMarketStructureChart([{ t: 0, valueKrw: null }, { t: 1, valueKrw: null }], 400, 100), live);
   assert.match(unknown, /알 수 없음/);
   assert.doesNotMatch(unknown, /최대/, "never claims a maximum it does not have");
-  const zero = marketStructureAxisText(buildMarketStructureChart([{ t: 0, valueKrw: 0 }, { t: 1, valueKrw: 0 }], 400, 100));
+  const zero = marketStructureAxisText(buildMarketStructureChart([{ t: 0, valueKrw: 0 }, { t: 1, valueKrw: 0 }], 400, 100), live);
   assert.equal(zero, "최대 0만원 · 오른쪽 끝이 지금", "a recorded zero is a real zero");
-  const gap = marketStructureAxisText(buildMarketStructureChart([{ t: 0, valueKrw: 5e8 }, { t: 1, valueKrw: null }], 400, 100));
+  const gap = marketStructureAxisText(buildMarketStructureChart([{ t: 0, valueKrw: 5e8 }, { t: 1, valueKrw: null }], 400, 100), live);
   assert.match(gap, /가장 최근 분은 아직 알 수 없어요/);
   assert.doesNotMatch(gap, /오른쪽 끝이 지금/);
 });
@@ -180,8 +183,9 @@ test("screen states: no value yet, real zero, partial, stale and an empty top li
   // Old snapshot: marked stale from 3 minutes.
   const old = readyOf(syntheticSnapshot({}), NOW + 4 * MIN);
   assert.equal(old.stale, true);
-  assert.ok(marketStructureNotes(old).includes("마지막 갱신이 3분을 넘었어요"));
-  assert.ok(!marketStructureNotes(collecting).includes("마지막 갱신이 3분을 넘었어요"));
+  assert.ok(marketStructureNotes(old).includes("마지막 갱신이 3분을 넘었어요 (12:00 값)"), "the time of the values is said");
+  assert.equal(marketStructureAxisText(buildMarketStructureChart([{ t: 0, valueKrw: 5e8 }], 400, 100), old), "최대 5.0억원 · 오른쪽 끝은 12:00", "old values never end at now");
+  assert.ok(!marketStructureNotes(collecting).some((n) => n.includes("3분을 넘었어요")));
 });
 
 test("the share caveat appears with the top list, and the screen reader label carries every caveat, value and share", () => {
@@ -228,8 +232,40 @@ test("the big number is the newest known minute of the market wide total, and un
   assert.equal(stat.unknown, false);
   assert.equal(stat.value, "18.9");
   assert.equal(stat.unit, "억원");
+  assert.equal(stat.label, "11:41의 1분 전체 거래대금", "a value from 19 minutes ago is not the last minute");
+  const fresh = marketStructureNowStat(marketStructureViewState(ready({ ...base, overview: { basis: "TICKER_ALL_KRW_ESTIMATE" as const, marketCount: 307, top10Share: 0.6, minuteTotalsKrw: base.minutes.map((_, i) => (i === 58 ? 5e8 : null)) } }), NOW));
+  assert.equal(fresh.label, "최근 1분 전체 거래대금", "the minute that just ended");
   assert.equal(stat.tag, "공개 시세", "executed trades basis: no estimate caveat");
   const none = marketStructureNowStat(marketStructureViewState(ready({ ...base, overview: { basis: "TICKER_ALL_KRW_ESTIMATE" as const, marketCount: 0, top10Share: null, minuteTotalsKrw: base.minutes.map(() => null) } }), NOW));
   assert.equal(none.unknown, true);
   assert.equal(none.unit, null);
+});
+
+test("the line shows the same markets as the numbers beside it, over the server's own window", () => {
+  const base = snap(NOW, [trade(1_000, 2_000, 1)]);
+  const listed = readyOf(base, NOW);
+  assert.equal(marketStructureChartTitle(listed), "2개 종목 분당 거래대금", "without a market wide reading it says how many markets it adds up");
+  assert.equal(marketStructureWindowText(listed), "최근 1시간", "the server sends 60 minutes, not 3 hours");
+  const totals = base.minutes.map((_, i) => (i === 5 ? null : 1e8 + i));
+  const all = readyOf({ ...base, overview: { basis: "TICKER_ALL_KRW_ESTIMATE" as const, marketCount: 307, top10Share: 0.6, minuteTotalsKrw: totals } }, NOW);
+  assert.equal(marketStructureChartTitle(all), "분당 전체 거래대금");
+  assert.deepEqual(all.series.map((p) => p.valueKrw), totals, "market wide minutes, an unknown one stays unknown");
+});
+
+test("the list says that BTC and ETH are left out, by the server's own list", () => {
+  assert.equal(marketStructureLeftOutText(readyOf(snap(NOW, []), NOW)), "BTC·ETH·스테이블코인 제외");
+  const withBtc = buildMarketStructureSnapshot({ nowMs: NOW, markets: [{ id: "KRW-BTC", recordedFromMs: FIRST, trades: [] }, { id: "KRW-ETH", recordedFromMs: FIRST, trades: [] }] });
+  assert.equal(marketStructureLeftOutText(readyOf(withBtc, NOW)), "스테이블코인 제외");
+});
+
+test("a failed refresh keeps the last values until they are too old; they turn stale by their own time, and a lost connection keeps nothing", () => {
+  const last = ready(snap(NOW, [trade(1_000)])), failed = { status: "UNAVAILABLE" as const, reason: "연결 실패" };
+  assert.equal(keepLastMarketStructure(last, failed, NOW + MIN), last);
+  assert.equal(readyOf(last.snapshot, NOW + 4 * MIN).stale, true);
+  assert.equal(keepLastMarketStructure(last, failed, last.snapshot.asOfMs + MARKET_STRUCTURE_KEEP_MS), failed);
+  assert.equal(keepLastMarketStructure(null, failed, NOW), failed);
+  const off = { status: "NOT_CONFIGURED" as const, reason: "x" };
+  assert.equal(keepLastMarketStructure(last, off, NOW), off);
+  const next = ready(snap(NOW + MIN, []));
+  assert.equal(keepLastMarketStructure(last, next, NOW + MIN), next);
 });

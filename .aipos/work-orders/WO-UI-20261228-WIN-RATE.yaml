@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-UI-20261228-WIN-RATE
+title: "Mobile: win rate and expectancy per sale, Korean text for trade permission refusals"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-28 owner: Claude owns UI/UX and works without per-step approval; small screen fixes are grouped into at most one approval a day."
+evidence:
+  measured: "PNL events carry the running total account.realizedPnL (runtime.ts, paperAccountingLedger.ts), but the app counted that total as the result of each cycle: sales of +100, -30 and -20 showed a win rate of 100% and an expectancy of 73 KRW instead of 33% and 17 KRW. The now screen printed BLOCKED:PAPER_TRADE_PERMISSION_ABSENT as text."
+  hypothesis: "A win rate per sale is a number the owner can act on."
+scope:
+  - apps/mobile/src/paperLearningScreen.ts, paperOrderReason.ts
+  - tests/mobile-win-rate-per-sale.test.js
+change: "One result is the change of the running total since the previous account event, for cycles with a SELL fill; a sale without an earlier total or tied with a different one is left out. All 10 refusal codes of paperTradePermissionGuard.ts have Korean text; unknown codes still show verbatim."
+verification: "Behaviour tests with the event shape of runtime.ts and the real ledger; tsc, lint-mobile, type-safety, all mobile tests, preflight. No device check."
+prediction: "If the ledger stops reporting a running total or a refusal code is added, tests/mobile-win-rate-per-sale.test.js fails."
+not_done: "The result covers only the recent server events, not the full history. No server value changes."
+host_release: "Not needed (app build only)."
+safety: "PAPER_ONLY, presentation only, no strategy, Risk, order, authority or server change."

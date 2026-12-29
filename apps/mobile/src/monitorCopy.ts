@@ -9,7 +9,7 @@ const LABELS: Readonly<Record<string, string>> = Object.freeze({
   "REALIZED PNL": "실현 손익", "UNREALIZED PNL": "평가 손익", "FEE / SLIPPAGE": "수수료 · 슬리피지",
   OUTCOME: "결과", SCORE: "점수", EVIDENCE: "근거", "INPUT HASH": "입력 해시",
   REALIZED: "실현", UNREALIZED: "평가", "WIN RATE": "승률", "MAX DD": "최대 낙폭",
-  "CYCLES / FILLED": "주기 · 체결", FEES: "수수료", TURNOVER: "회전율", EXPECTANCY: "기대값",
+  "CYCLES / FILLED": "주기 · 체결", FEES: "수수료", TURNOVER: "거래 대금", EXPECTANCY: "기대값",
   "EVIDENCE DETAIL": "근거 상세", "NO COMPLETED CYCLE": "완료된 주기 없음", "NO EVENTS": "이벤트 없음",
   "LOCAL FALLBACK": "기기 기록 대체", "STALE DATA": "오래된 시세", "PUBLIC FEED ERROR": "공개 시세 오류",
   "PAPER CONTEXT": "PAPER 참고", STRATEGY: "전략",
@@ -50,5 +50,11 @@ const CODES: Readonly<Record<string, string>> = Object.freeze({
   CONNECTION_ESTABLISHED: "연결됨", CONNECTION_LOST: "연결 끊김", AUTH_FAILURE: "인증 실패", AUTH_RECOVERED: "인증 복구", ACCOUNT_REFRESH: "계좌 새로 확인", ACCOUNT_SNAPSHOT_STALE: "계좌 정보 오래됨", ACCOUNT_DATA_STALE: "계좌 정보 오래됨",
   RECONCILIATION_MATCH: "대조 일치", RECONCILIATION_MISMATCH: "대조 불일치", BALANCE_DRIFT: "잔고 어긋남", MALFORMED_BROKER_RESPONSE: "거래소 응답 형식 오류", RELAY_FAILURE: "중계 서버 실패", CREDENTIAL_READINESS_REGRESSION: "인증 준비 상태 나빠짐", BROKER_DISCONNECTED: "거래소 연결 끊김", RECOVERED: "복구됨",
   INFO: "알림", WARNING: "주의", CRITICAL: "긴급",
+  // 모의투자 학습: 단계, 판단
+  IDEMPOTENCY: "중복 확인", PERIOD_OPEN: "평가 기간 시작", PERIOD_REALIZED_PERSISTED: "평가 기간 손익 저장", PERIOD_REJECTED: "평가 기간 거부", HOLD: "지켜보기", REDUCE: "비중 줄이기", INCREASE: "비중 늘리기",
+  PROMOTE: "전략 승격", REJECT: "전략 거부", PAUSE: "일시 중단", UNCHANGED: "변경 없음",
+  // 시스템 학습: 결과, 살펴볼 정도, 최신 여부
+  SUCCESS: "성공", PARTIAL_SUCCESS: "부분 성공", UNDERPERFORMED: "기대 미달", REGRESSION: "이전보다 나빠짐", VERIFIED: "검증됨",
+  WATCH: "지켜보기", REVIEW: "확인 필요", INSUFFICIENT: "근거 부족", AGING: "하루 지남",
 });
 export const monitorCode = (code: string): string => CODES[code] ?? monitorValue(code);

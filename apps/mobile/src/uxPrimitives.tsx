@@ -61,7 +61,7 @@ export function InsightPanel({ title, thesis, meta, confidenceLabel, actionLabel
   return <View style={[styles.insightPanel, { borderTopColor: theme.colors.border, borderBottomColor: theme.colors.border }]} testID={testID}>
     <View style={styles.insightTopline}>
       <View style={styles.insightTitleGroup}>
-        <Text style={[styles.insightEyebrow, { color: theme.colors.aiSignalMid }]}>AI JUDGEMENT</Text>
+        <Text style={[styles.insightEyebrow, { color: theme.colors.aiSignalMid }]}>AI 판단</Text>
         <Text style={[styles.insightTitle, { color: theme.colors.text }]}>{title}</Text>
       </View>
       {confidenceLabel ? <Text style={[styles.insightConfidence, { color: theme.colors.aiSignalEnd }]}>{confidenceLabel}</Text> : null}

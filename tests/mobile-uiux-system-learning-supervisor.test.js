@@ -26,7 +26,7 @@ test("system learning presents attention, freshness and result before progressiv
   const evidenceToggle = view.indexOf('testID="system-learning-evidence-toggle"');
   const details = view.indexOf('testID="system-learning-evidence-details"');
   assert.ok(attention >= 0 && freshness > attention && result > freshness && historyToggle > result && evidenceToggle > historyToggle && details > evidenceToggle);
-  assert.match(view, /검증 \{latest\.validationStatus\}/);
+  assert.match(view, /검증 \{monitorCode\(latest\.validationStatus\)\}/);
   assert.match(view, /재사용 \{latest\.reusable/);
   assert.match(view, /headHash\.slice/);
   assert.match(view, /evidenceReferences\.map/);
@@ -72,7 +72,7 @@ test("system learning surface keeps zero-authority truth visible", () => {
   assert.match(view, /전략 승격, 주문, 자본 변경 권한을 갖지 않습니다/);
   assert.match(client, /validateEvolutionLearningSupervisorSnapshot/);
   assert.match(client, /redirect: "error"/);
-  assert.match(client, /connection changed while the request was in flight/);
+  assert.match(client, /요청 중 서버 연결이나 보안 세션이 바뀌었습니다/);
 });
 
 test("empty or unavailable learning evidence remains truthful", () => {

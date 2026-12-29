@@ -19,7 +19,7 @@ export interface TerrainRow {
   readonly values: readonly (number | null)[];
   /** 0..1 positions inside the row where a PAPER order was placed. */
   readonly orders: readonly number[];
-  /** Observed decisions and PAPER orders in this hour (unobserved buckets are not counted), or null without a trace. */
+  /** Observed decisions and PAPER orders in this hour (unobserved buckets are not counted), or null without a trace and for an hour the server did not observe at all. */
   readonly decisionCount: number | null;
   readonly orderCount: number | null;
 }
@@ -65,15 +65,16 @@ export function buildDecisionTerrain(input: { readonly trace: unknown; readonly 
   const rows: TerrainRow[] = [];
   for (let r = first; r <= nowHour; r += 1) {
     const values: (number | null)[] = [], orders: number[] = [];
-    let decisionCount = 0, orderCount = 0;
+    let decisionCount = 0, orderCount = 0, seen = false;
     for (let j = 0; j < PER_ROW; j += 1) {
       const b = r * PER_ROW + j;
       if (!observed(b)) { values.push(null); continue; }
+      seen = true;
       values.push(Math.sqrt(usable!.decisions[b]! / scale));
       decisionCount += usable!.decisions[b]!; orderCount += usable!.orders[b]!;
       if (usable!.orders[b]! > 0) orders.push((j + 0.5) / PER_ROW);
     }
-    rows.push(Object.freeze({ hour: (9 + r) % 24, startAt: windowStart + r * HOUR_MS, values: Object.freeze(values), orders: Object.freeze(orders), decisionCount: usable == null ? null : decisionCount, orderCount: usable == null ? null : orderCount }));
+    rows.push(Object.freeze({ hour: (9 + r) % 24, startAt: windowStart + r * HOUR_MS, values: Object.freeze(values), orders: Object.freeze(orders), decisionCount: seen ? decisionCount : null, orderCount: seen ? orderCount : null }));
   }
   let thisHour: number | null = null;
   if (usable != null) { thisHour = 0; for (let j = 0; j < PER_ROW; j += 1) if (observed(nowHour * PER_ROW + j)) thisHour += usable.decisions[nowHour * PER_ROW + j]!; }

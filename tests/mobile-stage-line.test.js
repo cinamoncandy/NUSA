@@ -6,7 +6,7 @@ const { buildStageLine } = require("../dist/apps/mobile/src/stageLineModel.js");
 const read = (f) => fs.readFileSync(`apps/mobile/src/${f}`, "utf8").replace(/\r\n/g, "\n");
 
 test("today's real case: market flowing, no decision yet: 시세 passed, 판단 is where it stopped, the rest wait", () => {
-  const m = buildStageLine({ eventCount: 39396, decisionCount: 0, orderCount: 0, fillCount: 0 });
+  const m = buildStageLine({ eventCount: 39396, decisionCount: 0, orderCount: 0, fillCount: 0, marketRecent: true });
   assert.equal(m.marketCount, "39,396");
   assert.deepEqual(m.stages.map((s) => s.state), ["passed", "stopped", "waiting", "waiting"]);
   assert.deepEqual(m.stages.map((s) => s.value), ["받는 중", "0 · 막힘", "0", "0"]);
@@ -77,7 +77,7 @@ test("two-tone numeral (transit-analytics reference): the leading groups stay br
 });
 
 test("the line has the seven columns of the final design; 기회, 위험 and 학습 are unknown and never decide where the flow stopped", () => {
-  const m = buildStageLine({ eventCount: 39396, decisionCount: 0, orderCount: 0, fillCount: 0 });
+  const m = buildStageLine({ eventCount: 39396, decisionCount: 0, orderCount: 0, fillCount: 0, marketRecent: true });
   assert.deepEqual(m.flow.map((s) => s.label), ["시세", "기회", "판단", "위험", "주문", "체결", "학습"]);
   assert.deepEqual(m.flow.map((s) => s.state), ["passed", "unknown", "stopped", "unknown", "waiting", "waiting", "unknown"]);
   for (const key of ["chance", "risk", "learning"]) assert.deepEqual(m.flow.filter((s) => s.key === key).map((s) => [s.value, s.state]), [["—", "unknown"]]);
@@ -107,7 +107,7 @@ test("source pin: the Now screen has the 시장 전체 title, the three tiles, a
 });
 
 test("the bars and the sentence under the big number follow the counted stages; unknown stages are grey and never counted", () => {
-  const m = buildStageLine({ eventCount: 39396, decisionCount: 0, orderCount: 0, fillCount: 0 });
+  const m = buildStageLine({ eventCount: 39396, decisionCount: 0, orderCount: 0, fillCount: 0, marketRecent: true });
   assert.deepEqual(m.bars, ["passed", "unknown", "stopped", "unknown", "waiting", "waiting", "unknown"]);
   assert.deepEqual(m.sentence, { passed: "시세", stopped: "판단", done: false });
   const through = buildStageLine({ eventCount: 10, decisionCount: 3, orderCount: 2, fillCount: 1 });

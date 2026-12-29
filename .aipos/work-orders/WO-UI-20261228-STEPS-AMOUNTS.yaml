@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-UI-20261228-STEPS-AMOUNTS
+title: "Mobile: honest connection steps, small coin amounts, turnover named as an amount"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-28 owner: Claude owns UI/UX and works without per-step approval; small screen fixes are grouped into at most one approval a day."
+evidence:
+  measured: "Rendering the real screens: a phone that was never registered read as first approval DONE, a registered phone read its registration as NEXT; the read-only real account cut amounts to 3 decimals, so 0.00012 BTC read as 0; the monitor printed a fill price of 0.0123 as 0.01 and called the traded amount in KRW a turnover rate."
+  hypothesis: "The owner can trust the state of the phone and the amounts at a glance."
+scope:
+  - apps/mobile/src/ownerConnectionExperience.tsx, realReadOnlyMonitorView.tsx, paperLearningMonitorView.tsx, paperEventSummary.ts, monitorCopy.ts
+  - tests/mobile-connection-steps-and-amounts.test.js
+change: "The open step follows the registered key of the phone, nothing is claimed as done after a failure, and the step words are Korean; coin amounts keep 8 decimals; prices use krwPrice; TURNOVER reads as a traded amount in won."
+verification: "The two screens are rendered in tests/mobile-connection-steps-and-amounts.test.js; tsc, lint-mobile, type-safety, all mobile tests, preflight. No device check."
+prediction: "If an unregistered phone reads as approved or a small holding as 0 again, that test fails."
+not_done: "The connection flow, its requests and its authority are unchanged; only the words of the steps differ."
+host_release: "Not needed (app build only)."
+safety: "PAPER_ONLY, presentation only, no strategy, Risk, order, credential, authority or server change."

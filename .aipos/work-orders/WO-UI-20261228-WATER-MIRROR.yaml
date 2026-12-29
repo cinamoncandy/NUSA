@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-UI-20261228-WATER-MIRROR
+title: "Mobile: the water under the sphere mirrors it and swells"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-28 owner: the water under the sphere looks poor; the sphere should be mirrored in it and the water should swell. Same day, after the preview: stronger waves and a faint halo behind the sphere."
+evidence:
+  measured: "The old water was a flat glow with a few fixed arcs and short lines; it mirrored nothing and moved only while a ripple ring was on it."
+  hypothesis: "A mirror of the frame the sphere really drew, bent by one shared swell, reads as water."
+scope:
+  - apps/mobile/src/waterRippleModel.ts, waterShader.ts, waterRipple.tsx, dotSphere.tsx, sphereMotionModel.ts, instrumentNow.tsx
+  - tests/mobile-water-ripple.test.js
+change: "The sphere hands every drawn frame to the water, which draws the dots, the ball and its rim upside down and bent by the waves. Real market ticks and PAPER fills push the water and the mirror with it. A faint halo that never pulses lies behind the big sphere and shows in the water. The sphere sits 12 points higher; the pill and the tiles keep their place."
+verification: "The sphere and the water are run together frame by frame in the tests; the wave numbers of the surface drawing and of the mirrored dots are compared. The surface drawing was compiled and rendered with canvaskit. tsc, lint-mobile, type-safety, all mobile tests, preflight. No device check, frame rate on a phone not measured."
+prediction: "If the mirror leaves the sphere, or the water keeps moving without a recent market event, tests/mobile-water-ripple.test.js fails."
+not_done: "The lines between the dots and the fill flash are not mirrored."
+host_release: "Not needed (app build only)."
+safety: "PAPER_ONLY, presentation only. Without a recent market event the water comes to rest with the sphere; rings still come only from real server values; with motion reduced nothing moves."

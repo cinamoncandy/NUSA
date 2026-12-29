@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { settingsErrorCopy } from "./serverErrorCopy";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { DataRow, NusaButton, NusaCard, NusaTextField, StatusChip } from "./components";
@@ -325,7 +326,7 @@ export function SettingsView({ repository, onSignOut, exchangeCash = 0, onCloudI
   const resetSettings = () => { if (!settings || isBusyNow()) return; const previousTheme = settings.theme; setPairing(null); void mobileApprovedSession().clearPendingPairing(); credentialSession.clear(); clearPaperConnectionVerification(); resetUpbitReadOnlyState(); setConnectionAttempted(false); setTokenDraft(""); setOperatorToken(""); setOperatorUsers([]); setOperatorError(null); setMode("dark"); void persist(DEFAULT_SETTINGS).then((saved) => { if (!saved) setMode(themePreference(previousTheme)); else setConnection({ status: "NOT_CONFIGURED", reason: "Cloud PAPER는 선택 사항입니다." }); }); };
   const signOutLocal = () => { if (!isBusyNow()) { setOperatorToken(""); onSignOut?.(); } };
 
-  if (error && settings === null) return <View style={styles.state} testID="settings-error"><InlineNotice title="설정을 불러올 수 없습니다" detail={error} tone="danger" /></View>;
+  if (error && settings === null) return <View style={styles.state} testID="settings-error"><InlineNotice title="설정을 불러올 수 없습니다" detail={settingsErrorCopy(error)} tone="danger" /></View>;
   if (settings === null) return <View style={styles.state} testID="settings-loading"><ActivityIndicator color={theme.colors.primary} /><Text style={[styles.title, { color: theme.colors.text }]}>설정을 불러오는 중</Text></View>;
   const busy = saving || connecting || operatorBusy || ownerDeviceBusy;
   const connectionFailed = connectionAttempted && !connecting && connection.status !== "READY";
@@ -345,7 +346,7 @@ export function SettingsView({ repository, onSignOut, exchangeCash = 0, onCloudI
 
   return <ScrollView contentContainerStyle={styles.content} testID="settings-screen">
     <ScreenHeader sphere eyebrow="앱 설정" title="설정" description="LOCAL PAPER는 연결 없이 즉시 사용할 수 있습니다. Cloud 기능은 선택 사항입니다." statusLabel="이 기기 준비됨" statusTone="success" />
-    {error ? <InlineNotice title="설정 저장 오류" detail={error} tone="danger" /> : null}
+    {error ? <InlineNotice title="설정 저장 오류" detail={settingsErrorCopy(error)} tone="danger" /> : null}
 
     <View style={styles.sectionBlock} testID="settings-local-paper"><View style={styles.sectionHeader}><View><Text style={[styles.eyebrow, { color: theme.colors.textMuted }]}>모의투자 · 이 기기</Text><Text style={[styles.sectionTitle, { color: theme.colors.text }]}>기기 내 PAPER</Text></View><StatusChip label="준비됨" tone="success" /></View><InlineNotice title="연결 없이 관측 가능" detail="Upbit 공개 시세로 LOCAL PAPER 관측·회계·학습 근거를 사용할 수 있습니다. Cloud 연결 정보는 필요하지 않으며, 표시되는 PAPER 자본은 Cloud 계좌 기준입니다." tone="success" testID="settings-local-paper-ready" /></View>
 
@@ -398,7 +399,7 @@ export function SettingsView({ repository, onSignOut, exchangeCash = 0, onCloudI
     </Pressable>
     {advancedOpen ? <>
     <View style={[styles.divider, { backgroundColor: theme.colors.border }]} />
-    <View style={styles.sectionBlock} testID="settings-usage-telemetry"><View style={styles.sectionHeader}><View><Text style={[styles.eyebrow, { color: theme.colors.textMuted }]}>고급 · 개인정보</Text><Text style={[styles.sectionTitle, { color: theme.colors.text }]}>사용성 텔레메트리</Text></View><StatusChip label={settings.usageTelemetry.enabled ? "OPTED IN" : "OFF"} tone={settings.usageTelemetry.enabled ? "info" : "neutral"} /></View><Text style={[styles.hint, { color: theme.colors.textMuted }]}>선택 사항이며 기본값은 꺼짐입니다. 명시적으로 켠 경우에만 기존 텔레메트리 클라이언트가 이 설정값을 사용할 수 있습니다. 이 설정을 켠 것만으로 수집이 활성화됐다고 간주하지 않습니다.</Text><SegmentedControl disabled={busy} items={telemetryItems} selectedKey={settings.usageTelemetry.enabled ? "ON" : "OFF"} onChange={(key) => updateUsageTelemetry(key as "OFF" | "ON")} testID="settings-usage-telemetry-control" /></View>
+    <View style={styles.sectionBlock} testID="settings-usage-telemetry"><View style={styles.sectionHeader}><View><Text style={[styles.eyebrow, { color: theme.colors.textMuted }]}>고급 · 개인정보</Text><Text style={[styles.sectionTitle, { color: theme.colors.text }]}>사용성 텔레메트리</Text></View><StatusChip label={settings.usageTelemetry.enabled ? "켜짐" : "꺼짐"} tone={settings.usageTelemetry.enabled ? "info" : "neutral"} /></View><Text style={[styles.hint, { color: theme.colors.textMuted }]}>선택 사항이며 기본값은 꺼짐입니다. 명시적으로 켠 경우에만 기존 텔레메트리 클라이언트가 이 설정값을 사용할 수 있습니다. 이 설정을 켠 것만으로 수집이 활성화됐다고 간주하지 않습니다.</Text><SegmentedControl disabled={busy} items={telemetryItems} selectedKey={settings.usageTelemetry.enabled ? "ON" : "OFF"} onChange={(key) => updateUsageTelemetry(key as "OFF" | "ON")} testID="settings-usage-telemetry-control" /></View>
 
     <View style={[styles.divider, { backgroundColor: theme.colors.border }]} />
     <View style={styles.sectionBlock} testID="settings-safety"><View style={styles.sectionHeader}><View><Text style={[styles.eyebrow, { color: theme.colors.textMuted }]}>고급 · 안전</Text><Text style={[styles.sectionTitle, { color: theme.colors.text }]}>안전 상태</Text></View><StatusChip label="PAPER 전용" tone="info" /></View><NusaCard><DataRow label="기본 운영 모드" value="LOCAL PAPER" emphasis /><DataRow label="Cloud 연결" value="선택" /><DataRow label="LIVE 주문" value="금지" /><DataRow label="Production mutation" value="금지" /><Text style={[styles.hint, { color: theme.colors.textMuted }]}>LOCAL PAPER는 연결 없이 동작하며 LIVE·출금·이체 권한은 이 화면에서 활성화할 수 없습니다.</Text></NusaCard></View>

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Reveal, useReducedMotion } from "./instrumentKit";
 import { DotSphere } from "./dotSphere";
 import { WaterRipple } from "./waterRipple";
-import { marketRecent } from "./sphereMotionModel";
+import { RESTING, marketRecent, type SphereFeed, type TurnState } from "./sphereMotionModel";
 import { DecisionLinks } from "./decisionLinks";
 import { DecodedText } from "./decodeText";
 import { NowPill, PILL_COLOR } from "./nowPill";
@@ -52,6 +52,10 @@ export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastM
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
   const epoch = useRef(Date.now()).current;
+  // One turn for the sphere and the net over it: the sphere moves it on, the net only reads it.
+  const turn = useRef<TurnState>(RESTING);
+  // What the sphere drew last: the water mirrors exactly that.
+  const feed = useRef<SphereFeed>({ current: null, listener: null }).current;
   const shown = live && !dim;
   // Turning and breathing look like market activity, so they need a recent market event, not only known counts.
   const moving = shown && marketRecent(lastMarketEventAt, snapshotAt);
@@ -70,9 +74,9 @@ export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastM
       <Text style={styles.actionText}>{action.label}</Text>
     </Pressable>}
     <View style={styles.scene} pointerEvents="none" onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width)))}>
-      {width > 0 ? <WaterRipple size={Math.min(width, SPHERE_MAX)} live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={fresh ? fillCount : null} reducedMotion={reduced} /> : null}
-      {width > 0 ? <DotSphere live={shown} idle={moving} lastMarketEventAt={lastMarketEventAt} fillCount={fresh ? fillCount : null} relief={shown ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} epoch={epoch} showChip={false} alive /> : null}
-      {width > 0 ? <DecisionLinks size={Math.min(width, SPHERE_MAX)} live={shown} turning={moving} eventAt={event?.at ?? null} color={event == null ? latticePalette.ice : PILL_COLOR[event.kind]} epoch={epoch} reducedMotion={reduced} /> : null}
+      {width > 0 ? <WaterRipple size={Math.min(width, SPHERE_MAX)} wide={width} feed={feed} live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={fresh ? fillCount : null} reducedMotion={reduced} /> : null}
+      {width > 0 ? <DotSphere live={shown} idle={moving} lastMarketEventAt={lastMarketEventAt} fillCount={fresh ? fillCount : null} relief={shown ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} epoch={epoch} turn={turn} feed={feed} showChip={false} alive /> : null}
+      {width > 0 ? <DecisionLinks size={Math.min(width, SPHERE_MAX)} live={shown} turn={turn} eventAt={event?.at ?? null} color={event == null ? latticePalette.ice : PILL_COLOR[event.kind]} epoch={epoch} reducedMotion={reduced} /> : null}
     </View>
     <NowPill event={event} nodes={stageNodes(stages)} period={stagePeriod(stages)} dim={dim} available={width} reducedMotion={reduced} />
   </View>;
@@ -136,9 +140,9 @@ const styles = StyleSheet.create({
   sub: { color: calmColors.muted, fontSize: readableFont(15), lineHeight: 22, marginTop: 8 },
   action: { alignSelf: "flex-start", minHeight: 48, justifyContent: "center", marginHorizontal: 20, marginTop: 10, paddingHorizontal: 22, borderRadius: 24, backgroundColor: calmColors.text },
   actionText: { color: calmColors.ground, fontSize: readableFont(15), fontWeight: "700" },
-  // The sphere's own square has about 30 empty points above the minute dial; the sphere moves up into that space, unchanged. The same space below
-  // stays: the water lies there.
-  scene: { marginTop: -16 },
+  // The sphere's own square has about 30 empty points above the minute dial; the sphere moves up into that space, unchanged. Below it lies the
+  // water: the padding gives the 12 points back, so the pill and the tiles keep their place, and the faint end of the water runs on behind the pill.
+  scene: { marginTop: -28, paddingBottom: 30 },
   stages: { flexDirection: "row", paddingHorizontal: 12 },
   node: { flex: 1, minWidth: 0, alignItems: "center", paddingHorizontal: 4 },
   link: { position: "absolute", top: 5, left: "-50%", width: "100%", height: 1.5, transform: [{ scaleX: 0.72 }] },

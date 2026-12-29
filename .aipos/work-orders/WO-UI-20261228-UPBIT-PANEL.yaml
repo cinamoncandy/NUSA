@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-UI-20261228-UPBIT-PANEL
+title: "Mobile: the read-only Upbit connection says what is wrong in Korean"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-28 owner: Claude owns UI/UX and works without per-step approval; small screen fixes are grouped into at most one approval a day."
+evidence:
+  measured: "The panel printed CONNECTED, STALE, AUTH_ERROR, RELAY_ERROR and OFFLINE as its title; with an old account on screen it promised a 30 second refresh although a refusal had stopped it and hid the cause; every routine refresh set the state to stale until the answer came."
+  hypothesis: "The owner sees whether to act or to wait."
+scope:
+  - apps/mobile/src/upbitPanelModel.ts, upbitConnectionPanel.tsx, upbitReadOnlyAccount.ts, portfolioView.tsx
+  - tests/mobile-upbit-panel-copy.test.js
+change: "Korean title and cause per state with the raw code on its own line; a refresh in progress keeps the shown state; a request that hangs turns the state stale once the value is older than the existing 90 second limit."
+verification: "State, copy and timing tests in tests/mobile-upbit-panel-copy.test.js; tsc, lint-mobile, type-safety, all mobile tests, preflight. No device check."
+prediction: "If a state shows its code again or a hanging request reads as connected, that test fails."
+not_done: "Requests, credential handling and the read-only boundary are unchanged."
+host_release: "Not needed (app build only)."
+safety: "PAPER_ONLY, read-only account display, no order, transfer, credential, Risk, authority or server change."

@@ -10,7 +10,7 @@ const { recentFillText, RECENT_FILL_MS } = load("recentFillModel");
 const { buildNowScreen } = load("nowScreenModel");
 
 test("the stage row shows the server's counts; an unknown count is a dash and is read aloud as 알 수 없음, never 0", () => {
-  const some = stageNodes(buildStageLine({ eventCount: 20352, decisionCount: 0 }).stages);
+  const some = stageNodes(buildStageLine({ eventCount: 20352, decisionCount: 0, marketRecent: true }).stages);
   assert.deepEqual(some.map((n) => n.key), ["market", "decision", "order", "fill"]);
   assert.deepEqual(some.map((n) => [n.value, n.spoken, n.state]), [["받는 중", "받는 중", "passed"], ["0", "0", "stopped"], ["—", "알 수 없음", "unknown"], ["—", "알 수 없음", "unknown"]]);
 });
@@ -55,7 +55,14 @@ test("source pin: 연결 설정 열기 sits right under the statement, above the
 
 test("source pin: the sphere moves up into the empty edge of its own square, leaves the fill text its place below, and never takes a touch meant for the button", () => {
   const now = read("instrumentNow.tsx");
-  assert.match(now, /scene: \{ marginTop: -16 \}/);
+  const [, up, back] = now.match(/scene: \{ marginTop: -(\d+), paddingBottom: (\d+) \}/).map(Number);
+  // Owner 2026-12-29: the pill sits 18 points lower than before, so the mirror under the sphere is not cut off by it.
+  assert.equal(up - back, -2, "what lies below the sphere moves down by this much and no more");
+  const water = load("waterRippleModel").waterFrame(360, 393);
+  assert.ok(water.room - back < 4, "the pill covers at most the faded edge of the water");
+  // The minute dial is the outermost thing drawn; on a common phone width it stays under the line above.
+  const { apparentRadius } = load("dotSphereModel"), size = 360;
+  assert.ok(up <= size / 2 - (apparentRadius(size * 0.33) * 1.16 + 4.5), "only the empty edge is used");
   assert.match(now, /<View style=\{styles\.scene\} pointerEvents="none"/);
 });
 

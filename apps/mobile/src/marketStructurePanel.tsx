@@ -5,7 +5,7 @@ import { GlassPanel, PanelLabel } from "./aiKit";
 import { calmColors } from "./uiKitModel";
 import { readableFont, spherePalette } from "./designSystem";
 import { loadMarketStructure, type MarketStructureLoadResult } from "./marketStructureClient";
-import { type MarketStructureViewState, buildMarketStructureChart, formatKrwShort, marketStructureAccessibilityLabel, marketStructureAxisText, marketStructureEmptyTopText, marketStructureNotes, marketStructureOverviewCells, marketStructureViewState, signalCandidatesLine } from "./marketStructureModel";
+import { type MarketStructureViewState, buildMarketStructureChart, formatKrwShort, keepLastMarketStructure, marketStructureAccessibilityLabel, marketStructureAxisText, marketStructureChartTitle, marketStructureEmptyTopText, marketStructureLeftOutText, marketStructureNotes, marketStructureOverviewCells, marketStructureViewState, marketStructureWindowText, signalCandidatesLine } from "./marketStructureModel";
 import type { DashboardCredentialProvider } from "./personalPaperOperationsClient";
 
 const REFRESH_MS = 60_000;
@@ -18,21 +18,25 @@ const CHART_HEIGHT = 96;
  * Presentation only; it reads one authenticated endpoint once a minute and grants no trading permission.
  */
 export function MarketStructurePanel({ baseUrl, credentialProvider, embedded = false, onState }: { readonly baseUrl: string; readonly credentialProvider?: DashboardCredentialProvider; /** Drawn inside the "시장 전체" board: no plate of its own, the numbers and the two cards flow on. */ readonly embedded?: boolean; /** Called with each new view state so the board can read the market wide number. */ readonly onState?: (state: MarketStructureViewState) => void }) {
-  const [result, setResult] = useState<MarketStructureLoadResult | null>(null);
+  const [loaded, setLoaded] = useState<{ readonly result: MarketStructureLoadResult; readonly at: number } | null>(null);
+  const result = loaded?.result ?? null;
   const [width, setWidth] = useState(0);
   useEffect(() => {
     let alive = true;
+    // Kept per server address and session: values of another connection are never carried over.
+    let last: MarketStructureLoadResult | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const run = async () => {
       const next = await loadMarketStructure({ baseUrl, credentialProvider: credentialProvider ?? NO_CREDENTIAL });
       if (!alive) return;
-      setResult(next);
+      last = keepLastMarketStructure(last, next, Date.now());
+      setLoaded({ result: last, at: Date.now() });
       timer = setTimeout(() => { void run(); }, REFRESH_MS);
     };
     void run();
     return () => { alive = false; if (timer !== undefined) clearTimeout(timer); };
   }, [baseUrl, credentialProvider]);
-  const state = useMemo(() => marketStructureViewState(result, Date.now()), [result]);
+  const state = useMemo(() => marketStructureViewState(loaded?.result ?? null, loaded?.at ?? 0), [loaded]);
   useEffect(() => { onState?.(state); }, [state, onState]);
   const chart = useMemo(() => (state.kind === "READY" && width > 0 ? buildMarketStructureChart(state.series, width, CHART_HEIGHT) : null), [state, width]);
   const paths = useMemo(() => {
@@ -66,7 +70,7 @@ export function MarketStructurePanel({ baseUrl, credentialProvider, embedded = f
   const maxRow = state.top[0]?.valueKrw ?? 0;
   const label = `${marketStructureAccessibilityLabel(state, chart)}${cells == null ? "" : ` ${cells.map((c) => `${c.label} ${c.value}`).join(", ")}.`}`;
   const chartBlock = <>
-    <View style={styles.cardHead}><Text style={styles.title}>분당 거래대금</Text>{embedded ? <Text style={styles.cardSub}>최근 3시간 · {state.estimate ? "추정" : "공개 시세"}</Text> : null}</View>
+    <View style={styles.cardHead}><Text style={styles.title}>{marketStructureChartTitle(state)}</Text>{embedded ? <Text style={styles.cardSub}>{marketStructureWindowText(state)} · {state.estimate ? "추정" : "공개 시세"}</Text> : null}</View>
     <View style={styles.chartBox} onLayout={(e) => setWidth(Math.round(e.nativeEvent.layout.width))} testID="market-structure-chart">
       {chart == null || paths == null ? null : <Canvas style={{ width, height: CHART_HEIGHT }} pointerEvents="none">
         <Path path={paths.area} color={calmColors.text} opacity={state.stale ? 0.05 : 0.1} />
@@ -74,10 +78,10 @@ export function MarketStructurePanel({ baseUrl, credentialProvider, embedded = f
         {chart.nowX == null || chart.nowY == null ? null : <Circle cx={Math.min(chart.nowX, width - 3)} cy={chart.nowY} r={3} color={spherePalette.lime} opacity={state.stale ? 0.4 : 1} />}
       </Canvas>}
     </View>
-    <Text style={styles.axis} testID="market-structure-axis">{marketStructureAxisText(chart)}</Text>
+    <Text style={styles.axis} testID="market-structure-axis">{marketStructureAxisText(chart, state)}</Text>
   </>;
   const topBlock = <>
-    <View style={[styles.cardHead, embedded ? null : styles.titleGap]}><Text style={styles.title}>거래대금 상위 종목</Text>{embedded ? <Text style={styles.cardSub}>스테이블코인 제외</Text> : null}</View>
+    <View style={[styles.cardHead, embedded ? null : styles.titleGap]}><Text style={styles.title}>거래대금 상위 종목</Text><Text style={styles.cardSub}>{marketStructureLeftOutText(state)}</Text></View>
     {state.top.length === 0 ? <Text style={styles.note} testID="market-structure-top-empty">{marketStructureEmptyTopText(state)}</Text> : state.top.map((row, index) => <View key={row.id} style={styles.row} testID={`market-structure-row-${index}`}>
       <Text style={styles.rank}>{index + 1}</Text>
       <Text style={styles.name} numberOfLines={1}>{row.id.replace(/^KRW-/, "")}</Text>

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { AlphaLabStatusLoadResult } from "./alphaLabStatusClient";
 import { glassSurface, labelFont } from "./designSystem";
 import { useTheme } from "./ThemeProvider";
-import { LAB_STEPS, buildLabTrack, type LabRingTone } from "./labTrackModel";
+import { LAB_STEPS, buildLabTrack, nextLookText, type LabRingTone } from "./labTrackModel";
 import { calmColors } from "./uiKitModel";
 
 const RING_COLOR: Readonly<Record<LabRingTone, string>> = Object.freeze({ PROGRESS: calmColors.text, SHORT_DATA: calmColors.attention, FAILED: calmColors.muted, NONE: calmColors.line });
@@ -20,6 +20,11 @@ function DotTrack({ state, verdict }: Readonly<{ state: string; verdict: string 
       </React.Fragment>;
     })}
   </View>;
+}
+
+function NextLook({ date, verdict }: Readonly<{ date: string | null; verdict: string | null }>) {
+  const look = nextLookText(date, verdict, Date.now());
+  return <Text style={[styles.meta, { color: look.overdue ? calmColors.attention : calmColors.muted }]}>{look.text}</Text>;
 }
 
 const STATE_LABEL: Readonly<Record<string, string>> = Object.freeze({
@@ -58,7 +63,7 @@ export function AlphaLabStatusPanel({ result, refreshing, onRefresh }: Readonly<
           {result.snapshot.hypotheses.map((hypothesis) => <View key={hypothesis.id} style={[styles.row, { borderTopColor: theme.colors.border }]} testID={`alpha-lab-status-${hypothesis.id}`}>
             <View style={styles.rowTitle}><Text style={[styles.name, { color: theme.colors.text }]}>{hypothesis.shortNameKo}</Text><Text style={[styles.state, { color: theme.colors.aiSignalEnd }]}>{STATE_LABEL[hypothesis.state] ?? "확인 필요"}</Text></View>
             <DotTrack state={hypothesis.state} verdict={hypothesis.lastVerdictCode ?? null} />
-            <Text style={[styles.meta, { color: theme.colors.textMuted }]}>다음 확인일 · {hypothesis.nextLookDate ?? "예정 없음"}</Text>
+            <NextLook date={hypothesis.nextLookDate ?? null} verdict={hypothesis.lastVerdictCode ?? null} />
             {hypothesis.lastVerdictCode == null ? null : <Text style={[styles.meta, { color: theme.colors.textMuted }]}>마지막 확인 · {VERDICT_LABEL[hypothesis.lastVerdictCode] ?? "확인 필요"}</Text>}
           </View>)}
         </View>}

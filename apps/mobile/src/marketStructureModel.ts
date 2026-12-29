@@ -18,6 +18,8 @@ export interface MarketStructureSeriesPoint {
   /** Sum over markets of the minute's value in KRW, or null when no market has a known value for that minute. */
   readonly valueKrw: number | null;
 }
+/** What the minute line adds up: every KRW market, or only the few markets of the list (a server without the market wide reading). */
+export type MarketStructureScope = { readonly kind: "ALL" } | { readonly kind: "LISTED"; readonly count: number };
 export interface MarketStructureTopRow {
   readonly id: string;
   readonly valueKrw: number;
@@ -35,6 +37,10 @@ export type MarketStructureViewState =
       /** True when minute values are estimates from accumulated-value deltas, so the screen must say "추정". */
       readonly estimate: boolean;
       readonly series: readonly MarketStructureSeriesPoint[];
+      readonly scope: MarketStructureScope;
+      readonly windowMinutes: number;
+      /** Large markets the server leaves out of the list, so the screen never lets them look small. */
+      readonly leftOut: readonly string[];
       readonly top: readonly MarketStructureTopRow[];
       /** Signal candidates (CIO BUY on a fresh ticker, cost NOT checked), or null when the server does not report them. */
       readonly signals: { readonly evaluated: number; readonly candidates: number; readonly top: string | null } | null;
@@ -54,6 +60,8 @@ export interface MarketStructureOverviewView {
   readonly busiest: { readonly t: number; readonly valueKrw: number } | null;
   /** Total of the newest minute whose total is known, or null. */
   readonly latestMinuteKrw: number | null;
+  /** Start (ms) of that minute when it is not one of the two newest ones, so the screen names the time instead of saying "최근"; else null. */
+  readonly latestMinuteOldAt: number | null;
 }
 
 function buildOverview(snapshot: MarketStructureSnapshot): MarketStructureOverviewView | null {
@@ -64,8 +72,9 @@ function buildOverview(snapshot: MarketStructureSnapshot): MarketStructureOvervi
   const sorted = known.map((k) => k.v).sort((a, b) => a - b);
   const median = sorted.length === 0 ? null : sorted.length % 2 === 1 ? sorted[(sorted.length - 1) / 2]! : (sorted[sorted.length / 2 - 1]! + sorted[sorted.length / 2]!) / 2;
   const busiest = known.length === 0 ? null : known.reduce((best, k) => (k.v > best.v ? k : best));
-  const latest = known.length === 0 ? null : known[known.length - 1]!.v;
-  return Object.freeze({ marketCount: overview.marketCount, top10Share: overview.top10Share, medianMinuteKrw: median, busiest: busiest === null ? null : Object.freeze({ t: busiest.t, valueKrw: busiest.v }), latestMinuteKrw: latest });
+  const latest = known[known.length - 1] ?? null, newest = snapshot.minutes[snapshot.minutes.length - 1]?.t ?? null;
+  const oldAt = latest != null && newest != null && newest - latest.t > 60_000 ? latest.t : null;
+  return Object.freeze({ marketCount: overview.marketCount, top10Share: overview.top10Share, medianMinuteKrw: median, busiest: busiest === null ? null : Object.freeze({ t: busiest.t, valueKrw: busiest.v }), latestMinuteKrw: latest?.v ?? null, latestMinuteOldAt: oldAt });
 }
 
 export interface MarketStructureNowStat {
@@ -91,11 +100,13 @@ export function marketStructureNowStat(state: MarketStructureViewState): MarketS
   if (text == null) return unknownStat;
   const match = /^([\d.,]+)(.+)$/.exec(text);
   if (match == null) return unknownStat;
-  return Object.freeze({ label, tag: state.stale ? "오래됨 · 추정" : state.estimate ? "추정 · 공개 시세" : "공개 시세", value: match[1]!, unit: match[2]!, unknown: false });
+  const at = state.overview.latestMinuteOldAt;
+  return Object.freeze({ label: at == null ? label : `${kstMinute(at)}의 1분 전체 거래대금`, tag: state.stale ? "오래됨 · 추정" : state.estimate ? "추정 · 공개 시세" : "공개 시세", value: match[1]!, unit: match[2]!, unknown: false });
 }
 
 export interface MarketStructureOverviewCell { readonly id: "count" | "median" | "busiest" | "top10"; readonly label: string; readonly value: string }
 const KST_OFFSET_MS = 9 * 3_600_000;
+const kstMinute = (ms: number): string => new Date(ms + KST_OFFSET_MS).toISOString().slice(11, 16);
 /**
  * The four number cells of the final design. Every value comes from the server's market wide reading; a missing one reads "알 수 없음", never 0.
  * Null when the server sends no market wide reading at all (the option is off or the server is older), so the cells stay out instead of being empty.
@@ -103,7 +114,7 @@ const KST_OFFSET_MS = 9 * 3_600_000;
 export function marketStructureOverviewCells(state: MarketStructureViewState): readonly MarketStructureOverviewCell[] | null {
   if (state.kind !== "READY" || state.overview == null) return null;
   const o = state.overview, unknown = "알 수 없음";
-  const hhmm = o.busiest == null ? null : (() => { const d = new Date(o.busiest!.t + KST_OFFSET_MS); return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; })();
+  const hhmm = o.busiest == null ? null : kstMinute(o.busiest.t);
   return Object.freeze([
     Object.freeze({ id: "count" as const, label: "공개 시세 종목", value: o.marketCount > 0 ? `${o.marketCount}개` : unknown }),
     Object.freeze({ id: "median" as const, label: "분당 거래대금 중앙값", value: formatKrwShort(o.medianMinuteKrw) ?? unknown }),
@@ -125,6 +136,9 @@ export function marketStructureViewState(result: MarketStructureLoadResult | nul
     partial: snapshot.status === "PARTIAL",
     estimate: snapshot.basis === "TICKER_DELTA_ESTIMATE",
     series: buildSeries(snapshot),
+    scope: Object.freeze(snapshot.overview == null ? { kind: "LISTED" as const, count: snapshot.markets.length } : { kind: "ALL" as const }),
+    windowMinutes: snapshot.windowMinutes,
+    leftOut: Object.freeze(snapshot.markets.length === 0 ? [] : ["BTC", "ETH"].filter((coin) => !snapshot.markets.some((m) => m.id === `KRW-${coin}`))),
     top: buildTop(snapshot),
     signals: snapshot.signals == null ? null : Object.freeze({ evaluated: snapshot.signals.evaluated, candidates: snapshot.signals.candidates, top: snapshot.signals.top }),
     overview: buildOverview(snapshot),
@@ -133,6 +147,9 @@ export function marketStructureViewState(result: MarketStructureLoadResult | nul
 }
 
 function buildSeries(snapshot: MarketStructureSnapshot): readonly MarketStructureSeriesPoint[] {
+  // The line stands beside market wide numbers (median, busiest minute), so it shows the same market wide minutes whenever the server sends them.
+  const totals = snapshot.overview?.minuteTotalsKrw;
+  if (totals != null) return Object.freeze(snapshot.minutes.map((minute, i) => Object.freeze({ t: minute.t, valueKrw: totals[i] ?? null })));
   return Object.freeze(snapshot.minutes.map((minute) => {
     let sum = 0;
     let known = false;
@@ -189,7 +206,9 @@ export function newMarketStructureReactionKeys(previous: MarketStructureViewStat
 export function formatKrwShort(valueKrw: number | null): string | null {
   if (valueKrw == null || !Number.isFinite(valueKrw) || valueKrw < 0) return null;
   if (valueKrw >= 1e8) return `${(valueKrw / 1e8).toFixed(valueKrw >= 1e10 ? 0 : 1)}억원`;
-  return `${Math.round(valueKrw / 1e4).toLocaleString("ko-KR")}만원`;
+  if (valueKrw > 0 && valueKrw < 1e4) return "1만원 미만";
+  const man = Math.round(valueKrw / 1e4);
+  return man >= 1e4 ? "1.0억원" : `${man.toLocaleString("ko-KR")}만원`;
 }
 
 export interface MarketStructureChart {
@@ -237,16 +256,29 @@ export function marketStructureNotes(state: ReadyState): readonly string[] {
   const notes: string[] = [];
   if (state.estimate) notes.push("분당 값은 하루 누적 거래대금의 차이로 계산한 추정이에요");
   if (state.partial) notes.push("일부 구간은 아직 기록이 없어요");
-  if (state.stale) notes.push("마지막 갱신이 3분을 넘었어요");
+  if (state.stale) notes.push(`마지막 갱신이 3분을 넘었어요 (${kstMinute(state.asOfMs)} 값)`);
   if (state.top.length > 0) notes.push("비중은 위에 보이는 종목끼리의 비율이에요");
   return Object.freeze(notes);
 }
 
+/** Which markets the line adds up. */
+export const marketStructureChartTitle = (state: ReadyState): string => (state.scope.kind === "ALL" ? "분당 전체 거래대금" : `${state.scope.count}개 종목 분당 거래대금`);
+/** How far back the numbers go, from the server's own window. */
+export const marketStructureWindowText = (state: ReadyState): string => (state.windowMinutes % 60 === 0 ? `최근 ${state.windowMinutes / 60}시간` : `최근 ${state.windowMinutes}분`);
+/** What the list leaves out. The server drops BTC and ETH from it, and a reader would otherwise take them for small markets. */
+export const marketStructureLeftOutText = (state: ReadyState): string => `${[...state.leftOut, "스테이블코인"].join("·")} 제외`;
+
+/** A failed refresh keeps the last values for a while; they turn stale by their own time and say so. After that the reason is shown. */
+export const MARKET_STRUCTURE_KEEP_MS = 30 * 60_000;
+export function keepLastMarketStructure(last: MarketStructureLoadResult | null, next: MarketStructureLoadResult, nowMs: number): MarketStructureLoadResult {
+  return next.status === "UNAVAILABLE" && last?.status === "READY" && nowMs - last.snapshot.asOfMs < MARKET_STRUCTURE_KEEP_MS ? last : next;
+}
+
 /** What the chart axis says. No known minute at all is "unknown", never "최대 0" (which would claim a real zero). */
-export function marketStructureAxisText(chart: MarketStructureChart | null): string {
+export function marketStructureAxisText(chart: MarketStructureChart | null, state: ReadyState): string {
   if (chart == null) return "";
   if (chart.runs.length === 0) return "분당 값이 아직 없어요 (알 수 없음, 0이 아니에요)";
-  return `최대 ${formatKrwShort(chart.maxKrw) ?? "알 수 없음"}${chart.nowX == null ? " · 가장 최근 분은 아직 알 수 없어요" : " · 오른쪽 끝이 지금"}`;
+  return `최대 ${formatKrwShort(chart.maxKrw) ?? "알 수 없음"}${chart.nowX == null ? " · 가장 최근 분은 아직 알 수 없어요" : state.stale ? ` · 오른쪽 끝은 ${kstMinute(state.asOfMs)}` : " · 오른쪽 끝이 지금"}`;
 }
 
 /** The text shown when the top list is empty: collecting (partial snapshot) is not the same as no trades. */
@@ -257,7 +289,8 @@ export function marketStructureEmptyTopText(state: ReadyState): string {
 /** One accessibility label for the whole panel: chart, top list with values and shares, the signal line and every caveat. */
 export function marketStructureAccessibilityLabel(state: ReadyState, chart: MarketStructureChart | null): string {
   const parts: string[] = [`시장 구조, ${state.estimate ? "추정, 공개 시세" : "공개 시세"}`];
-  if (chart != null) parts.push(chart.runs.length === 0 ? "분당 거래대금은 아직 알 수 없음" : `분당 거래대금 선 그래프, ${marketStructureAxisText(chart)}`);
+  if (chart != null) parts.push(chart.runs.length === 0 ? "분당 거래대금은 아직 알 수 없음" : `${marketStructureChartTitle(state)} 선 그래프, ${marketStructureWindowText(state)}, ${marketStructureAxisText(chart, state)}`);
+  if (state.top.length > 0) parts.push(marketStructureLeftOutText(state));
   parts.push(state.top.length === 0
     ? marketStructureEmptyTopText(state)
     : `상위 종목 ${state.top.map((r, i) => `${i + 1}위 ${r.id.replace(/^KRW-/, "")} ${formatKrwShort(r.valueKrw) ?? "알 수 없음"} 비중 ${(r.share * 100).toFixed(1)}퍼센트`).join(", ")}`);
