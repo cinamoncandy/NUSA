@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-UI-20261229-LAKE-REACTS
+title: "Mobile: a calm lake under the sphere that surges when a price or a fill arrives"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-29 owner, after seeing 1.0.1066 on the phone: a calm lake that surges with the fill and price motion. Preview shown the same evening, then: put it in the app as it is."
+evidence:
+  measured: "In the owner's screenshot the mirrored rim was ragged, the dots were drawn as short dashes, and the pill cut the mirror off."
+  hypothesis: "If the water is calm by default, a surge can be read as something that just happened."
+scope:
+  - apps/mobile/src/waterRippleModel.ts, waterShader.ts, waterRipple.tsx, instrumentNow.tsx
+  - tests/mobile-water-ripple.test.js, tests/mobile-now-statement.test.js (the pill place the owner accepted)
+change: "The steady swell is much smaller. A real market tick starts a light surge of 4.5 seconds and a real rise of the PAPER fill count a strong one of 8 seconds, both made of long smooth waves. Mirrored dots stay dots on calm water, the mirror is flatter so nearly all of it shows, and the pill sits 18 points lower."
+verification: "The wave numbers of the surface drawing and of the mirrored dots are compared for the calm and the surging water; sphere and water are run together frame by frame; surge strength, length and end are tested. tsc, lint-mobile, type-safety, all mobile tests, preflight. The preview the owner accepted used the same formulas in a browser. Smoothness on a phone is not measured."
+prediction: "If the water surges without a new server value, or keeps asking for frames after the surge, tests/mobile-water-ripple.test.js fails."
+not_done: "At the peak of a fill under 2 percent of the mirrored steps still fold over each other for a moment."
+host_release: "Not needed (app build only)."
+safety: "PAPER_ONLY, presentation only. Surges and rings come only from real server values that advanced; with motion reduced or without live data nothing moves."
