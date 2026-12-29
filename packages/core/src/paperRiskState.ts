@@ -29,7 +29,9 @@ export function parsePaperOrderTimestamp(filledAt: string): number {
     const offset = zone.slice(1).replace(":", "");
     // RFC 3339 -00:00 means the local offset is unknown, not known to be UTC.
     if (zone.startsWith("-") && offset === "0000") throw new Error("INVALID_ORDER_TIMESTAMP");
-    if (Number(offset.slice(0, 2)) > 23 || Number(offset.slice(2)) > 59) throw new Error("INVALID_ORDER_TIMESTAMP");
+    const offsetHour = Number(offset.slice(0, 2));
+    const offsetMinute = Number(offset.slice(2));
+    if (offsetHour > 14 || offsetMinute > 59 || (offsetHour === 14 && offsetMinute !== 0)) throw new Error("INVALID_ORDER_TIMESTAMP");
   }
   const parsed = Date.parse(filledAt);
   if (!Number.isFinite(parsed)) throw new Error("INVALID_ORDER_TIMESTAMP");

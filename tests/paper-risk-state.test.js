@@ -38,12 +38,36 @@ test("corrupt timestamps fail closed instead of evading burst limits", () => {
   assert.throws(() => computeOrderRateState([order({ filledAt: "2026-12-28T15:30:00" })], NOW, "BUY"), /INVALID_ORDER_TIMESTAMP/);
 });
 
-test("calendar-invalid timestamps cannot roll into another risk day", () => {
-  for (const filledAt of ["2026-02-30T15:30:00Z", "2025-02-29T00:00:00+09:00", "2026-04-31T00:00:00Z", "2026-01-01T24:00:00Z", "2026-01-01T12:00:00+24:00"]) {
-    assert.throws(() => tradingDayOf(filledAt), /INVALID_ORDER_TIMESTAMP/);
-    assert.throws(() => computeDailyNotional([order({ filledAt })], "2026-03-02"), /INVALID_ORDER_TIMESTAMP/);
+test("invalid calendar dates and out-of-range offsets cannot roll into another risk day", () => {
+  for (const filledAt of [
+    "2026-02-30T15:30:00Z",
+    "2025-02-29T00:00:00+09:00",
+    "2026-04-31T00:00:00Z",
+    "2026-01-01T24:00:00Z",
+    "2026-01-01T12:00:00+14:01",
+    "2026-01-01T12:00:00-14:01",
+    "2026-01-01T12:00:00+15:00",
+    "2026-01-01T12:00:00-15:00",
+    "2026-01-01T12:00:00+24:00"
+  ]) {
+    assert.throws(() => tradingDayOf(filledAt), /INVALID_ORDER_TIMESTAMP/, filledAt);
+    assert.throws(() => computeDailyNotional([order({ filledAt })], "2026-03-02"), /INVALID_ORDER_TIMESTAMP/, filledAt);
   }
   assert.equal(tradingDayOf("2024-02-29T23:30:00-03:00"), "2024-03-01");
+});
+
+test("maximum ±14:00 offsets preserve their UTC day for restored fills", () => {
+  const utc = "2026-12-28T15:30:00.000Z";
+  const fills = ["2026-12-29T05:30:00+14:00", "2026-12-28T01:30:00-14:00"];
+  for (const filledAt of fills) {
+    assert.equal(parsePaperOrderTimestamp(filledAt), Date.parse(utc));
+    assert.equal(tradingDayOf(filledAt), "2026-12-28");
+  }
+  const notional = computeDailyNotional(
+    fills.map((filledAt) => order({ filledAt, side: "BUY", quantity: 1, price: 100 })),
+    "2026-12-28"
+  );
+  assert.equal(notional.dailyBuyNotional, 200);
 });
 
 test("unknown negative-zero offsets fail closed instead of being treated as UTC", () => {

@@ -3,8 +3,8 @@ current_paper_utc_notional_day_20261228:
   status: IN_PROGRESS
   branch: codex/wo-paper-20261228-utc-notional-day
   base_sha: 25e74b985d0e1060de9139567cd58a573fedc286
-  finding: "A restored broker accepts offset timestamps; string slicing can omit an order from UTC daily notional and text sorting can reverse independent reconciliation."
-  validation: "Current working-tree source-backed Node tests passed: paper-risk-state (12/12); paper-safety-gates, paper-operational-preflight, and recovery-reconciliation (46/46). Targeted strict TypeScript check passed. AIPOS YAML/drift/cross-AI conformance and safety-architecture validators passed. Whole-repository tsc --noEmit was attempted but blocked by missing React/React Native declarations in the borrowed node_modules; no diagnostics reference changed files. Added regressions reject >3 fractional-second digits in risk accounting and reconciliation. Exact-head CI remains pending."
+  finding: "Restored PAPER fills use UTC instants, reject invalid ±14:00 offset ranges, and reconcile by time; equal-instant opposing fills remain fail-closed."
+  validation: "Node v24.22.3 source-backed harness used exact PR paperRiskState and paperSafetyGates sources; invalid-offset rejection, valid ±14:00 day bucketing, mixed-offset instant ordering, and same-instant opposing-fill fail-closed checks passed. Standard compiled-dist suite/full compile not run locally; exact-head CI pending."
   latest_main_integrated_sha: d7c6b4b8e47ba5e5dd9ab9e5b9a35059ac97cb84
-  next: "Keep PR #3759 Draft. Require exact-head CI and fresh independent non-author review, then deterministic Audit/Release. Timestamp-less history and fractions beyond millisecond precision remain blocked without proven evidence; no guessing or automated correction."
+  next: "Keep PR #3759 Draft; verify repaired exact-head CI and require a fresh independent non-author review before Audit/Release. Preserve fail-closed history and no host mutation."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
