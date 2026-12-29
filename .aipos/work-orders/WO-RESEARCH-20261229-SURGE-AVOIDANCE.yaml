@@ -8,6 +8,7 @@ evidence:
   hypothesis: "The same loss exists in 56 other days, so it can serve as a condition for not buying."
 scope:
   - docs/RESEARCH_PREREG_2026-12-29_SURGE_AVOIDANCE.md
+  - docs/RESEARCH_PREREG_AMENDMENT_2026-12-28_BREADTH_DELISTED_MARKETS.md (section 5: collection days and record of the delisted markets, instruction 003 section 3)
   - scripts/offline-surge-avoidance-test.js
   - tests/offline-surge-avoidance-test.test.js
 change: "Registration, code and tests are pushed before any candle of the window is fetched. The result is added in a later commit whatever it is."
