@@ -5,19 +5,20 @@ import { useTheme } from "./ThemeProvider";
 import { labelFont, readableFont } from "./designSystem";
 
 export type OwnerConnectionStage = "CONNECT" | "VERIFY_OWNER" | "VERIFY_DEVICE" | "SECURE_SESSION" | "COMPLETE" | "BLOCKED";
-export interface OwnerConnectionExperienceProps { readonly stage: OwnerConnectionStage; readonly deviceCredentialAvailable: boolean; readonly busy?: boolean; readonly detail?: string; readonly onAuthenticateOwner: () => void; readonly onRecoverWithPairing: () => void; }
-const STEPS = Object.freeze([["CONNECT", "PAPER 서버 확인", "공개 상태 · 인증 불필요"],["VERIFY_OWNER", "최초 기기 승인", "소유자 확인"],["VERIFY_DEVICE", "이 휴대폰 등록", "서버 검증 자격 증명"],["SECURE_SESSION", "자동 연결 준비", "기기 세션 · 토큰 재입력 없음"]]);
+export interface OwnerConnectionExperienceProps { readonly stage: OwnerConnectionStage; readonly deviceCredentialAvailable: boolean; /** The app knows which server to use. It says nothing about whether that server answered. */ readonly serverAddressKnown?: boolean; readonly busy?: boolean; readonly detail?: string; readonly onAuthenticateOwner: () => void; readonly onRecoverWithPairing: () => void; }
+const STEPS = Object.freeze([["CONNECT", "PAPER 서버 주소", "어느 서버에 연결할지"],["VERIFY_OWNER", "최초 기기 승인", "소유자 확인"],["VERIFY_DEVICE", "이 휴대폰 등록", "서버 검증 자격 증명"],["SECURE_SESSION", "자동 연결 준비", "기기 세션 · 토큰 재입력 없음"]]);
 
 /**
  * Which step is open. The owner check and the registration happen together, so a phone without its registered key has done neither, and a
- * phone with the key has done both. After a failure nothing is claimed as done.
+ * phone with the key has done both. The first step is only the address: this screen has not asked the server anything yet, so it never says the
+ * server was checked. After a failure nothing is claimed as done.
  */
-export function openConnectionStep(stage: OwnerConnectionStage, deviceCredentialAvailable: boolean): number | null {
- return stage === "BLOCKED" ? null : deviceCredentialAvailable && stage !== "VERIFY_DEVICE" ? 3 : 1;
+export function openConnectionStep(stage: OwnerConnectionStage, deviceCredentialAvailable: boolean, serverAddressKnown = true): number | null {
+ return stage === "BLOCKED" ? null : !serverAddressKnown ? 0 : deviceCredentialAvailable && stage !== "VERIFY_DEVICE" ? 3 : 1;
 }
 
-export function OwnerConnectionExperience({ stage, deviceCredentialAvailable, busy = false, detail, onAuthenticateOwner, onRecoverWithPairing }: OwnerConnectionExperienceProps) {
- const { theme } = useTheme(); const complete = stage === "COMPLETE"; const blocked = stage === "BLOCKED"; const openStep = openConnectionStep(stage, deviceCredentialAvailable);
+export function OwnerConnectionExperience({ stage, deviceCredentialAvailable, serverAddressKnown = true, busy = false, detail, onAuthenticateOwner, onRecoverWithPairing }: OwnerConnectionExperienceProps) {
+ const { theme } = useTheme(); const complete = stage === "COMPLETE"; const blocked = stage === "BLOCKED"; const openStep = openConnectionStep(stage, deviceCredentialAvailable, serverAddressKnown);
  return <View style={[styles.shell,{backgroundColor:theme.colors.surface,borderColor:theme.colors.borderStrong}]} testID="owner-connection-experience">
   <View style={[styles.topRail,{borderBottomColor:theme.colors.border}]}><Text style={[styles.railLabel,{color:theme.colors.textMuted}]}>모의투자 서버</Text><Text style={[styles.railTruth,{color:complete?theme.colors.success:blocked?theme.colors.danger:theme.colors.text}]}>{complete?"자동 연결":"기기 승인"}</Text><Text style={[styles.railLabel,{color:theme.colors.textMuted}]}>실거래는 별도</Text></View>
   <View style={styles.hero}><StatusChip label={complete?"연결됨":blocked?"막힘":"모의투자 전용"} tone={complete?"success":blocked?"danger":"neutral"}/><View style={styles.heroCopy}><Text style={[styles.eyebrow,{color:theme.colors.textMuted}]}>모의투자 연결</Text><Text style={[styles.title,{color:theme.colors.text}]}>{complete?"PAPER 자동 연결":"이 휴대폰을 한 번만 승인"}</Text><Text style={[styles.subtitle,{color:theme.colors.textMuted}]}>{complete?"승인된 기기 세션을 안전하게 복원·갱신합니다. 토큰을 다시 입력할 필요가 없습니다.":"공개 시세와 서버 상태는 바로 볼 수 있습니다. PAPER 데이터를 변경하려면 최초 1회 기기 승인이 필요합니다."}</Text></View></View>

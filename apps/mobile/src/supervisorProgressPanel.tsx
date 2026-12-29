@@ -49,7 +49,7 @@ export function SupervisorProgressPanel({ refreshing }: Readonly<{ refreshing: b
     return <View style={[styles.panel, { borderColor: theme.colors.border }]} testID="home-supervisor-progress-unavailable">
       <View style={styles.header}>
         <Text style={[styles.kicker, { color: theme.colors.textMuted }]}>SUPERVISOR PROGRESS</Text>
-        <Text style={[styles.authority, { color: theme.colors.textMuted }]}>READ ONLY</Text>
+        <Text style={[styles.authority, { color: theme.colors.textMuted }]}>읽기 전용</Text>
       </View>
       <Text style={[styles.attentionValue, { color: theme.colors.textMuted }]}>검증된 운영 진척도 없음</Text>
       <Text style={[styles.meta, { color: theme.colors.textMuted }]}>{state.reason}</Text>

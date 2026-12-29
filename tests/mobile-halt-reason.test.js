@@ -18,10 +18,10 @@ test("each server halt reason is explained in plain Korean; an unknown code neve
     "비상 정지 스위치가 켜져 있습니다",
     "AI 중대 경보(P0)가 열려 있습니다",
     "AI 중대 경보(P0) 상태를 확인할 수 없습니다",
-    "서버 대시보드가 장애 상태입니다",
+    "서버의 안전 제어 상태가 정상이 아닙니다. 서버가 꺼졌다는 뜻은 아닙니다",
     "서버가 알 수 없는 정지 사유를 보냈습니다",
   ]);
-  assert.equal(e.summary, "비상 정지 스위치 · AI 중대 경보 · 경보 확인 불가 · 서버 장애 · 알 수 없는 사유");
+  assert.equal(e.summary, "비상 정지 스위치 · AI 중대 경보 · 경보 확인 불가 · 안전 제어 이상 · 알 수 없는 사유");
   assert.equal(e.diagnostic, null);
   assert.ok(!e.lines.join(" ").includes("NEW_CODE_X"));
 });
@@ -76,12 +76,12 @@ test("HOME surfaces the same cause: field input, headline detail and status rail
   const snap = snapshot({ runtimeHaltReasons: ["AI_P0_OPEN", "DASHBOARD_FAULTED"], heartbeat: { decisionCount: 1, paperOrderCount: 0 } });
   const input = { ...buildHomeFieldInput(source(snap)), haltCause: haltCauseFromSnapshot(snap) };
   assert.equal(input.haltActive, true);
-  assert.equal(input.haltCause, "AI 중대 경보 · 서버 장애");
+  assert.equal(input.haltCause, "AI 중대 경보 · 안전 제어 이상");
   const field = buildIntelligenceField(input);
   assert.equal(field.phase, "HALTED");
-  assert.match(field.detail, /사유: AI 중대 경보 · 서버 장애/);
+  assert.match(field.detail, /사유: AI 중대 경보 · 안전 제어 이상/);
   const rail = buildHomeStatusRail({ paperState: "DOWN", paperMode: "PAPER", killSwitchActive: false, snapshotGeneratedAtMs: 1, feedStale: false, feedObservedAtMs: 1, nowMs: 2, hasDailyPnlBasis: false, haltCause: input.haltCause });
-  assert.equal(rail.systemLine, "PAPER 중단(AI 중대 경보 · 서버 장애)");
+  assert.equal(rail.systemLine, "PAPER 중단(AI 중대 경보 · 안전 제어 이상)");
 });
 
 test("HOME says nothing extra when not halted, and keeps the old wording when no cause is known", () => {

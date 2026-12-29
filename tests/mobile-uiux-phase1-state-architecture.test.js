@@ -102,8 +102,8 @@ test("recoverable states stay actionable while production PAPER observation rema
   assert.match(monitor, /testID="paper-learning-data-source"/);
   assert.match(monitor, /PAPER 서버가 연결되지 않았습니다/);
   assert.match(monitor, /PAPER 운영 데이터를 가져오지 못했습니다/);
-  assert.match(monitor, /서버 응답에 PAPER 학습 projection이 없습니다/);
-  assert.match(monitor, /Settings에서 PAPER 서버 연결을 완료해 주세요/);
+  assert.match(monitor, /서버 응답에 PAPER 학습 기록이 없습니다/);
+  assert.match(monitor, /이 화면이 비어 있는 것은 학습 결과가 없다는 뜻이 아닙니다\. 설정에서 서버 연결을 마쳐 주세요/);
   assert.match(monitor, /네트워크와 서버 상태를 확인한 뒤 새로고침해 주세요/);
   assert.match(tradingWorkspace, /관찰 가능한 시장이 없습니다[\s\S]*NusaButton label="다시 불러오기"/);
   assert.doesNotMatch(tradingShell, /productionMutationAllowed:\s*true|LIVE_EXECUTION|ORDER_CREATE/);

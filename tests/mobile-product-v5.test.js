@@ -33,7 +33,7 @@ test("Cloud PAPER setup communicates server-verified owner device session withou
   assert.match(settings, /stage=\{ownerConnectionStage\}/);
   assert.match(settings, /onAuthenticateOwner=\{\(\) => \{ void requestPaperConnection\(\); \}\}/);
   assert.match(settings, /onRecoverWithPairing=\{\(\) => \{ void requestRecoveryPairing\(\); \}\}/);
-  assert.match(experience, /PAPER 서버 확인/);
+  assert.match(experience, /PAPER 서버 주소/);
   assert.match(experience, /소유자 확인/);
   assert.match(experience, /이 휴대폰 등록/);
   assert.match(experience, /복구 연결/);

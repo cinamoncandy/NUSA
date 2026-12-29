@@ -7,7 +7,7 @@ const path = require("node:path");
 const source = fs.readFileSync(path.resolve(__dirname, "../apps/mobile/src/ownerConnectionExperience.tsx"), "utf8");
 
 test("PAPER UI makes one-time device approval primary and pairing recovery-only", () => {
-  assert.match(source, /PAPER 서버 확인/);
+  assert.match(source, /PAPER 서버 주소/);
   assert.match(source, /최초 기기 승인/);
   assert.match(source, /이 휴대폰 등록/);
   assert.match(source, /자동 연결 준비/);
