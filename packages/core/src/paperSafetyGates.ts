@@ -15,10 +15,15 @@ export function reconcilePaperLedger(orders: readonly LedgerOrder[], initialCash
   const errors: string[] = [];
   const seen = new Set<string>();
   const timed: Array<{ order: LedgerOrder; timestamp: number }> = [];
+  let invalidTimestampSeen = false;
   for (const order of orders) {
     try { timed.push({ order, timestamp: parsePaperOrderTimestamp(order.filledAt) }); }
-    catch { errors.push(`INVALID_FILL_TIMESTAMP:${order.id}`); }
+    catch {
+      errors.push(`INVALID_FILL_TIMESTAMP:${order.id}`);
+      invalidTimestampSeen = true;
+    }
   }
+  if (invalidTimestampSeen) errors.push("PAPER_TIMESTAMP_RECOVERY_GUIDE:docs/runbooks/PAPER_TIMESTAMP_RECOVERY.md");
   timed.sort((left, right) => left.timestamp - right.timestamp || left.order.id.localeCompare(right.order.id));
   const ambiguousTimes = new Set<number>();
   for (let index = 1; index < timed.length; index += 1) {
