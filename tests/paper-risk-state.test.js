@@ -138,3 +138,38 @@ test("consecutive losses count only the trailing losing run", () => {
   ];
   assert.equal(computeConsecutiveLossCount(losing), 2);
 });
+
+test("Cloud and Desktop PAPER risk gates halt with an actionable reason for timezone-less restored fills", (t) => {
+  const { PaperBroker } = require("../dist/packages/core/src/paperBroker.js");
+  const { createSessionPeakEquityTracker } = require("../dist/packages/core/src/paperRiskState.js");
+  const now = Date.parse("2026-12-28T15:31:00Z");
+  t.mock.method(Date, "now", () => now);
+  const broker = new PaperBroker(1_000_000, "KRW-BTC", 0);
+  broker.execute("BUY", 1, 100, new Date("2026-12-28T15:30:00Z"));
+  const saved = structuredClone(broker.exportState());
+  saved.orders[0].filledAt = "2026-12-28T15:30:00";
+  const restored = new PaperBroker(1_000_000, "KRW-BTC", 0, {}, saved);
+  const passed = { status: "PASS", method: "test", evidence: [], blockers: [] };
+
+  for (const modulePath of [
+    "../dist/apps/desktop/src/paper/paperOperationalPreflight.js",
+    "../dist/apps/cloud/src/paperOperationalPreflight.js"
+  ]) {
+    const { createOperationalPaperRiskGate } = require(modulePath);
+    const gate = createOperationalPaperRiskGate({
+      getState: () => ({ deployment: passed, reconciliation: passed, riskGate: passed }),
+      getBroker: () => restored,
+      getMarket: () => ({ symbol: "KRW-BTC", price: 100, status: "HEALTHY" }),
+      getControl: () => ({ killSwitchActive: false, openP0: false }),
+      identity: { strategyFingerprint: "s", configFingerprint: "c", runtimeFingerprint: "r", riskPolicyFingerprint: "p", seenSignalIds: new Set(), seenCommandIds: new Set(), seenClientOrderIds: new Set() },
+      limits: { maxOrderNotional: 1_000_000, maxPositionNotional: 1_000_000, maxOpenOrders: 1_000, maxOrdersPerSecond: 1_000, maxOrdersPerMinute: 1_000, maxSameSideStreak: 1_000, maxSymbolExposureNotional: 1_000_000, maxPortfolioExposureNotional: 1_000_000, maxDailyBuyNotional: 1_000_000, maxDailySellNotional: 1_000_000, maxDailyLoss: 1_000_000, maxConsecutiveLosses: 1_000, maxSessionDrawdownRatio: 1, maxPriceDeviationRatio: 1 },
+      fingerprints: { strategy: "s", config: "c", runtime: "r", riskPolicy: "p" },
+      sourceCommitSha: "a".repeat(40),
+      sessionPeakEquity: createSessionPeakEquityTracker(1_000_000)
+    });
+    const result = gate.evaluate({ path: "MANUAL", side: "BUY", quantity: 1, price: 100 });
+    assert.equal(result.status, "HALT", modulePath);
+    assert.ok(result.reasonCodes.includes("INVALID_ORDER_TIMESTAMP"), modulePath);
+    assert.ok(result.reasonCodes.some((reason) => reason.startsWith("PAPER_TIMESTAMP_RECOVERY_GUIDE:")), modulePath);
+  }
+});
