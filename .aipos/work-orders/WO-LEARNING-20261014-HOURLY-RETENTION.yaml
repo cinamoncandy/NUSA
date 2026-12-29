@@ -1,6 +1,6 @@
 id: WO-LEARNING-20261014-HOURLY-RETENTION
 title: Preserve bounded hourly PAPER evidence horizon
-status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+status: DEPLOYED_WAITING_REAL_LEARNING_EVIDENCE
 validation: "Actual red runtime regression100!=720 reproduced. Minimal composition fix passed26 focused tests;build,typecheck,validate:full,security:gate,lint,diff check PASS.23 existing lint warnings. No full local suite claimed for this increment."
 review: "Independent read-only review reran26 focused tests; no actionable P0/P1/P2. Not Audit approval."
 priority: P1
@@ -25,4 +25,11 @@ safety:
   liveAuthority: NONE
   productionMutationAllowed: false
   aiAuthority: ZERO_AUTHORITY
-next: "Exact-head CI and independent Audit/Release; actual production horizon/resource behavior remains future evidence."
+pull_request: 2686
+implementation_head: 716ee928fd5a8ac0339f5617b2d0877437aea88c
+merge_commit: 9e0dde245fa614d7198a06cb65f0062e660df5ec
+merged_at: "2026-10-14T00:38:13Z"
+exact_head_ci: "PASS: CI 38490596236; Actual PAPER 38490596265; Read-only Broker 38490596258; Restricted LIVE guard 38490596275, activation 38490595432, and transport readiness 38490597312 all succeeded."
+audit_release: "PASS: canonical Audit/Release run 38491174511; post-merge CI 38491299064; Oracle PAPER Release 38491829881."
+runtime_observation: "2026-10-14T00:59:39.822Z: deployed source matched, process/workload HEALTHY, lastError null, 10 ticks and 12 existing periods; outcome/cost fingerprints unchanged. Cycles remained 0."
+next: "The implementation and deployed code path are verified. Actual accumulation to the 30-day evidence horizon and the 1000-period storage/replay resource impact remain unverified; do not claim a candidate or performance improvement."

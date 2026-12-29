@@ -4,7 +4,7 @@
 
 - Protected `main`: `de166a391dc22395c21dfbc93e471ef609fc387b`.
 - `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, and `aiAuthority=ZERO_AUTHORITY` remain in force.
-- This handoff records GitHub PR/CI evidence only. No host, operational database, deployment, protected holdout, or private account evidence was accessed.
+- This handoff records evidence already present in GitHub PR/CI comments. No host, operational database, protected holdout, or private account was accessed in this execution.
 
 ## Completed repository scopes
 
@@ -19,3 +19,9 @@
 - PR #3759 is Draft/open at `636b2b140160e359699000d18fbcfde986b8b2ae` with exact-head CI `52487705677` and companions passing, and a bot approval on that head. Its base `d7c6b4b8e47ba5e5dd9ab9e5b9a35059ac97cb84` is older than current main. No rebase was made because it would create a new head and invalidate the existing exact-head evidence/review.
 
 No host recovery, PAPER resume, release dispatch, PR approval, merge, or deployment was performed. Keep all remaining independent approval and production-operation gates intact.
+
+## Additional historical work-order reconciliation
+
+- `WO-LEARNING-20261014-HOURLY-RETENTION` is no longer awaiting exact-head CI. PR #2686 merged as `9e0dde245fa614d7198a06cb65f0062e660df5ec` from head `716ee928fd5a8ac0339f5617b2d0877437aea88c`. Exact-head CI `38490596236` and five companions passed; Audit/Release `38491174511`, post-merge CI `38491299064`, and Oracle PAPER Release `38491829881` passed. The observed deployed runtime at `2026-10-14T00:59:39.822Z` matched the source and was healthy, with 10 ticks and 12 existing periods. Thirty-day accumulation and the 1000-period resource impact remain unverified.
+- `WO-LEARNING-20261014-IDENTITY-FAILURE` is no longer awaiting exact-head CI. PR #2685 merged as `51d3ef11a38daa4710fa8ef4b16db28acf56924b` from head `a89765af3a1185719ebd2f291589a79947ede000`. Exact-head CI `38485713569` and five companions passed; Audit/Release `38486354590`, post-merge CI `38486481843`, Oracle PAPER Release `38487090964`, and read-only diagnostic `38488145063` passed. The observed runtime was healthy, with cycles and failures both zero. The implementation does not fabricate an identity failure and does not close full issue #1605/#2589 acceptance.
+- Both work orders now record `DEPLOYED_WAITING_REAL_LEARNING_EVIDENCE`; no candidate, completed learning cycle, or investment-performance result is claimed.
