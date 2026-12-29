@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { AppState, View } from "react-native";
 import { Canvas, Circle, Line, vec } from "@shopify/react-native-skia";
 import { apparentRadius } from "./dotSphereModel";
-import { yawAt, type TurnState } from "./sphereMotionModel";
+import type { TurnState } from "./sphereMotionModel";
 import { buildLinks, linkScene, LINKS_MS } from "./decisionLinksModel";
 
 const LINKS = buildLinks();
@@ -30,7 +30,7 @@ export function DecisionLinks({ size, live, turn, eventAt, color, epoch, reduced
   }, [animate, active, eventAt]);
   const down = useMemo(() => size / 2 + apparentRadius(size * 0.33), [size]);
   const now = Date.now();
-  const scene = animate ? linkScene(LINKS, now - eventAt, yawAt(turn.current, now), size, (now - epoch) / 1000, turn.current.wake) : null;
+  const scene = animate ? linkScene(LINKS, now - eventAt, turn.current.yaw, size, (now - epoch) / 1000, turn.current.wake) : null;
   if (scene == null) return null;
   const end = down + (size - down) * scene.signal;
   return <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="now-links" style={{ position: "absolute", top: 0, alignSelf: "center", width: size, height: size }}>

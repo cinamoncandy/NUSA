@@ -91,7 +91,7 @@ const emptyPerformance = (): PaperLearningPerformance => ({ realizedPnL: 0, unre
  * A sale with nothing before it to compare with, or where two different totals share the millisecond that decides it, is left out rather than guessed.
  */
 function realizedSellResults(accountEvents: readonly PaperLearningUiEvent[], fillEvents: readonly PaperLearningUiEvent[]): readonly number[] {
-  const sold = new Set(fillEvents.filter((event) => event.fill!.side === "SELL").map((event) => event.cycleId));
+  const sales = fillEvents.filter((event) => event.fill!.side === "SELL"), sold = new Set(sales.map((event) => event.cycleId));
   const results: number[] = [];
   // Events of one millisecond have no order of their own, so their totals must agree.
   const agree = (events: readonly PaperLearningUiEvent[], at: PaperLearningUiEvent): boolean => events.every((event) => event.occurredAt !== at.occurredAt || event.account!.realizedPnL === at.account!.realizedPnL);
@@ -102,6 +102,8 @@ function realizedSellResults(accountEvents: readonly PaperLearningUiEvent[], fil
     const others = accountEvents.filter((event) => event.cycleId !== cycleId && event.occurredAt <= after.occurredAt);
     const before = others[others.length - 1];
     if (before == null || !agree(own, after) || !agree(others, before) || others.some((event) => event.occurredAt >= own[0].occurredAt && event.account!.realizedPnL !== after.account!.realizedPnL)) continue;
+    // Another cycle that sold in between has its own result inside this change, and a total taken after this cycle's own sale may already hold it.
+    if (sales.some((event) => (event.cycleId === cycleId ? event.occurredAt < before.occurredAt : event.occurredAt > before.occurredAt && event.occurredAt <= after.occurredAt))) continue;
     results.push(after.account!.realizedPnL - before.account!.realizedPnL);
   }
   return results;

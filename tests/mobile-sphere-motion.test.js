@@ -231,3 +231,7 @@ test("source pin: only the big sphere is alive, and its motion model has no cloc
   for (const f of ["cornerSphere.tsx", "recordsView.tsx", "screenFrame.tsx", "futuresView.tsx"]) assert.doesNotMatch(read(f), /<DotSphere [^\n]* alive/, f);
   assert.doesNotMatch(read("sphereMotionModel.ts"), /Math\.random|Date\.now/);
 });
+
+test("source pin: the net over the sphere uses the turn the sphere drew, never one of its own (automatic independent review)", () => {
+  assert.match(fs.readFileSync(path.join(SRC, "decisionLinks.tsx"), "utf8"), /linkScene\(LINKS, now - eventAt, turn\.current\.yaw, size/);
+});

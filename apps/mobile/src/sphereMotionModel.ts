@@ -63,8 +63,6 @@ export function turnTo(from: TurnState, nowMs: number, wake: 0 | 1, glow: 0 | 1)
   const ease = (value: number, goal: number): number => { const next = goal + (value - goal) * left; return Math.abs(next - goal) < 0.01 ? goal : next; };
   return { yaw: from.yaw + TURN_SPEED * (wake * dt + (from.wake - wake) * EASE_S * (1 - left)), wake: ease(from.wake, wake), glow: ease(from.glow, glow), at: nowMs };
 }
-/** The yaw a moment after the last step, for something drawn over the sphere between its frames. */
-export const yawAt = (turn: TurnState, nowMs: number): number => turn.at == null ? turn.yaw : turn.yaw + TURN_SPEED * turn.wake * Math.max(0, Math.min(MAX_STEP_S, (nowMs - turn.at) / 1000));
 /** The breathing, the light band and the hourly relief grow in from the middle of the gathering, 0 to 1 without an edge at either end. */
 export function calmAt(seconds: number | null): number {
   if (seconds == null) return 1;
