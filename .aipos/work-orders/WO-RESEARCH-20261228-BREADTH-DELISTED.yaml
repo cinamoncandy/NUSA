@@ -1,0 +1,18 @@
+schema_version: 1
+id: WO-RESEARCH-20261228-BREADTH-DELISTED
+title: "Breadth filter: keep the candles of delisted markets so the registered looks can run"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-28 owner accepted the priority order with the breadth filter look second, and asked for autonomous work."
+evidence:
+  measured: "Upbit answers 404 for every day of a delisted market; KRW-WAVES ends 2027-01-11 and KRW-AHT 2027-01-18 (15:00 KST); breadth-look.js stops on a 404, so L60, L90 and L183 could not run."
+  hypothesis: "With the candles kept on the last trading day the registered rule stays computable."
+scope:
+  - scripts/alpha-lab/breadth-look.js
+  - docs/RESEARCH_PREREG_AMENDMENT_2026-12-28_BREADTH_DELISTED_MARKETS.md
+  - tests/alpha-lab-breadth-delisted.test.js
+change: "New archive command; a look uses an archive only when Upbit answers 404 for that market; everything else still fails closed."
+verification: "Synthetic delisting run through archive, fetch and L60; missing, changed, foreign and shortened archives are refused; existing breadth tests unchanged and passing."
+prediction: "The L60 look of 2027-02-04 completes with KRW-WAVES and KRW-AHT named as archived in its manifest."
+not_done: "The archives themselves: they are fetched on 2027-01-11 and 2027-01-18 and need a small data-only PR before 2027-02-04. KRW-KAVA has no end date."
+host_release: "Not needed (research tool on a hosted runner)."
+safety: "PAPER_ONLY, public daily candles, no order path, no strategy, Risk, authority or server change. No study candle was read."
