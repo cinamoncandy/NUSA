@@ -1,6 +1,6 @@
 id: WO-LEARNING-20261014-IDENTITY-FAILURE
 title: Persist post-close identity failures in canonical learning ledger
-status: DEPLOYED_WAITING_REAL_LEARNING_EVIDENCE
+status: IN_PROGRESS
 validation: "106 focused tests PASS including actual SQLite close/reopen, replay, tamper and sync/async persistence failure. Build/typecheck/validate:full/security/lint PASS; 23 existing lint warnings. Full isolated suite running, not claimed PASS. Initial local health-test edit had syntax error, corrected and retested before remote push."
 review: "Independent read-only review found persistence-error containment P1; corrected with sticky fail-closed latch and 4 regression cases. Fresh review no actionable P0/P1/P2; not Audit approval."
 remaining: "Exact-head CI, canonical Audit/Release, post-merge CI, and PAPER deployment are verified. Genuine runtime identity-failure evidence remains pending. This does not complete #1605 or full #2589 acceptance."

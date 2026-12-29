@@ -1,6 +1,6 @@
 id: WO-LEARNING-20261014-HOURLY-RETENTION
 title: Preserve bounded hourly PAPER evidence horizon
-status: DEPLOYED_WAITING_REAL_LEARNING_EVIDENCE
+status: IN_PROGRESS
 validation: "Actual red runtime regression100!=720 reproduced. Minimal composition fix passed26 focused tests;build,typecheck,validate:full,security:gate,lint,diff check PASS.23 existing lint warnings. No full local suite claimed for this increment."
 review: "Independent read-only review reran26 focused tests; no actionable P0/P1/P2. Not Audit approval."
 priority: P1

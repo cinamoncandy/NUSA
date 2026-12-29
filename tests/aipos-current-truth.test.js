@@ -71,3 +71,17 @@ test("rendering is deterministic", () => {
   const root = fixture();
   assert.equal(render(root), render(root));
 });
+
+test("deployed learning work orders remain in progress until their real evidence gates close", () => {
+  const names = [
+    "WO-LEARNING-20261014-HOURLY-RETENTION.yaml",
+    "WO-LEARNING-20261014-IDENTITY-FAILURE.yaml",
+  ];
+  const baseline = JSON.parse(fs.readFileSync(path.join(repo, ".aipos", "work-order-status-baseline.json"), "utf8"));
+  for (const name of names) {
+    const workOrder = fs.readFileSync(path.join(repo, ".aipos", "work-orders", name), "utf8").replace(/\r\n/g, "\n");
+    assert.match(workOrder, /^status: IN_PROGRESS$/m);
+    assert.match(workOrder, /^next: .+$/m, `${name} must retain a concrete outstanding evidence step`);
+    assert.equal(Object.hasOwn(baseline.legacy, name), false, `${name} must leave the legacy status baseline after enum migration`);
+  }
+});
