@@ -1,0 +1,77 @@
+id: WO-CORE-20261228-TRADEPERMISSION-TIMESTAMP-VALIDATION
+title: Reject normalized timestamps in canonical TradePermission input
+status: IN_PROGRESS
+priority: P1
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+base_sha: 25e74b985d0e1060de9139567cd58a573fedc286
+branch: codex/wo-core-tradepermission-timestamps
+related_work_order: WO-P0-20261113-CANONICAL-TRADEPERMISSION-BOUNDARY
+authority_impact: fail-closed-risk-input-validation
+owner_authorization: >-
+  OWNER's standing CORE instructions and the current automatic continuation
+  directive authorize autonomous reproduction, minimal repair, and regression
+  verification of real Risk and Canonical TradePermission defects. This change
+  only rejects malformed timestamp inputs; it does not create a permit producer
+  or enable any order path.
+objective: >-
+  Ensure that the canonical TradePermission evaluator rejects impossible
+  Gregorian dates, invalid clock components, and invalid explicit timezone
+  offsets before freshness or permit-expiry calculations can normalize them.
+finding:
+  file: apps/cloud/src/tradePermissionEngine.ts
+  function: parseTime
+  reproduction: >-
+    Date.parse("2026-02-30T05:00:02.000Z") normalizes to a March 2 instant.
+    With surrounding valid March 2 timestamps, the evaluator previously
+    accepted the impossible generatedAt and could evaluate freshness using the
+    normalized source/probability timestamps.
+  impact: >-
+    Malformed evidence time can be treated as a real instant at the TradePermission
+    trust boundary. A future permit producer could receive a PERMIT based on
+    timestamps that were never valid calendar observations.
+scope:
+  - apps/cloud/src/tradePermissionEngine.ts
+  - tests/trade-permission-engine.test.js
+  - tests/paper-trade-permission-enforcement.test.js
+  - .aipos/work-orders/WO-CORE-20261228-TRADEPERMISSION-TIMESTAMP-VALIDATION.yaml
+  - .aipos/state.d/current_tradepermission_timestamp_validation_20261228.yaml
+exclusions:
+  - No TradePermission producer, activation, threshold, policy, or permit-lifetime change.
+  - No order, Risk limit, strategy, PAPER runtime, host, database, or release behavior change.
+  - No real account, market data, or holdout access.
+invariants:
+  - Timestamp strings must contain an explicit timezone and a valid Gregorian date/time before Date.parse is used.
+  - Existing valid UTC and explicit-offset timestamps preserve their instant and permit result.
+  - The execution boundary still refuses malformed evidence before the Risk gate and leaves account/order state untouched.
+  - Production remains PAPER_ONLY with liveAuthority=NONE, productionMutationAllowed=false, and aiAuthority=ZERO_AUTHORITY.
+acceptance:
+  - Deterministic regressions reject impossible dates in generatedAt, sourceGeneratedAt, and probability.generatedAt.
+  - Invalid hour and offset cases fail closed; a valid leap-day offset timestamp remains accepted.
+  - Focused TradePermission engine and execution-boundary tests pass and targeted strict TypeScript compilation succeeds.
+  - Exact-head CI and independent non-author review are recorded before merge; Audit and Release remain independent.
+safety:
+  mode: PAPER_ONLY
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+verification_commands:
+  - node --test tests/trade-permission-engine.test.js tests/paper-trade-permission-enforcement.test.js
+  - Targeted strict TypeScript compilation for apps/cloud/src/tradePermissionEngine.ts.
+  - node scripts/validate-aipos-yaml.js
+  - node scripts/validate-aipos-drift.js
+  - git diff --check
+local_validation: >-
+  Reproduced the red case before the fix: generatedAt 2026-02-30 was accepted
+  after Date.parse normalization. After the fix, targeted strict TypeScript
+  compilation passed and the focused engine plus execution-boundary suites
+  passed 52/52 using a fresh compile of the changed engine and unchanged
+  dependencies verified against the main source tree.
+exact_head_ci: PENDING
+independent_review: PENDING
+next: >-
+  Finish AIPOS state and repository validators, commit the narrow change, and
+  open a Draft PR. Keep it unmerged and PAPER_ONLY pending exact-head CI and
+  independent review.

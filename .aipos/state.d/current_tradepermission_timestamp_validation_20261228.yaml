@@ -1,0 +1,11 @@
+current_tradepermission_timestamp_validation_20261228:
+  work_order: WO-CORE-20261228-TRADEPERMISSION-TIMESTAMP-VALIDATION
+  status: IN_PROGRESS
+  branch: codex/wo-core-tradepermission-timestamps
+  base_sha: 25e74b985d0e1060de9139567cd58a573fedc286
+  finding: "TradePermission Date.parse accepted impossible ISO calendar dates by normalizing them into a different UTC instant."
+  local_validation: "Red reproduction confirmed before the fix; after the fix, targeted strict TypeScript compilation and TradePermission engine plus execution-boundary suites passed 52/52."
+  exact_head_ci: PENDING
+  independent_review: PENDING
+  next: "Commit and open a Draft PR; preserve no-producer / fail-closed default and await exact-head CI plus independent review."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
