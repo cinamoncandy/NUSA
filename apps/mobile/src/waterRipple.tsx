@@ -3,13 +3,12 @@ import { AppState, View } from "react-native";
 import { Canvas, Points, Rect, Shader, Skia, type SkRuntimeEffect } from "@shopify/react-native-skia";
 import { fillAdvanced, marketTickAdvanced } from "./dotSphereModel";
 import type { SphereFeed } from "./sphereMotionModel";
-import { fillRipple, mirrorBatches, pushRipple, ringOf, ripplePhase, swellOf, tickRipple, waterFrame, waterUniforms, type Ring, type Ripple } from "./waterRippleModel";
+import { fillRipple, mirrorBatches, pushRipple, ringOf, rippleAlive, surgeOf, swellOf, tickRipple, waterFrame, waterUniforms, type Ring, type Ripple } from "./waterRippleModel";
 import { WATER_SHADER } from "./waterShader";
 
 /**
- * The water under the dot sphere, drawn behind it. It mirrors the frame the sphere drew last and swells with the sphere's own motion, so it comes
- * to rest when no market event is recent. A ripple starts only when the server's last market event time advances (lime) or its PAPER fill count
- * rises (mint). Under reduce-motion nothing moves. Presentation only.
+ * The lake under the dot sphere, drawn behind it. It mirrors the frame the sphere drew last and is almost still. Only when the server's last market
+ * event time advances (lime ring, light surge) or its PAPER fill count rises (mint ring, strong surge) does it surge, and then it calms again. Under reduce-motion nothing moves. Presentation only.
  */
 export function WaterRipple({ size, wide, feed, live, lastMarketEventAt, fillCount, reducedMotion }: {
   readonly size: number;
@@ -29,6 +28,7 @@ export function WaterRipple({ size, wide, feed, live, lastMarketEventAt, fillCou
   const previousFill = useRef<number | null>(fillCount);
   const [, setTick] = useState(0);
   const drawnAt = useRef(0);
+  const since = useRef(Date.now());
   const [run, setRun] = useState(0);
   const [active, setActive] = useState(AppState.currentState === "active");
   useEffect(() => {
@@ -56,7 +56,7 @@ export function WaterRipple({ size, wide, feed, live, lastMarketEventAt, fillCou
     ripples.current = pushRipple(ripples.current, fillRipple(Date.now()));
     setRun((n) => n + 1);
   }, [fillCount, animate]);
-  // Frames of its own are requested only while a ripple is on the water, and drawn only when the sphere draws none.
+  // Frames of its own are requested only while an event still moves the water, and drawn only when the sphere draws none.
   useEffect(() => {
     if (!animate) { ripples.current = []; setTick((n) => n + 1); return undefined; }
     if (!active || run === 0) return undefined;
@@ -65,7 +65,7 @@ export function WaterRipple({ size, wide, feed, live, lastMarketEventAt, fillCou
       if (!alive) return;
       const now = Date.now();
       if (ts - last >= 33) { last = ts; if (now - drawnAt.current > 60) setTick((n) => n + 1); }
-      if (ripples.current.some((r) => ripplePhase(r, now) != null)) handle = requestAnimationFrame(loop);
+      if (ripples.current.some((r) => rippleAlive(r, now))) handle = requestAnimationFrame(loop);
       else { ripples.current = []; setTick((n) => n + 1); }
     };
     handle = requestAnimationFrame(loop);
@@ -76,11 +76,12 @@ export function WaterRipple({ size, wide, feed, live, lastMarketEventAt, fillCou
   const now = Date.now(), sphere = feed.current;
   if (sphere == null) return null;
   const rings = animate ? ripples.current.map((r) => ringOf(r, now, frame)).filter((r): r is Ring => r != null) : [];
+  const surge = surgeOf(animate ? ripples.current : [], now, since.current);
   const { seconds, swell } = swellOf(sphere), effect = waterEffect();
   return <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="now-water" style={{ position: "absolute", top: frame.top, alignSelf: "center", width: frame.width, height: frame.height }}>
     <Canvas style={{ width: frame.width, height: frame.height }}>
-      {effect == null ? null : <Rect x={0} y={0} width={frame.width} height={frame.height}><Shader source={effect} uniforms={waterUniforms(frame, sphere, rings)} /></Rect>}
-      {mirrorBatches(sphere.dots, frame, seconds, rings, swell).map((b) => <Points key={`${b.color}${b.opacity}`} points={b.points} mode="lines" style="stroke" strokeCap="round" strokeWidth={b.width} color={b.color} opacity={b.opacity * (0.6 + 0.4 * sphere.glow)} />)}
+      {effect == null ? null : <Rect x={0} y={0} width={frame.width} height={frame.height}><Shader source={effect} uniforms={waterUniforms(frame, sphere, rings, surge)} /></Rect>}
+      {mirrorBatches(sphere.dots, frame, seconds, rings, swell, surge).map((b) => <Points key={`${b.color}${b.opacity}`} points={b.points} mode="lines" style="stroke" strokeCap="round" strokeWidth={b.width} color={b.color} opacity={b.opacity * (0.6 + 0.4 * sphere.glow)} />)}
     </Canvas>
   </View>;
 }

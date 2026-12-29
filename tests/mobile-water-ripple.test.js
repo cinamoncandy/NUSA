@@ -55,33 +55,73 @@ test("a dot shows upside down on calm water, lower dots nearer, and only what st
   assert.ok(deep.opacity < 0.12, "it fades out instead of ending at an edge");
 });
 
-test("the swell moves the mirror gently, and a ripple pushes it only near its ring", () => {
-  const f = w.waterFrame(340), y = f.line - 60;
+/** Farthest a mirrored dot is from its place on still water, and its longest step from one frame to the next. */
+function sway(f, y, swell, surgeAt) {
   let most = 0, step = 0, before = null;
   for (let t = 0; t < 40; t += 1 / 30) {
-    const at = w.mirrored(170, y, f, t), still = w.mirrored(170, y, f, t, [], 0);
+    const at = w.mirrored(170, y, f, t, [], swell, surgeAt(t)), still = w.mirrored(170, y, f, t, [], 0);
     most = Math.max(most, Math.hypot(at.x - still.x, at.y - still.y));
     if (before) step = Math.max(step, Math.hypot(at.x - before.x, at.y - before.y));
     before = at;
   }
-  assert.ok(most > 9 && most < 340 * 0.1, `moves ${most} px`);
-  assert.ok(step < 3, `never jumps: ${step} px in one frame`);
+  return { most, step };
+}
+
+test("without an event the lake is calm; a price moves it a little, a fill much more, and it never jumps", () => {
+  const f = w.waterFrame(340), y = f.line - 60, calm = sway(f, y, 1, () => w.NO_SURGE), price = sway(f, y, 1, (seconds) => ({ strength: 0.4, seconds })), fill = sway(f, y, 1, (seconds) => ({ strength: 1.2, seconds }));
+  assert.ok(calm.most > 0.5 && calm.most < 3, `calm: ${calm.most} px`);
+  assert.ok(price.most > calm.most * 1.8 && fill.most > price.most * 2, `${calm.most}, ${price.most}, ${fill.most}`);
+  assert.ok(fill.most > 9 && fill.most < 340 * 0.1, `fill: ${fill.most} px`);
+  assert.ok(fill.step < 3, `${fill.step} px in one frame`);
+});
+
+test("a surge rises, dies away and ends; a fill is stronger than a price, and a busy market does not add up", () => {
+  for (const [ripple, life, low, high] of [[w.tickRipple(BORN, BORN), w.TICK_SURGE_MS, 0.35, 0.6], [w.fillRipple(BORN), w.FILL_SURGE_MS, 1, 1.5]]) {
+    const at = (ms) => w.surgeOf([ripple], BORN + ms, BORN - 5000).strength;
+    let most = 0, step = 0, last = 0, peak = 0;
+    for (let ms = 0; ms <= life; ms += 33) { const now = at(ms); if (now > most) { most = now; peak = ms; } step = Math.max(step, Math.abs(now - last)); last = now; }
+    assert.ok(most > low && most < high, `${ripple.kind}: ${most}`); assert.ok(peak > 300 && peak < 1200); assert.ok(step < 0.15, `${step} in one frame`);
+    assert.ok(at(life - 40) < 0.001); assert.deepEqual(w.surgeOf([ripple], BORN + life, BORN), w.NO_SURGE); assert.equal(at(-1), 0);
+    assert.ok(w.rippleAlive(ripple, BORN + life - 1) && !w.rippleAlive(ripple, BORN + life));
+    assert.ok(life > (ripple.kind === "FILL" ? w.FILL_RIPPLE_MS : w.TICK_RIPPLE_MS), "the ring is gone first");
+  }
+  assert.equal(w.surgeOf([w.tickRipple(BORN, BORN)], BORN + 1000, BORN - 5000).seconds, 6);
+  let list = [];
+  for (let ms = 0; ms < 20_000; ms += 200) { list = w.pushRipple(list, w.tickRipple(ms, ms)); assert.ok(w.surgeOf(list, ms, 0).strength < 0.6); }
+});
+
+test("a price never folds the mirror over, and a fill at its strongest hardly does", () => {
+  /** Share of the steps up the sphere that go the wrong way on the water. */
+  const folded = (f, strength) => {
+    let bad = 0, all = 0;
+    for (let seconds = 0; seconds < 30; seconds += 0.4) for (let x = 0.2; x < 0.81; x += 0.1) {
+      let last = -Infinity;
+      for (let above = 4; above < f.radius * 1.8; above += 2) { const at = w.mirrored(f.width * x, f.line - above, f, seconds, [], 1, { strength, seconds }); if (at == null) break; all += 1; if (at.y < last) bad += 1; last = Math.max(last, at.y); }
+    }
+    return bad / all;
+  };
+  for (const [size, wide] of [[320, 320], [360, 393]]) { const f = w.waterFrame(size, wide); assert.equal(folded(f, 0.6), 0); assert.ok(folded(f, 1.4) < 0.02, `${folded(f, 1.4)}`); }
+});
+
+test("a ripple pushes the mirror only near its ring", () => {
+  const f = w.waterFrame(340);
   const ring = w.ringOf(w.fillRipple(BORN), BORN + 1200, f);
   const push = (x, yy) => { const a = w.slopeAt(x, yy, f, 0, [ring], 0); return Math.hypot(...a); };
-  assert.ok(push(ring.x + ring.radius + 5, ring.y) > 0.1);
+  assert.ok(push(ring.x + ring.radius + 5, ring.y) > 0.05);
   assert.ok(push(ring.x, ring.y) < 0.01 && push(ring.x + ring.radius + 80, ring.y) < 0.01);
 });
 
 test("the drawn surface uses the same waves as the mirrored dots", () => {
-  const f = w.waterFrame(340, 393), terms = WATER_SHADER.split("\n").filter((l) => l.trim().startsWith("w = cos("));
-  assert.equal(terms.length, w.WAVES.length);
-  const sum = new Function("q", "time", "bend", "crowd", `const { cos, pow } = Math; let w, x = 0, y = 0; const add = (a, b) => { x += w * a; y += w * b; };\n${terms.map((l) => l.replace(/s \+= w \* float2\(/, "add(")).join("\n")}\nreturn [x, y];`);
-  for (const [px, py, time] of [[40, 30, 0], [200, 60, 3.3], [350, 120, 71]]) {
-    const near = py / f.height, depth = 1 / (near + 0.3), across = (px - f.cx) / f.size * depth * 1.7;
-    const [x, y] = sum({ x: across, y: depth }, time, 0.6 * Math.sin(1.7 * across - 0.4 * time), depth * depth / f.height), mine = w.slopeAt(px, py, f, time);
-    const k = (0.5 + 0.5 * near) * w.SWELL_HEIGHT;
-    assert.ok(Math.abs(x * k - mine[0]) < 2e-3 && Math.abs(y * k - mine[1]) < 2e-3, `${px},${py}: ${[x * k, y * k]} against ${mine}`);
+  const f = w.waterFrame(340, 393), terms = WATER_SHADER.split("\n").filter((l) => l.trim().startsWith("w = cos(")).map((l) => l.trim());
+  assert.equal(terms.length, w.CALM_WAVES.length + w.SURGE_WAVES.length);
+  const sum = (lines) => new Function("q", "time", "beat", "bend", "crowd", `const { cos, pow } = Math; let w, x = 0, y = 0; const add = (a, b) => { x += w * a; y += w * b; };\n${lines.map((l) => l.replace(/s \+= w \* float2\(/, "add(")).join("\n")}\nreturn [x, y];`);
+  const calm = sum(terms.slice(0, w.CALM_WAVES.length)), surging = sum(terms.slice(w.CALM_WAVES.length));
+  for (const [px, py, time, beat, strength] of [[40, 30, 0, 0, 0], [200, 60, 3.3, 9, 0.5], [350, 100, 71, 4.2, 1.5]]) {
+    const near = py / f.height, depth = 1 / (near + 0.3), across = (px - f.cx) / f.size * depth * 1.7, crowd = depth * depth / f.height, bend = (at) => 0.6 * Math.sin(1.7 * across - 0.4 * at), q = { x: across, y: depth };
+    const a = calm(q, time, beat, bend(time), crowd), b = surging(q, time, beat, bend(beat), crowd), mine = w.slopeAt(px, py, f, time, [], 1, { strength, seconds: beat });
+    for (const i of [0, 1]) { const drawn = (a[i] * w.SWELL_HEIGHT + b[i] * strength * w.SURGE_HEIGHT) * (0.5 + 0.5 * near); assert.ok(Math.abs(drawn - mine[i]) < 2e-3, `${px},${py}: ${drawn} against ${mine[i]}`); }
   }
+  assert.match(WATER_SHADER, new RegExp(`s \\*= swell \\* ${w.SWELL_HEIGHT.toFixed(4)};`)); assert.match(WATER_SHADER, new RegExp(`s = calm \\+ s \\* surge \\* ${w.SURGE_HEIGHT.toFixed(4)};`)); assert.match(WATER_SHADER, /s \*= 0\.5 \+ 0\.5 \* near;/);
   const uniforms = w.waterUniforms(f, { dots: [], rim: 1, body: 1, wake: 1, glow: 1 }, []);
   const size = { float: 1, float2: 2, float4: 4 };
   const declared = [...WATER_SHADER.matchAll(/uniform (float[24]?) (\w+)(?:\[(\d+)\])?;/g)];
@@ -148,9 +188,10 @@ test("a ripple comes only from a real advance, plays to its end and leaves the w
   v.show({}); v.show({ idle: false }); v.run(9000); assert.equal(rings(), 0); assert.equal(v.pending(), 0);
   v.show({ idle: false, lastMarketEventAt: BORN - 5000 }); v.run(400); assert.equal(rings(), 0, "an older time is no event");
   v.show({ idle: false, lastMarketEventAt: BORN - 5000, fillCount: 4 }); v.run(400); assert.equal(rings(), 1); assert.ok(v.water().uniforms.kind.includes(1));
+  const beat = v.water().uniforms.beat; assert.ok(v.water().uniforms.surge > 0.3); v.run(400); assert.ok(v.water().uniforms.beat > beat, "a fill moves the water although the sphere stands still");
   let before = null; for (let ms = 0; ms < 3000; ms += 400) { const now = picture(v); assert.notEqual(now, before); before = now; v.run(400); }
-  v.run(9000); assert.equal(rings(), 0); assert.equal(v.pending(), 0);
-  v.show({ idle: false, live: false, lastMarketEventAt: BORN - 5000, fillCount: 5 }); v.run(400); assert.equal(rings(), 0, "no ripple without live data");
+  v.run(9000); assert.equal(rings(), 0); assert.equal(v.water().uniforms.surge, 0); assert.equal(v.pending(), 0);
+  v.show({ idle: false, live: false, lastMarketEventAt: BORN - 5000, fillCount: 5 }); v.run(400); assert.equal(rings(), 0, "no ripple without live data"); assert.equal(v.water().uniforms.surge, 0);
 });
 
 test("with motion reduced the water is one still mirror, and a device without the surface drawing still shows the dots", (t) => {
@@ -190,7 +231,7 @@ test("source pin: ripples come only from real server advances, frames run only w
   assert.match(src, /const animate = live && reducedMotion === false;/, "still without live data, before the OS answers and under reduce-motion");
   assert.match(src, /marketTickAdvanced\(previousMarket\.current, lastMarketEventAt\)/);
   assert.match(src, /fillAdvanced\(previousFill\.current, fillCount\)/);
-  assert.match(src, /some\(\(r\) => ripplePhase\(r, now\) != null\)\) handle = requestAnimationFrame\(loop\)/);
+  assert.match(src, /some\(\(r\) => rippleAlive\(r, now\)\)\) handle = requestAnimationFrame\(loop\)/);
   assert.match(src, /cancelAnimationFrame\(handle\)/);
   assert.doesNotMatch(src + read("waterRippleModel.ts") + read("waterShader.ts"), /Math\.random|setInterval|fetch\(/);
   assert.ok(now.indexOf("<WaterRipple ") < now.indexOf("<DotSphere "), "the water is behind the sphere");
