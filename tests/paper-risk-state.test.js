@@ -155,21 +155,28 @@ test("Cloud and Desktop PAPER risk gates halt with an actionable reason for time
     "../dist/apps/desktop/src/paper/paperOperationalPreflight.js",
     "../dist/apps/cloud/src/paperOperationalPreflight.js"
   ]) {
-    const { createOperationalPaperRiskGate } = require(modulePath);
-    const gate = createOperationalPaperRiskGate({
-      getState: () => ({ deployment: passed, reconciliation: passed, riskGate: passed }),
-      getBroker: () => restored,
-      getMarket: () => ({ symbol: "KRW-BTC", price: 100, status: "HEALTHY" }),
-      getControl: () => ({ killSwitchActive: false, openP0: false }),
-      identity: { strategyFingerprint: "s", configFingerprint: "c", runtimeFingerprint: "r", riskPolicyFingerprint: "p", seenSignalIds: new Set(), seenCommandIds: new Set(), seenClientOrderIds: new Set() },
-      limits: { maxOrderNotional: 1_000_000, maxPositionNotional: 1_000_000, maxOpenOrders: 1_000, maxOrdersPerSecond: 1_000, maxOrdersPerMinute: 1_000, maxSameSideStreak: 1_000, maxSymbolExposureNotional: 1_000_000, maxPortfolioExposureNotional: 1_000_000, maxDailyBuyNotional: 1_000_000, maxDailySellNotional: 1_000_000, maxDailyLoss: 1_000_000, maxConsecutiveLosses: 1_000, maxSessionDrawdownRatio: 1, maxPriceDeviationRatio: 1 },
-      fingerprints: { strategy: "s", config: "c", runtime: "r", riskPolicy: "p" },
-      sourceCommitSha: "a".repeat(40),
-      sessionPeakEquity: createSessionPeakEquityTracker(1_000_000)
-    });
-    const result = gate.evaluate({ path: "MANUAL", side: "BUY", quantity: 1, price: 100 });
-    assert.equal(result.status, "HALT", modulePath);
-    assert.ok(result.reasonCodes.includes("INVALID_ORDER_TIMESTAMP"), modulePath);
-    assert.ok(result.reasonCodes.some((reason) => reason.startsWith("PAPER_TIMESTAMP_RECOVERY_GUIDE:")), modulePath);
+    const module = require(modulePath);
+    for (const factoryName of ["createOperationalPaperRiskGate", "createCanonicalOperationalPaperRiskGate"]) {
+      const gate = module[factoryName]({
+        getState: () => ({ deployment: passed, reconciliation: passed, riskGate: passed }),
+        getBroker: () => restored,
+        getMarket: () => ({ symbol: "KRW-BTC", price: 100, status: "HEALTHY" }),
+        getControl: () => ({ killSwitchActive: false, openP0: false }),
+        identity: { strategyFingerprint: "s", configFingerprint: "c", runtimeFingerprint: "r", riskPolicyFingerprint: "p", seenSignalIds: new Set(), seenCommandIds: new Set(), seenClientOrderIds: new Set() },
+        limits: { maxOrderNotional: 1_000_000, maxPositionNotional: 1_000_000, maxOpenOrders: 1_000, maxOrdersPerSecond: 1_000, maxOrdersPerMinute: 1_000, maxSameSideStreak: 1_000, maxSymbolExposureNotional: 1_000_000, maxPortfolioExposureNotional: 1_000_000, maxDailyBuyNotional: 1_000_000, maxDailySellNotional: 1_000_000, maxDailyLoss: 1_000_000, maxConsecutiveLosses: 1_000, maxSessionDrawdownRatio: 1, maxPriceDeviationRatio: 1 },
+        fingerprints: { strategy: "s", config: "c", runtime: "r", riskPolicy: "p" },
+        sourceCommitSha: "a".repeat(40),
+        sessionPeakEquity: createSessionPeakEquityTracker(1_000_000),
+        persistence: {},
+        accountId: "paper-test",
+        policyFingerprint: "p",
+        maxDailyLoss: 1_000_000,
+        maxOpenOrders: 1_000
+      });
+      const result = gate.evaluate({ path: "MANUAL", side: "BUY", quantity: 1, price: 100 });
+      assert.equal(result.status, "HALT", `${modulePath} ${factoryName}`);
+      assert.ok(result.reasonCodes.includes("INVALID_ORDER_TIMESTAMP"), `${modulePath} ${factoryName}`);
+      assert.ok(result.reasonCodes.some((reason) => reason.startsWith("PAPER_TIMESTAMP_RECOVERY_GUIDE:")), `${modulePath} ${factoryName}`);
+    }
   }
 });
