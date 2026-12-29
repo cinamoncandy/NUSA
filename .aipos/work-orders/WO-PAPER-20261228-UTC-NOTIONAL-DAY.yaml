@@ -1,0 +1,47 @@
+schema_version: 1
+id: WO-PAPER-20261228-UTC-NOTIONAL-DAY
+title: "Normalize PAPER order timestamps to the existing UTC daily notional boundary"
+status: IN_PROGRESS
+owner_request: "NUSA CORE practical work order 001: repair reproducible PAPER risk and accounting defects without weakening limits."
+authority_impact: risk
+base_branch: main
+base_sha: 25e74b985d0e1060de9139567cd58a573fedc286
+latest_main_integrated_sha: d7c6b4b8e47ba5e5dd9ab9e5b9a35059ac97cb84
+branch: codex/wo-paper-20261228-utc-notional-day
+scope:
+  - packages/core/src/paperRiskState.ts
+  - packages/core/src/paperSafetyGates.ts
+  - tests/paper-risk-state.test.js
+  - tests/paper-safety-gates.test.js
+  - .aipos/work-orders/WO-PAPER-20261228-UTC-NOTIONAL-DAY.yaml
+  - .aipos/state.d/current_paper_utc_notional_day_20261228.yaml
+  - docs/runbooks/PAPER_TIMESTAMP_RECOVERY.md
+reproduction: "The broker accepts a restored order with 2026-12-29T00:30:00+09:00, the same instant as 2026-12-28T15:30:00Z; slicing the original string reports zero BUY notional on the existing UTC 2026-12-28 boundary. Both added synthetic regressions fail before the change."
+change: "Use a shared explicit-timezone parser and UTC day for daily-notional grouping, and order independent reconciliation by the actual timestamp rather than its textual representation. Missing timezones and same-instant opposing sides without an ordering proof fail closed. Existing ISO-Z timestamps retain their UTC date; no limits or canonical KST risk gateway rules are changed."
+legacy_history_handling:
+  - "On INVALID_FILL_TIMESTAMP:<fillId> or INVALID_ORDER_TIMESTAMP, stop PAPER strategy and automatic execution, preserve the database unchanged, and capture a read-only copy with SHA-256, capture time, app version, account ID, and the complete blocker."
+  - "Inspect the persisted fill by ID and its associated immutable order event/audit evidence or persisted broker response. Require the same account, market, side, quantity, price, and an explicit UTC/offset or unambiguous epoch timestamp. Host timezone, adjacent fills, arrival time, or a timezone-less wall-clock value are not proof."
+  - "The PAPER account owner verifies the evidence and proposed UTC instant; a different authorized safety reviewer independently approves before correction. Record fill ID, original value, evidence location and checksum, proven instant, before-copy checksum, diff, operator, reviewer, approval timestamps, repair tool/version, and post-repair checksum."
+  - "Use only a separately approved and audited repair procedure on a copy; preserve the original. This repository does not provide an automatic migration. If no approved repair procedure exists, do not edit the database manually; keep execution blocked and request a reviewed repair tool."
+  - "Restart with automatic execution off; require reconciliation and preflight PASS and reviewer-recorded verification before the owner resumes PAPER. If exact time cannot be proven, keep the history blocked and escalate; never guess or rewrite automatically."
+acceptance:
+  - "Equivalent offset and UTC representations contribute the same notional to the existing UTC day."
+  - "A restored broker order with an offset representation is counted on the correct UTC day."
+  - "Invalid or timezone-less timestamps fail closed; Cloud and Desktop gates enforce the cap with restored offset orders."
+  - "RFC 3339 unknown-offset values (-00:00, including the accepted colonless spelling) fail closed; known +00:00 remains accepted."
+  - "Reconciliation orders different offset representations by actual time and fails closed on timezone-less or same-instant opposing fills."
+  - "Focused tests, applicable local validation, exact-head CI and independent review are recorded."
+verification_commands:
+  - "node --test tests/paper-risk-state.test.js"
+  - "node --test tests/paper-safety-gates.test.js tests/paper-operational-preflight.test.js tests/recovery-reconciliation.test.js"
+  - "node scripts/validate-aipos-yaml.js"
+  - "node scripts/validate-aipos-drift.js"
+  - "node scripts/validate-aipos-cross-ai-conformance.js"
+  - "node scripts/validate-safety-architecture.js"
+  - "git diff --check"
+local_validation: "Node 24 reproduced -00:00 acceptance before the follow-up. After the fix, targeted strict TypeScript check for paperRiskState and direct dependencies PASS; 55 focused risk, ledger, preflight and recovery tests PASS. Full repository TypeScript check with the reused shared node_modules is blocked by 20 missing React / AsyncStorage dependency errors in apps/mobile; no errors in the targeted risk module. Build output and temporary links were isolated in /dev/shm and removed."
+review_followup: "P2 on 5c998d7c (invalid calendar normalization) was fixed with explicit field validation. Re-review on 1eacb7e5 found P2: RFC 3339 -00:00 was accepted as UTC; follow-up rejects negative-zero offsets and adds risk and ledger regressions. Offset-less historical fills remain fail-closed and require owner/operator verification from authoritative persisted fill evidence; no timestamp or record is inferred or rewritten."
+exact_head_ci: "PENDING: the timestamp risk-gate halt, Cloud/Desktop regression tests, recovery runbook, and latest-main integration require validation on the final head."
+independent_review: "PENDING: request a fresh independent non-author review of the final exact head; previous approvals/reviews do not cover this head."
+next: "Keep the PR Draft. Validate the final exact head, obtain a fresh independent non-author review, and preserve deterministic Audit/Release gates. Do not deploy or activate trading."
+safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
