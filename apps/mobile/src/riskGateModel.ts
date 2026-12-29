@@ -1,6 +1,6 @@
 /**
  * "Where did the flow stop?" for the Now screen (redesign 2026-10-19). When the server's consecutive-loss limit has stopped new
- * buys today, the honest reading is not "no execution" but "decisions run, buys wait at the risk gate". Read-only presentation:
+ * buys today, the honest reading is not "no execution" but "decisions run, buys are turned down at the risk gate". Read-only presentation:
  * it never decides, resets or hides the limit, and shows only counters the server sent (an unknown count is null, never 0).
  */
 export interface RiskGateInput {
@@ -22,10 +22,10 @@ export interface RiskGateInput {
 export interface RiskGateModel {
   readonly headline: string;
   readonly detail: string;
-  /** Buy signals that reached the gate and waited there; null when the server did not report it. */
-  readonly waiting: number | null;
+  /** Buy signals the risk checks or the order path turned down since 09:00 KST (they are dropped, not kept for later); null when the server did not report it. */
+  readonly blocked: number | null;
   readonly signals: number | null;
-  /** Today's decision count (always known when the gate shows). */
+  /** Decisions since 09:00 KST (always known when the gate shows). */
   readonly decisions: number;
   /** Consecutive losses against the limit; null unless both are valid integers and the count reached the limit. */
   readonly streak: { readonly count: number; readonly max: number } | null;
@@ -40,7 +40,7 @@ export function buildRiskGate(input: RiskGateInput): RiskGateModel | null {
   const decisions = count(input.decisionCount);
   if (decisions == null || decisions === 0 || count(input.paperOrderCount) !== 0) return null;
   const signals = count(input.buySignalCount);
-  const waiting = count(input.buyBlockedCount);
+  const blocked = count(input.buyBlockedCount);
   const lossCount = count(input.consecutiveLossCount);
   const lossMax = count(input.maxConsecutiveLosses);
   const streak = lossCount != null && lossMax != null && lossMax >= 1 && lossMax <= 20 && lossCount >= lossMax ? Object.freeze({ count: lossCount, max: lossMax }) : null;
@@ -49,8 +49,8 @@ export function buildRiskGate(input: RiskGateInput): RiskGateModel | null {
   const fmt = (n: number) => n.toLocaleString("en-US");
   return Object.freeze({
     headline: "새 매수를 멈췄어요",
-    detail: waiting != null && waiting > 0 ? `매수 신호 ${fmt(waiting)}번이 문 앞에서 기다려요` : `판단 ${fmt(decisions)}번 · 새 주문 0건`,
-    waiting,
+    detail: blocked != null && blocked > 0 ? `매수 신호 ${fmt(blocked)}번이 위험 검사에서 막혔어요` : `판단 ${fmt(decisions)}번 · 새 주문 0건`,
+    blocked,
     signals,
     decisions,
     streak,

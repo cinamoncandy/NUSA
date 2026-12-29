@@ -41,7 +41,7 @@ test("source pin: the panel takes no touch of its own (a scroll that starts on i
   assert.doesNotMatch(glassPanel, /Pressable|onPress|onTouch|Responder/, "the card the panel sits in is a plain View");
   assert.match(panel, /marketStructureNotes\(state\)/);
   assert.match(panel, /marketStructureAccessibilityLabel\(state, chart\)/);
-  assert.match(panel, /marketStructureAxisText\(chart\)/);
+  assert.match(panel, /marketStructureAxisText\(chart, state\)/);
   assert.match(panel, /marketStructureEmptyTopText\(state\)/);
   assert.doesNotMatch(panel, /아직 거래가 기록된 종목이 없어요/, "the empty-list sentence lives in the model, where partial and real zero are told apart");
   assert.doesNotMatch(panel, /오른쪽 끝이 지금/, "the axis sentence lives in the model");

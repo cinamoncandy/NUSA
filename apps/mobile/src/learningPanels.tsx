@@ -5,7 +5,7 @@ import { SectionLabel } from "./instrumentKit";
 import { IslandMark } from "./islandMark";
 import { calmColors, calmToneColor } from "./uiKitModel";
 import { readableFont } from "./designSystem";
-import { buildStudyTimeline, parseStudySchedule } from "./learningPanelsModel";
+import { buildStudyTimeline, parseStudySchedule, withUpcomingLooks } from "./learningPanelsModel";
 import { buildLearningLoopPanels } from "./learningLoopModel";
 
 const fmt = (n: number): string => (n > 0 ? `+${n.toFixed(1)}` : n.toFixed(1));
@@ -17,7 +17,7 @@ const STUDY_SPHERE_MAX = 200;
 
 /** Registered studies: a vertical line, one dot per study, the next verdict highlighted. Dates are the frozen designs' verdict times. */
 export function StudyTimeline({ nowMs, orderBookStudy, studySchedule }: { readonly nowMs: number; /** Server heartbeat orderBookStudy (display only); untrusted, null when absent. */ readonly orderBookStudy?: unknown; /** Server heartbeat studySchedule (display only); untrusted, null when absent. */ readonly studySchedule?: unknown }) {
-  const rows = buildStudyTimeline(nowMs, parseStudySchedule(studySchedule) ?? undefined, orderBookStudy);
+  const rows = buildStudyTimeline(nowMs, withUpcomingLooks(parseStudySchedule(studySchedule) ?? undefined), orderBookStudy);
   const [width, setWidth] = React.useState(0);
   const nextIndex = rows.findIndex((r) => r.next);
   return <View style={styles.block} testID="learning-studies" accessibilityLabel={rows.map((r) => `${r.id} ${r.dateLabel} ${r.status}`).join(". ")}>

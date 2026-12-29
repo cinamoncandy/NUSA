@@ -40,7 +40,7 @@ export function PaperShadowMonitorView({ paper, shadow, shadowReason, real, real
   const supervisorEndpoint = getConfiguredPaperEndpoint() ?? "";
   const body = <View style={styles.wrapper}>
     <View style={styles.switcher} accessibilityRole="tablist" testID="paper-shadow-monitor-switcher">
-      {MODES.map((item) => <Pressable key={item} accessibilityLabel={`${modeLabel(item)} read only monitor`} accessibilityRole="tab" accessibilityState={{ selected: mode === item }} hitSlop={{ top: 6, bottom: 6 }} onPress={() => setMode(item)} style={[styles.switch, { borderBottomColor: mode === item ? fieldPalette.accent : "transparent" }]} testID={`monitor-mode-${item.toLowerCase()}`}><Text style={[styles.switchText, { color: mode === item ? fieldPalette.text : fieldPalette.muted }]}>{shortLabel(item)}</Text></Pressable>)}
+      {MODES.map((item) => <Pressable key={item} accessibilityLabel={`${shortLabel(item)}. ${HINT[item]}. 읽기 전용 ${modeLabel(item)}`} accessibilityRole="tab" accessibilityState={{ selected: mode === item }} hitSlop={{ top: 6, bottom: 6 }} onPress={() => setMode(item)} style={[styles.switch, { borderBottomColor: mode === item ? fieldPalette.accent : "transparent" }]} testID={`monitor-mode-${item.toLowerCase()}`}><Text style={[styles.switchText, { color: mode === item ? fieldPalette.text : fieldPalette.muted }]}>{shortLabel(item)}</Text></Pressable>)}
       <Text style={styles.readOnly} accessibilityLabel="READ ONLY">읽기 전용</Text>
     </View>
     <Text style={styles.hint} testID="paper-shadow-monitor-hint">{HINT[mode]}</Text>

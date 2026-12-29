@@ -45,6 +45,8 @@ function classifyMonitorFailure(detail: string): UpbitReadOnlyMonitorStatus {
   return "OFFLINE";
 }
 
+function tooOld(lastSuccessAt: number | null): boolean { return lastSuccessAt == null || Date.now() - lastSuccessAt > STALE_AFTER_MS; }
+
 function stopRefreshTimer(): void {
   if (refreshTimer !== null) clearInterval(refreshTimer);
   refreshTimer = null;
@@ -64,7 +66,11 @@ export function resetUpbitReadOnlyState(): void {
 }
 
 export async function refreshUpbitReadOnlyAccount(): Promise<UpbitReadOnlyState> {
-  if (refreshInFlight) return refreshInFlight;
+  if (refreshInFlight) {
+    // The 30 second timer keeps ticking while a request hangs: an account older than the limit must not keep reading as connected.
+    if (currentState.status === "READY" && tooOld(currentState.lastSuccessAt)) setUpbitReadOnlyState({ ...currentState, status: "STALE", monitorStatus: "STALE" });
+    return refreshInFlight;
+  }
   if (!activeBaseUrl) {
     const next: UpbitReadOnlyState = currentState.snapshot
       ? { status: "STALE", monitorStatus: "STALE", snapshot: currentState.snapshot, lastSuccessAt: currentState.lastSuccessAt, error: "PAPER 보안 세션을 사용할 수 없습니다." }
@@ -77,12 +83,14 @@ export async function refreshUpbitReadOnlyAccount(): Promise<UpbitReadOnlyState>
   const baseUrl = activeBaseUrl;
   const previous = currentState.snapshot;
   const previousLastSuccessAt = currentState.lastSuccessAt;
+  const previousTooOld = tooOld(previousLastSuccessAt);
   setUpbitReadOnlyState({
-    status: previous ? "STALE" : "LOADING",
-    monitorStatus: previous ? "STALE" : currentState.monitorStatus,
+    // A refresh in progress is not a failure: a shown account keeps its state until the answer, so it does not flash as stale every 30 seconds.
+    status: previous ? (previousTooOld ? "STALE" : currentState.status) : "LOADING",
+    monitorStatus: previous && previousTooOld ? "STALE" : currentState.monitorStatus,
     snapshot: previous,
     lastSuccessAt: previousLastSuccessAt,
-    error: null,
+    error: previous ? currentState.error : null,
   });
 
   const request = (async (): Promise<UpbitReadOnlyState> => {
@@ -95,7 +103,7 @@ export async function refreshUpbitReadOnlyAccount(): Promise<UpbitReadOnlyState>
         monitorStatus: stale ? "STALE" : "CONNECTED",
         snapshot,
         lastSuccessAt: snapshot.fetchedAt,
-        error: stale ? "Upbit account snapshot is stale." : null,
+        error: stale ? "서버가 보낸 계좌 값이 90초보다 오래됐습니다." : null,
       };
       setUpbitReadOnlyState(next);
       return next;

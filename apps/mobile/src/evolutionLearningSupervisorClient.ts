@@ -1,6 +1,7 @@
 import { validateEvolutionLearningSupervisorSnapshot, type EvolutionLearningSupervisorSnapshot } from "../../../packages/contracts/src/evolutionLearningSupervisor";
 import { getConfiguredPaperEndpoint, isPaperConnectionVerified } from "./paperConnectionSession";
 import type { DashboardCredentialProvider } from "./personalPaperOperationsClient";
+import { REDIRECTED_COPY, requestFailureCopy } from "./serverErrorCopy";
 
 export type EvolutionLearningSupervisorLoadResult =
   | { readonly status: "READY"; readonly snapshot: EvolutionLearningSupervisorSnapshot }
@@ -32,18 +33,18 @@ export async function loadEvolutionLearningSupervisor(
 ): Promise<EvolutionLearningSupervisorLoadResult> {
   const configured = getConfiguredPaperEndpoint();
   if (configured == null || normalize(options.baseUrl) !== configured || !isPaperConnectionVerified(configured)) {
-    return Object.freeze({ status: "NOT_CONFIGURED", reason: "Verified Supervisor endpoint is not configured." });
+    return Object.freeze({ status: "NOT_CONFIGURED", reason: "서버 연결을 확인한 뒤 학습 기록을 불러올 수 있습니다." });
   }
   if (!secure(configured)) {
-    return Object.freeze({ status: "UNAVAILABLE", reason: "Supervisor credential will not be sent over insecure remote HTTP." });
+    return Object.freeze({ status: "UNAVAILABLE", reason: "보안 연결이 아닌 서버에는 인증 정보를 보내지 않습니다." });
   }
   const timeoutMs = options.timeoutMs ?? 10_000;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 30_000) {
-    return Object.freeze({ status: "UNAVAILABLE", reason: "Evolution learning timeout is invalid." });
+    return Object.freeze({ status: "UNAVAILABLE", reason: "학습 기록 요청 시간이 올바르지 않습니다." });
   }
   const token = await options.credentialProvider();
   if (token == null || !token.trim()) {
-    return Object.freeze({ status: "NOT_CONFIGURED", reason: "Secure dashboard credential is not configured." });
+    return Object.freeze({ status: "NOT_CONFIGURED", reason: "보안 세션을 확인할 수 없습니다. 설정에서 다시 연결하세요." });
   }
 
   const requestToken = token.trim();
@@ -59,7 +60,7 @@ export async function loadEvolutionLearningSupervisor(
         headers: { authorization: `Bearer ${requestToken}`, accept: "application/json" },
       });
       if (response.redirected === true || (response.url && new URL(response.url).href !== endpoint)) {
-        throw new Error("Evolution learning endpoint changed.");
+        throw new Error(REDIRECTED_COPY);
       }
       return response;
     })();
@@ -70,7 +71,7 @@ export async function loadEvolutionLearningSupervisor(
       }, timeoutMs);
     });
     const response = await Promise.race([operation, timeout]);
-    if (!response.ok) return Object.freeze({ status: "UNAVAILABLE", reason: `Evolution learning unavailable (${response.status}).` });
+    if (!response.ok) return Object.freeze({ status: "UNAVAILABLE", reason: response.status === 404 ? "서버에서 아직 학습 기록을 켜지 않았어요." : `학습 기록을 불러오지 못했습니다 (${response.status}).` });
     const payload: unknown = await response.json();
     const currentToken = await options.credentialProvider();
     if (
@@ -79,15 +80,15 @@ export async function loadEvolutionLearningSupervisor(
       || currentToken == null
       || currentToken.trim() !== requestToken
     ) {
-      return Object.freeze({ status: "UNAVAILABLE", reason: "Supervisor connection changed while the request was in flight." });
+      return Object.freeze({ status: "UNAVAILABLE", reason: "요청 중 서버 연결이나 보안 세션이 바뀌었습니다." });
     }
     try {
       return Object.freeze({ status: "READY", snapshot: validateEvolutionLearningSupervisorSnapshot(payload) });
     } catch {
-      return Object.freeze({ status: "UNAVAILABLE", reason: "Invalid Evolution learning snapshot." });
+      return Object.freeze({ status: "UNAVAILABLE", reason: "서버의 학습 기록 형식이 올바르지 않습니다." });
     }
   } catch (error) {
-    return Object.freeze({ status: "UNAVAILABLE", reason: error instanceof Error ? error.message : "Evolution learning connection is unavailable." });
+    return Object.freeze({ status: "UNAVAILABLE", reason: requestFailureCopy(error, controller.signal.aborted) });
   } finally {
     if (handle !== undefined) clearTimeout(handle);
   }

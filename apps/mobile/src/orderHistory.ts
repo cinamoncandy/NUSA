@@ -112,8 +112,10 @@ export function buildOrderHistoryViewModel(input: { readonly rawOrders: readonly
   const query = input.query.trim().toUpperCase();
   const reference = Date.parse(input.referenceAt ?? new Date().toISOString());
   if (!Number.isFinite(reference)) return empty("ERROR", "REFERENCE_DATE_INVALID");
-  const age = period === "TODAY" ? 86400000 : period === "7D" ? 604800000 : period === "30D" ? 2592000000 : Number.POSITIVE_INFINITY;
-  const filtered = parsed.filter((order) => (input.filter === "ALL" || order.status === input.filter) && reference - Date.parse(order.filledAt) >= 0 && reference - Date.parse(order.filledAt) <= age && (query === "" || order.id.toUpperCase().includes(query) || order.market.includes(query)));
+  // "오늘" is the Korean calendar day, not the last 24 hours.
+  const kstDay = (ms: number): number => Math.floor((ms + 32400000) / 86400000);
+  const age = period === "7D" ? 604800000 : period === "30D" ? 2592000000 : Number.POSITIVE_INFINITY;
+  const filtered = parsed.filter((order) => (input.filter === "ALL" || order.status === input.filter) && reference - Date.parse(order.filledAt) >= 0 && reference - Date.parse(order.filledAt) <= age && (period !== "TODAY" || kstDay(Date.parse(order.filledAt)) === kstDay(reference)) && (query === "" || order.id.toUpperCase().includes(query) || order.market.includes(query)));
   const sorted = [...filtered].sort((left, right) => compare(left, right, input.sort));
   const pageCount = Math.ceil(sorted.length / pageSize);
   if (sorted.length === 0) return empty("EMPTY", "NO_MATCHING_ORDERS");

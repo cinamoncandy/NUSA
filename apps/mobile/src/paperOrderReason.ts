@@ -39,6 +39,17 @@ const KNOWN: Readonly<Record<string, Readonly<{ category: PaperOrderReasonCatego
   "BLOCKED:P0_STATE_UNVERIFIABLE": { category: "RISK_BLOCKED", text: "경보 상태를 확인할 수 없어 주문을 막았습니다." },
   "BLOCKED:STRATEGY_APPROVAL_REJECTED": { category: "RISK_BLOCKED", text: "전략 승인 조건(신뢰도·위험 등급)을 충족하지 못해 주문하지 않았습니다." },
   "BLOCKED:PAPER_CANDIDATE_BINDING_REQUIRED": { category: "INSUFFICIENT_EVIDENCE", text: "검증된 후보 전략 근거가 없어 자동 주문을 하지 않았습니다." },
+  // Every refusal of refusePaperTradePermission. A missing or refused permit always means no order.
+  "BLOCKED:PAPER_TRADE_PERMISSION_ABSENT": { category: "INSUFFICIENT_EVIDENCE", text: "이 주문에 대한 매매 허가 기록이 없어 주문하지 않았습니다." },
+  "BLOCKED:PAPER_TRADE_PERMISSION_NOT_PERMIT": { category: "EXECUTION_BLOCKED", text: "매매 허가 심사를 통과하지 못해 주문하지 않았습니다." },
+  "BLOCKED:PAPER_TRADE_PERMISSION_EXPIRED": { category: "EXECUTION_BLOCKED", text: "매매 허가의 유효 시간이 지나 주문하지 않았습니다." },
+  "BLOCKED:PAPER_TRADE_PERMISSION_MISMATCH": { category: "INSUFFICIENT_EVIDENCE", text: "매매 허가가 이번 주문의 전략·시장·기준과 맞지 않아 주문하지 않았습니다." },
+  "BLOCKED:PAPER_TRADE_PERMISSION_EVIDENCE_INCOMPLETE": { category: "INSUFFICIENT_EVIDENCE", text: "매매 허가의 근거가 모두 갖춰지지 않아 주문하지 않았습니다." },
+  "BLOCKED:PAPER_TRADE_PERMISSION_EVIDENCE_UNVERIFIED": { category: "INSUFFICIENT_EVIDENCE", text: "매매 허가의 근거 기록을 찾을 수 없어 주문하지 않았습니다." },
+  "BLOCKED:PAPER_TRADE_PERMISSION_INVALID_TIME": { category: "INSUFFICIENT_EVIDENCE", text: "매매 허가에 적힌 시각이 올바르지 않아 주문하지 않았습니다. 같은 안내가 계속되면 서버 담당의 확인이 필요합니다." },
+  "BLOCKED:PAPER_TRADE_PERMISSION_TAMPERED": { category: "INSUFFICIENT_EVIDENCE", text: "매매 허가를 다시 계산한 결과가 기록과 달라 주문하지 않았습니다. 서버 담당의 확인이 필요합니다." },
+  "BLOCKED:PAPER_TRADE_PERMISSION_REPLAYED": { category: "INSUFFICIENT_EVIDENCE", text: "가장 최근 매매 허가가 아니어서 주문하지 않았습니다. 같은 안내가 계속되면 서버 담당의 확인이 필요합니다." },
+  "BLOCKED:PAPER_TRADE_PERMISSION_UNVERIFIABLE": { category: "INSUFFICIENT_EVIDENCE", text: "매매 허가를 확인할 수 없어 주문하지 않았습니다. 같은 안내가 계속되면 서버 담당의 확인이 필요합니다." },
   // The server only returns these codes; it schedules no retry. The texts below say when a new check is possible and never promise one.
   // Public order-book checks on main, shared by every PAPER strategy (executionQuoteFailure). The OFT gate passes these same codes through.
   "BLOCKED:INVALID_ORDERBOOK_QUOTE": { category: "INSUFFICIENT_EVIDENCE", text: "쓸 수 있는 호가가 없거나 호가 기록이 올바르지 않아 주문을 진행하지 않았습니다. 새 호가가 들어온 뒤 다음 판단이 실행되면 다시 확인할 수 있습니다." },
