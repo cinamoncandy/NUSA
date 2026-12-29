@@ -34,6 +34,7 @@ test("reconciliation rejects a fill timestamp without a timezone", () => {
   const result = g.reconcilePaperLedger([{ id: "buy", side: "BUY", quantity: 1, price: 100, fee: 0, filledAt: "2026-12-28T15:30:00" }], 10_000, 100);
   assert.equal(result.healthy, false);
   assert.ok(result.errors.includes("INVALID_FILL_TIMESTAMP:buy"));
+  assert.ok(result.errors.includes("PAPER_TIMESTAMP_RECOVERY_GUIDE:docs/runbooks/PAPER_TIMESTAMP_RECOVERY.md"));
 });
 
 test("reconciliation rejects an invalid calendar date instead of normalizing it", () => {
