@@ -37,7 +37,7 @@ verification_commands:
   - "git diff --check"
 local_validation: "Node 24 reproduced -00:00 acceptance before the follow-up. After the fix, targeted strict TypeScript check for paperRiskState and direct dependencies PASS; 55 focused risk, ledger, preflight and recovery tests PASS. Full repository TypeScript check with the reused shared node_modules is blocked by 20 missing React / AsyncStorage dependency errors in apps/mobile; no errors in the targeted risk module. Build output and temporary links were isolated in /dev/shm and removed."
 review_followup: "P2 on 5c998d7c (invalid calendar normalization) was fixed with explicit field validation. Re-review on 1eacb7e5 found P2: RFC 3339 -00:00 was accepted as UTC; follow-up rejects negative-zero offsets and adds risk and ledger regressions. Offset-less historical fills remain fail-closed and require owner/operator verification from authoritative persisted fill evidence; no timestamp or record is inferred or rewritten."
-exact_head_ci: PENDING_FOLLOWUP_HEAD
-independent_review: PENDING_FOLLOWUP_HEAD
-next: "Run exact-head CI and obtain a fresh independent review on the follow-up head; preserve the existing no-inference recovery boundary. Do not deploy or activate trading."
+exact_head_ci: "PASS for implementation head 4372745e2c9bcf78f2f77f1da1fded2058f2e3b3 (CI run 52450159687 / run number 17119); all six companion workflows also pass on that SHA. Any later PR head must independently pass exact-head CI before Release."
+independent_review: "PENDING: sitinurjannah-bot is requested; previous submissions are dismissed, and no fresh official review exists for the implementation head."
+next: "Keep the PR Draft. Obtain an official non-author review on the final head and preserve deterministic Audit/Release gates. Any head change requires its own exact-head CI; do not deploy or activate trading."
 safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
