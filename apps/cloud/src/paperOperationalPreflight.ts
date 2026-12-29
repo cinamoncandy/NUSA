@@ -294,8 +294,23 @@ export function createCanonicalOperationalPaperRiskGate(input: Readonly<{
       const accountState = { cash: account.cash, positionQuantity: account.position.quantity, openOrderCount: account.orders.length };
 
       // ---- Stage 1: independent gateway (WO-0032 exposure/rate/drawdown/loss limits) ----
-      const rateState = computeOrderRateState(brokerState.orders, nowMs, command.side);
-      const dailyNotional = computeDailyNotional(brokerState.orders, tradingDayOf(new Date(nowMs).toISOString()));
+      let rateState: ReturnType<typeof computeOrderRateState>;
+      let dailyNotional: ReturnType<typeof computeDailyNotional>;
+      try {
+        rateState = computeOrderRateState(brokerState.orders, nowMs, command.side);
+        dailyNotional = computeDailyNotional(brokerState.orders, tradingDayOf(new Date(nowMs).toISOString()));
+      } catch (error) {
+        if (error instanceof Error && error.message === "INVALID_ORDER_TIMESTAMP") {
+          return Object.freeze({
+            status: "HALT" as const,
+            reasonCodes: Object.freeze([
+              "INVALID_ORDER_TIMESTAMP",
+              "PAPER_TIMESTAMP_RECOVERY_GUIDE:docs/runbooks/PAPER_TIMESTAMP_RECOVERY.md"
+            ])
+          });
+        }
+        throw error;
+      }
       const consecutiveLossCount = computeConsecutiveLossCount(brokerState.ledger ?? []);
       const sessionPeakEquity = input.sessionPeakEquity.observe(account.equity);
       const independentRequest: PreTradeRiskRequest = {
