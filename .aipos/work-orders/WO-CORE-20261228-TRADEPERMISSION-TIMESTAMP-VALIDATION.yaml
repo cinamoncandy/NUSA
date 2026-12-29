@@ -5,7 +5,7 @@ priority: P1
 owner: nusa-development
 repository: cinamoncandy/NUSA
 base_branch: main
-base_sha: d7c6b4b8e47ba5e5dd9ab9e5b9a35059ac97cb84
+base_sha: de166a391dc22395c21dfbc93e471ef609fc387b
 branch: codex/wo-core-tradepermission-timestamps
 related_work_order: WO-P0-20261113-CANONICAL-TRADEPERMISSION-BOUNDARY
 authority_impact: fail-closed-risk-input-validation
@@ -71,15 +71,20 @@ verification_commands:
 local_validation: >-
   The new regression failed before the code change because Date.parse collapsed
   the distinct .1234Z and .1239Z values; after the fix, TradePermission engine
-  tests passed 11/11 and focused PAPER permission-boundary tests passed 8/8.
-  Targeted strict TypeScript compilation and AIPOS YAML/drift validation passed.
-  The full combined boundary invocation had 52 passes and one local SQLite
-  test failed at setup with a TypeError reading open from undefined in the
-  local SqliteDatabase constructor. Exact-head CI must rerun after publication;
-  results are validation evidence, not trade or profitability evidence.
+  tests passed. At merge head 6f6da5a16f6fe6a658a241685ed4363898890e89, an
+  isolated local harness compiled the unchanged engine from the PR source and
+  passed the focused engine and PAPER enforcement suites 56/56. It reused
+  prebuilt outputs for unchanged integration dependencies after matching the
+  directly imported source hashes. This is targeted test evidence, not a clean
+  full build; the full build was not rerun because only 53 MB and 98% inode
+  capacity remained. Latest main de166a391dc22395c21dfbc93e471ef609fc387b was
+  merged into the Draft branch without overlapping paths. Exact-head CI for
+  the final AIPOS-record head remains pending; this is not trade or profitability
+  evidence.
 exact_head_ci: PENDING_AFTER_PATCH
 independent_review: PENDING
 next: >-
-  Publish the patch, confirm all mandatory checks on its exact head, and keep PR
-  #3763 Draft and unmerged pending independent review. No permission producer,
+  Publish the latest-main update, confirm all mandatory checks on its exact
+  merge head, and keep PR #3763 Draft and unmerged pending independent review.
+  No permission producer,
   authority, Risk, gate, host, or release change is authorized by this WO.
