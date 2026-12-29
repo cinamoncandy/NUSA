@@ -108,7 +108,7 @@ test("source pin (owner 2026-12-27): 지금 is one statement, then the original 
   assert.ok(inst.indexOf("<DotSphere ") < inst.indexOf("<NowPill "), "the pill is below the sphere");
   assert.doesNotMatch(inst, /"LIVE"/, "no pink LIVE word next to a 'LIVE locked' band");
   const view = fs.readFileSync(path.join(SRC, "nowView.tsx"), "utf8");
-  assert.match(view, /const stageLine = blocked \|\| heartbeat == null \? buildStageLine\(\{\}\) : buildStageLine\(\{ eventCount: heartbeat\.eventCount, decisionCount: heartbeat\.decisionCount, orderCount: heartbeat\.paperOrderCount, fillCount: heartbeat\.paperFillCount \}\);/);
+  assert.match(view, /const stageLine = blocked \|\| heartbeat == null \? buildStageLine\(\{\}\) : buildStageLine\(\{ eventCount: heartbeat\.eventCount, decisionCount: heartbeat\.decisionCount, orderCount: heartbeat\.paperOrderCount, fillCount: heartbeat\.paperFillCount, marketRecent: /);
   assert.match(view, /stages=\{stageLine\.stages\}/);
   assert.ok(view.indexOf('testID="now-board"') > view.indexOf('testID="now-detail"'), "the market numbers are in the folded detail");
 });

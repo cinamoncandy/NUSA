@@ -31,13 +31,13 @@ export function RiskGateFlow({ gate, windowNote = null, terrain = null }: {
   const rows = [
     { key: "판단", value: gate.decisions, ratio: 1, amber: false, note: "시장을 보고 사고팔지 따져 본 횟수예요. 멈춘 날에도 계속 돌아요." },
     gate.signals == null ? null : { key: "매수 신호", value: gate.signals, ratio: gate.signals / gate.decisions, amber: false, note: "조건이 맞아서 사려고 했던 횟수예요." },
-    gate.waiting == null ? null : { key: "대기", value: gate.waiting, ratio: gate.waiting / gate.decisions, amber: true, note: "신호는 났지만 연속 손실 한도 때문에 사지 않고 기다린 횟수예요." },
-    { key: "새 주문", value: 0, ratio: 0, amber: false, note: "오늘 새로 낸 연습 주문이에요. 실제 돈은 쓰지 않아요." },
+    gate.blocked == null ? null : { key: "막힘", value: gate.blocked, ratio: gate.blocked / gate.decisions, amber: true, note: "신호는 났지만 위험 검사나 주문 단계에서 막힌 횟수예요. 나중에 대신 사지 않아요." },
+    { key: "새 주문", value: 0, ratio: 0, amber: false, note: "오전 9시부터 새로 낸 연습 주문이에요. 실제 돈은 쓰지 않아요." },
   ].filter((r): r is NonNullable<typeof r> => r != null);
 
   return <View style={styles.wrap} testID="now-risk-gate" onLayout={(e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width) - 40)}>
     <View style={styles.section}>
-      <SectionLabel left="판단 · 도는 중" right="오늘" />
+      <SectionLabel left="판단 · 도는 중" right="오전 9시부터" />
       {terrain == null ? <Heartbeat width={width} reducedMotion={reducedMotion} /> : width > 0 ? <HourDial model={terrain} size={Math.min(width, 260)} live reducedMotion={reducedMotion} testID="risk-gate-hour-dial" /> : null}
       <Odometer value={gate.decisions} size={48} reducedMotion={reducedMotion} />
     </View>
@@ -45,7 +45,7 @@ export function RiskGateFlow({ gate, windowNote = null, terrain = null }: {
     <View style={styles.section}>
       <SectionLabel left="판단 → 신호 → 위험 → 주문" right="어디서 멈췄나" />
       <Panel style={styles.railPanel}>
-        <View accessible accessibilityRole="summary" accessibilityLabel={`판단 ${fmt(gate.decisions)}${gate.signals == null ? "" : `, 매수 신호 ${fmt(gate.signals)}`}, 위험 단계에서 ${gate.waiting == null ? "멈춤" : `${fmt(gate.waiting)} 대기`}, 새 주문 0`}>
+        <View accessible accessibilityRole="summary" accessibilityLabel={`판단 ${fmt(gate.decisions)}${gate.signals == null ? "" : `, 매수 신호 ${fmt(gate.signals)}`}, 위험 단계에서 ${gate.blocked == null ? "멈춤" : `${fmt(gate.blocked)} 막힘`}, 새 주문 0`}>
           <Rail width={Math.max(0, width - 2)} gate={gate} reducedMotion={reducedMotion} />
         </View>
       </Panel>
@@ -57,7 +57,7 @@ export function RiskGateFlow({ gate, windowNote = null, terrain = null }: {
     </View>}
 
     <View style={styles.section}>
-      <SectionLabel left="오늘의 숫자" right="눌러서 뜻 보기" />
+      <SectionLabel left="오전 9시부터의 숫자" right="눌러서 뜻 보기" />
       {rows.map((r, i) => <LedgerRow key={r.key} label={r.key} value={fmt(r.value)} ratio={r.ratio} amber={r.amber} note={r.note} last={i === rows.length - 1} reducedMotion={reducedMotion} />)}
       {windowNote ? <Text style={styles.note} testID="now-risk-gate-window">{windowNote}</Text> : null}
     </View>
@@ -96,7 +96,7 @@ function Rail({ width, gate, reducedMotion }: { readonly width: number; readonly
   if (width <= 0) return <View style={{ height: RAIL_HEIGHT }} />;
   const dashes = Math.max(0, Math.floor((x3 - xg - 8) / 7));
   const num = (n: number | null) => (n == null ? "—" : n.toLocaleString("en-US"));
-  const waitLabel = gate.waiting == null ? "멈춤" : `${num(gate.waiting)} 대기`;
+  const waitLabel = gate.blocked == null ? "멈춤" : `${num(gate.blocked)} 막힘`;
   return <View style={{ height: RAIL_HEIGHT }} pointerEvents="none" importantForAccessibility="no-hide-descendants">
     <View style={[styles.line, { left: x0, width: Math.max(0, xg - x0 - 3) }]} />
     {Array.from({ length: dashes }, (_, i) => <View key={i} style={[styles.dash, { left: xg + 6 + i * 7 }]} />)}

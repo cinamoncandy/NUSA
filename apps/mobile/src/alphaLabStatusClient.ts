@@ -1,6 +1,7 @@
 import { validateAlphaLabStatusSnapshot, type AlphaLabStatusSnapshot } from "../../../packages/contracts/src/alphaLabStatus";
 import { getConfiguredPaperEndpoint, isPaperConnectionVerified } from "./paperConnectionSession";
 import type { DashboardCredentialProvider } from "./personalPaperOperationsClient";
+import { REDIRECTED_COPY, requestFailureCopy } from "./serverErrorCopy";
 
 export type AlphaLabStatusLoadResult =
   | { readonly status: "READY"; readonly snapshot: AlphaLabStatusSnapshot }
@@ -51,7 +52,7 @@ export async function loadAlphaLabStatus(options: AlphaLabStatusClientOptions): 
         signal: controller.signal,
         headers: { authorization: `Bearer ${requestToken}`, accept: "application/json" },
       });
-      if (response.redirected === true || (response.url && new URL(response.url).href !== endpoint)) throw new Error("Lab status endpoint changed.");
+      if (response.redirected === true || (response.url && new URL(response.url).href !== endpoint)) throw new Error(REDIRECTED_COPY);
       return response;
     })();
     const timeout = new Promise<never>((_, reject) => {
@@ -67,7 +68,7 @@ export async function loadAlphaLabStatus(options: AlphaLabStatusClientOptions): 
     try { return Object.freeze({ status: "READY", snapshot: validateAlphaLabStatusSnapshot(payload) }); }
     catch { return Object.freeze({ status: "UNAVAILABLE", reason: "서버의 Lab 상태 형식이 올바르지 않습니다." }); }
   } catch (error) {
-    return Object.freeze({ status: "UNAVAILABLE", reason: error instanceof Error ? error.message : "Lab 상태 연결을 사용할 수 없습니다." });
+    return Object.freeze({ status: "UNAVAILABLE", reason: requestFailureCopy(error, controller.signal.aborted) });
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }

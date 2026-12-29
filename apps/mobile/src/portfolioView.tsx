@@ -1,3 +1,5 @@
+import { upbitErrorCopy } from "./upbitPanelModel";
+import { krwPrice } from "./krwPrice";
 import { serverErrorCopy } from "./serverErrorCopy";
 import { AiShell } from "./aiKit";
 import { plainScreenChip } from "./stageTraceModel";
@@ -8,7 +10,7 @@ import { useTheme } from "./ThemeProvider";
 import { buildPortfolioViewModel, buildPortfolioViewState, type PortfolioAccountResponse, type PortfolioFailure, type PortfolioViewModel } from "./portfolioViewModel";
 import { createCashInvestmentEnvelope } from "./capitalAllocationGuard";
 import type { PersonalPaperRiskSummaryProjection, PersonalPaperSpotPositionProjection } from "./personalPaperOperationsClient";
-import type { UpbitReadOnlyAccountSnapshot, UpbitReadOnlyConnectionStatus } from "./upbitReadOnlyAccount";
+import type { UpbitReadOnlyAccountSnapshot, UpbitReadOnlyConnectionStatus, UpbitReadOnlyMonitorStatus } from "./upbitReadOnlyAccount";
 import { buildLocalPortfolio, isLocalPaperActive } from "./localPaperLedger";
 import { isLocalPaperLedgerDisplayable } from "./localPaperLedger";
 import { useLocalPaperMarkPrice, useLocalPaperSnapshot } from "./localPaperLedgerHooks";
@@ -29,6 +31,7 @@ export interface PortfolioViewProps {
   readonly onRefresh: () => void;
   readonly upbitSnapshot?: UpbitReadOnlyAccountSnapshot | null;
   readonly upbitStatus?: UpbitReadOnlyConnectionStatus;
+  readonly upbitMonitorStatus?: UpbitReadOnlyMonitorStatus;
   readonly upbitError?: string | null;
   readonly onOpenPaperLearning?: () => void;
 }
@@ -38,6 +41,9 @@ const UPBIT_STATUS_WORD: Readonly<Record<UpbitReadOnlyConnectionStatus, string>>
 function money(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "알 수 없음";
   return `₩${Math.round(value).toLocaleString("ko-KR")}`;
+}
+function priceText(value: number | null | undefined): string {
+  return value == null || !Number.isFinite(value) ? "알 수 없음" : krwPrice(value);
 }
 function signedMoney(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "알 수 없음";
@@ -56,7 +62,7 @@ export function PortfolioView(props: PortfolioViewProps) {
   return <AiShell chip={plainScreenChip("MORE")}><PortfolioBody {...props} /></AiShell>;
 }
 
-function PortfolioBody({ snapshot, investmentPercent, positions, riskSummary, paperSnapshotAvailable, error, refreshing, onRefresh, upbitSnapshot = null, upbitStatus = "DISCONNECTED", upbitError = null, onOpenPaperLearning }: PortfolioViewProps) {
+function PortfolioBody({ snapshot, investmentPercent, positions, riskSummary, paperSnapshotAvailable, error, refreshing, onRefresh, upbitSnapshot = null, upbitStatus = "DISCONNECTED", upbitMonitorStatus = "OFFLINE", upbitError = null, onOpenPaperLearning }: PortfolioViewProps) {
   const { theme } = useTheme();
   const { width } = useWindowDimensions();
   const tablet = width >= 768;
@@ -100,14 +106,14 @@ function PortfolioBody({ snapshot, investmentPercent, positions, riskSummary, pa
       {positions === undefined ? <StateNotice title="포지션 값 알 수 없음" detail={error ? (stale ? "데이터가 오래되어 현재 포지션을 표시하지 않습니다." : "현재 서버 응답으로 포지션을 확인할 수 없습니다.") : paperSnapshotAvailable ? "아직 서버가 값을 주지 않아요." : "서버 응답을 받을 수 없어 포지션을 확인할 수 없습니다."} tone="warning" /> : positions.length === 0 ? <StateNotice title="보유 종목 없음" detail="서버가 열린 PAPER 포지션이 없다고 응답했습니다." tone="info" /> : <View style={styles.projectionList}>{positions.map((position, index) => <View key={`${position.symbol}-${index}`} style={[styles.positionRow, index > 0 && { borderTopColor: theme.colors.border, borderTopWidth: StyleSheet.hairlineWidth }]} testID={`portfolio-server-position-${index}`}>
         <FactRow label="종목" value={position.symbol} />
         <FactRow label="수량" value={String(position.quantity)} />
-        <FactRow label="평균 단가" value={money(position.averagePrice)} />
-        <FactRow label="현재가" value={money(position.markPrice)} />
+        <FactRow label="평균 단가" value={priceText(position.averagePrice)} />
+        <FactRow label="현재가" value={priceText(position.markPrice)} />
         <FactRow label="미실현 손익" value={signedMoney(position.unrealizedPnl)} tone={position.unrealizedPnl < 0 ? "danger" : "success"} />
         {position.openedAt === undefined ? null : <FactRow label="진입 시각" value={serverTime(position.openedAt) ?? "알 수 없음"} />}
       </View>)}</View>}
     </GlassPanel>}
     {usingLocalPaper && localModel?.position ? <IntelligenceSection style={tablet ? styles.column : undefined} title="이 기기 PAPER 포지션" kicker="기기 PAPER" tone="info" testID="portfolio-local-position">
-      <FactRow label="종목" value={localModel.position.market} /><FactRow label="수량" value={String(localModel.position.quantity)} /><FactRow label="평균 단가" value={money(localModel.position.averagePrice)} /><FactRow label="현재가" value={money(localModel.position.currentPrice)} /><FactRow label="평가 손익" value={signedMoney(localModel.position.unrealizedPnl)} tone={localModel.position.unrealizedPnl < 0 ? "danger" : "success"} />
+      <FactRow label="종목" value={localModel.position.market} /><FactRow label="수량" value={String(localModel.position.quantity)} /><FactRow label="평균 단가" value={priceText(localModel.position.averagePrice)} /><FactRow label="현재가" value={priceText(localModel.position.currentPrice)} /><FactRow label="평가 손익" value={signedMoney(localModel.position.unrealizedPnl)} tone={localModel.position.unrealizedPnl < 0 ? "danger" : "success"} />
     </IntelligenceSection> : null}
     {nothingKnown ? null : <GlassPanel style={tablet ? styles.column : undefined} testID="portfolio-server-risk-summary">
       <PanelLabel left="위험 요약" right={formatRiskEvaluationAge(riskSummary?.evaluatedAt)} />
@@ -126,7 +132,7 @@ function PortfolioBody({ snapshot, investmentPercent, positions, riskSummary, pa
     </IntelligenceSection>}
     <IntelligenceSection style={tablet ? styles.column : undefined} title="실계좌 기준선" kicker="실계좌 · 읽기 전용" tone="info" testID="portfolio-upbit-read-only">
       <FactRow label="연결" value={UPBIT_STATUS_WORD[upbitStatus]} tone={upbitConnected ? "success" : upbitError ? "danger" : "neutral"} />{upbitSnapshot == null ? null : <><FactRow label="원화 사용 가능" value={money(upbitSnapshot.cash.available)} /><FactRow label="원화 묶임" value={money(upbitSnapshot.cash.locked)} /><FactRow label="보유 자산" value={String(upbitSnapshot.assets.length)} /></>}
-      {upbitError ? <StateNotice title="실계좌 정보 일부 불완전" detail={upbitError} tone="warning" testID="portfolio-upbit-monitor-error" /> : null}
+      {upbitError ? <StateNotice title="실계좌 정보 일부 불완전" detail={upbitErrorCopy(upbitMonitorStatus, upbitError)} tone="warning" testID="portfolio-upbit-monitor-error" /> : null}
       <Text style={[styles.note, { color: theme.colors.textMuted }]}>실계좌 잔고는 감독용 기준선이며 PAPER 성과와 절대 합산하지 않습니다.</Text>
     </IntelligenceSection>
     </View>

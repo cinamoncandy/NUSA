@@ -1,3 +1,4 @@
+import { krwPrice } from "./krwPrice";
 import React, { useMemo, useState } from "react";
 import { EquityChart } from "./equityChart";
 import { buildEquitySeries } from "./performanceModel";
@@ -184,7 +185,7 @@ export function PaperLearningMonitorView({ state, refreshing, onRefresh, onClose
     <View style={tablet ? styles.columns : undefined}>
       <IntelligenceSection title="가상 실행 / 계정" tone="success" style={tablet ? styles.column : undefined} testID="paper-learning-execution">
         <FactRow label={monitorLabel("ORDER")} value={latestOrderEvent == null ? "—" : `${monitorCode(latestOrderEvent.status)}${latestOrderEvent.reason ? ` · ${latestOrderEvent.reason}` : ""}`} />
-        <FactRow label={monitorLabel("FILL")} value={state.latestFill == null ? "—" : `${monitorCode(state.latestFill.side)} ${formatNumber(state.latestFill.quantity, 8)} @ ${formatNumber(state.latestFill.price)}`} />
+        <FactRow label={monitorLabel("FILL")} value={state.latestFill == null ? "—" : `${monitorCode(state.latestFill.side)} ${formatNumber(state.latestFill.quantity, 8)} @ ${krwPrice(state.latestFill.price)}`} />
         <FactRow label={monitorLabel("CASH")} value={money(state.latestAccount?.cash)} />
         <FactRow label={monitorLabel("EQUITY")} value={money(state.latestAccount?.equity)} />
         <FactRow label={monitorLabel("REALIZED PNL")} value={signedMoney(state.latestAccount?.realizedPnL)} tone={state.latestAccount?.realizedPnL == null ? "neutral" : state.latestAccount.realizedPnL >= 0 ? "success" : "danger"} />
@@ -210,7 +211,7 @@ export function PaperLearningMonitorView({ state, refreshing, onRefresh, onClose
       </View>
       <FactRow label={monitorLabel("CYCLES / FILLED")} value={known.completedCycles == null || known.filledCycles == null ? UNKNOWN_VALUE : `${known.completedCycles} / ${known.filledCycles}`} />
       <FactRow label={monitorLabel("FEES")} value={known.fees == null ? UNKNOWN_VALUE : money(known.fees)} />
-      <FactRow label={monitorLabel("TURNOVER")} value={known.turnover == null ? UNKNOWN_VALUE : formatNumber(known.turnover)} />
+      <FactRow label={monitorLabel("TURNOVER")} value={known.turnover == null ? UNKNOWN_VALUE : money(known.turnover)} />
       <FactRow label={monitorLabel("EXPECTANCY")} value={formatNumber(state.performance.expectancy)} />
       <Text style={[styles.disclaimer, { color: theme.colors.textMuted }]}>PAPER 성과는 실제 LIVE 성과를 보장하지 않습니다.</Text>
     </IntelligenceSection>

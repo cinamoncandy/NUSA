@@ -29,7 +29,7 @@ export interface StageLine {
 const count = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null);
 const fmt = (n: number): string => n.toLocaleString("en-US");
 
-export function buildStageLine(input: { readonly eventCount?: unknown; readonly decisionCount?: unknown; readonly orderCount?: unknown; readonly fillCount?: unknown }): StageLine {
+export function buildStageLine(input: { readonly eventCount?: unknown; readonly decisionCount?: unknown; readonly orderCount?: unknown; readonly fillCount?: unknown; /** Whether the last price is recent, by the server's own times; null or absent when the server does not say. */ readonly marketRecent?: boolean | null }): StageLine {
   const values = [count(input.eventCount), count(input.decisionCount), count(input.orderCount), count(input.fillCount)];
   const keys = ["market", "decision", "order", "fill"] as const;
   const labels = ["시세", "판단", "주문", "체결"];
@@ -42,7 +42,7 @@ export function buildStageLine(input: { readonly eventCount?: unknown; readonly 
     else if (v > 0) state = "passed";
     else if (!stopped && (i === 0 || values[i - 1] != null && values[i - 1]! > 0)) { state = "stopped"; stopped = true; }
     else state = "waiting";
-    const value = v == null ? "—" : i === 0 && v > 0 ? "받는 중" : state === "stopped" ? `${fmt(v)} · 막힘` : fmt(v);
+    const value = v == null ? "—" : i === 0 && v > 0 ? (input.marketRecent == null ? fmt(v) : input.marketRecent ? "받는 중" : "멈춤") : state === "stopped" ? `${fmt(v)} · 막힘` : fmt(v);
     return { key: keys[i]!, label: labels[i]!, value, state };
   });
   const stop = stages.find((s) => s.state === "stopped");

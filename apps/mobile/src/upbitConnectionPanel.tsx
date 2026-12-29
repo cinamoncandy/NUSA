@@ -5,6 +5,7 @@ import { InlineNotice } from "./uxPrimitives";
 import { useTheme } from "./ThemeProvider";
 import { UPBIT_LIVE_BASE_URL } from "./upbitLiveClient";
 import { connectUpbitReadOnlyAccount, resetUpbitReadOnlyState, useUpbitReadOnlyState } from "./upbitReadOnlyAccount";
+import { upbitPanelCopy } from "./upbitPanelModel";
 import { labelFont } from "./designSystem";
 
 export function UpbitConnectionPanel() {
@@ -13,16 +14,7 @@ export function UpbitConnectionPanel() {
 
   const busy = state.status === "LOADING";
   const monitoring = state.status === "READY" || state.status === "STALE";
-  const monitorStatus = state.status === "DISCONNECTED" ? null : state.monitorStatus;
-  const tone = busy ? "info" : monitorStatus === "CONNECTED" ? "success" : monitorStatus === "AUTH_ERROR" || monitorStatus === "RELAY_ERROR" ? "danger" : "warning";
-  const label = busy ? "확인 중" : monitorStatus ?? (state.status === "ERROR" ? "OFFLINE" : "연결 필요");
-  const detail = busy
-    ? "HTTPS read-only 계정 연결을 확인하고 있습니다."
-    : monitoring && state.snapshot
-      ? `READ ONLY · ${state.snapshot.assets.length + 1} assets · 30초 자동 갱신`
-      : state.status === "ERROR"
-        ? state.error ?? "Upbit bridge connection failed."
-        : "Upbit 조회 전용 bridge가 아직 연결되지 않았습니다.";
+  const { label, detail, tone } = upbitPanelCopy(state);
 
   const connect = async (): Promise<void> => {
     if (busy) return;
