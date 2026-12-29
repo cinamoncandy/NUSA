@@ -17,7 +17,7 @@ scope:
   - .aipos/state.d/current_paper_utc_notional_day_20261228.yaml
   - docs/runbooks/PAPER_TIMESTAMP_RECOVERY.md
 reproduction: "The broker accepts a restored order with 2026-12-29T00:30:00+09:00, the same instant as 2026-12-28T15:30:00Z; slicing the original string reports zero BUY notional on the existing UTC 2026-12-28 boundary. Both added synthetic regressions fail before the change."
-change: "Use a shared explicit-timezone parser and UTC day for daily-notional grouping, and order independent reconciliation by the actual timestamp rather than its textual representation. Missing timezones and same-instant opposing sides without an ordering proof fail closed. Existing ISO-Z timestamps retain their UTC date; no limits or canonical KST risk gateway rules are changed."
+change: "Use a shared explicit-timezone parser and UTC day for daily-notional grouping, and order independent reconciliation by the actual timestamp rather than its textual representation. Missing timezones, fractions beyond millisecond precision, and same-instant opposing sides without an ordering proof fail closed. Existing ISO-Z timestamps retain their UTC date; no limits or canonical KST risk gateway rules are changed."
 legacy_history_handling:
   - "On INVALID_FILL_TIMESTAMP:<fillId> or INVALID_ORDER_TIMESTAMP, stop PAPER strategy and automatic execution, preserve the database unchanged, and capture a read-only copy with SHA-256, capture time, app version, account ID, and the complete blocker."
   - "Inspect the persisted fill by ID and its associated immutable order event/audit evidence or persisted broker response. Require the same account, market, side, quantity, price, and an explicit UTC/offset or unambiguous epoch timestamp. Host timezone, adjacent fills, arrival time, or a timezone-less wall-clock value are not proof."
@@ -30,6 +30,7 @@ acceptance:
   - "Invalid or timezone-less timestamps fail closed; Cloud and Desktop gates enforce the cap with restored offset orders."
   - "RFC 3339 unknown-offset values (-00:00, including the accepted colonless spelling) fail closed; known +00:00 remains accepted."
   - "Reconciliation orders different offset representations by actual time and fails closed on timezone-less or same-instant opposing fills."
+  - "Fractional seconds with more than three digits fail closed because Date.parse and the persisted millisecond instant cannot preserve their ordering; one-to-three fractional digits remain accepted."
   - "Focused tests, applicable local validation, exact-head CI and independent review are recorded."
 verification_commands:
   - "node --test tests/paper-risk-state.test.js"
@@ -39,8 +40,8 @@ verification_commands:
   - "node scripts/validate-aipos-cross-ai-conformance.js"
   - "node scripts/validate-safety-architecture.js"
   - "git diff --check"
-local_validation: "PENDING on the final head. Earlier Node 24/typecheck/test results apply only to prior commits and are not evidence for this head. The review workspace has no repository checkout and clone access was unavailable; run the requested local commands in a provisioned checkout or use exact-head CI evidence."
-review_followup: "P2 on 5c998d7c (invalid calendar normalization) was fixed with explicit field validation. Re-review on 1eacb7e5 found P2: RFC 3339 -00:00 was accepted as UTC; follow-up rejects negative-zero offsets and adds risk and ledger regressions. Offset-less historical fills remain fail-closed and require owner/operator verification from authoritative persisted fill evidence; no timestamp or record is inferred or rewritten."
+local_validation: "Current working-tree focused source-backed Node tests passed: node --test tests/paper-risk-state.test.js (12/12) and node --test tests/paper-safety-gates.test.js tests/paper-operational-preflight.test.js tests/recovery-reconciliation.test.js (46/46), using temporary ignored dist-to-source wrappers because no built dist exists. Targeted strict TypeScript check of packages/core/src/paperRiskState.ts passed. AIPOS YAML, drift, cross-AI conformance, and safety-architecture validators passed. Whole-repository tsc --noEmit was attempted but cannot complete in this checkout because the borrowed node_modules lacks React and React Native declarations used by mobile files; no diagnostics reference changed files. Exact-head CI is still pending."
+review_followup: "P2 on 5c998d7c (invalid calendar normalization) was fixed with explicit field validation. Re-review on 1eacb7e5 found P2: RFC 3339 -00:00 was accepted as UTC; follow-up rejects negative-zero offsets and adds risk and ledger regressions. Latest review on 92dc3aa4 found P2: Date.parse truncates fractions beyond milliseconds and can collapse distinct fill instants. Follow-up rejects fractions longer than three digits and adds risk and reconciliation regressions. Offset-less historical fills remain fail-closed and require owner/operator verification from authoritative persisted fill evidence; no timestamp or record is inferred or rewritten."
 exact_head_ci: "PENDING: the timestamp risk-gate halt, Cloud/Desktop regression tests, recovery runbook, and latest-main integration require validation on the final head."
 independent_review: "PENDING: request a fresh independent non-author review of the final exact head; previous approvals/reviews do not cover this head."
 next: "Keep the PR Draft. Validate the final exact head, obtain a fresh independent non-author review, and preserve deterministic Audit/Release gates. Do not deploy or activate trading."

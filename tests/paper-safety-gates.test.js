@@ -49,6 +49,19 @@ test("reconciliation rejects an unknown negative-zero offset instead of treating
   assert.ok(result.errors.includes("INVALID_FILL_TIMESTAMP:buy"));
 });
 
+test("reconciliation rejects timestamp precision that Date.parse would truncate", () => {
+  const fills = [
+    { id: "buy-sub-ms", side: "BUY", quantity: 1, price: 100, fee: 0, filledAt: "2026-12-28T15:30:00.1234Z" },
+    { id: "sell-sub-ms", side: "SELL", quantity: 1, price: 110, fee: 0, filledAt: "2026-12-28T15:30:00.1239Z" },
+  ];
+  assert.equal(Date.parse(fills[0].filledAt), Date.parse(fills[1].filledAt));
+  const result = g.reconcilePaperLedger(fills, 10_000, 100);
+  assert.equal(result.healthy, false);
+  assert.ok(result.errors.includes("INVALID_FILL_TIMESTAMP:buy-sub-ms"));
+  assert.ok(result.errors.includes("INVALID_FILL_TIMESTAMP:sell-sub-ms"));
+  assert.ok(result.errors.includes("PAPER_TIMESTAMP_RECOVERY_GUIDE:docs/runbooks/PAPER_TIMESTAMP_RECOVERY.md"));
+});
+
 test("reconciliation rejects an ambiguous same-instant buy and sell", () => {
   const fills = [
     { id: "buy", side: "BUY", quantity: 1, price: 100, fee: 0, filledAt: "2026-12-28T15:30:00Z" },

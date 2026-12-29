@@ -4,6 +4,7 @@ const {
   computeConsecutiveLossCount,
   computeDailyNotional,
   computeOrderRateState,
+  parsePaperOrderTimestamp,
   tradingDayOf,
 } = require("../dist/packages/core/src/paperRiskState.js");
 
@@ -52,6 +53,20 @@ test("unknown negative-zero offsets fail closed instead of being treated as UTC"
     assert.throws(() => computeDailyNotional([order({ filledAt })], "2026-12-28"), /INVALID_ORDER_TIMESTAMP/);
   }
   assert.equal(tradingDayOf("2026-12-28T15:30:00+00:00"), "2026-12-28");
+});
+
+test("sub-millisecond timestamp precision fails closed instead of collapsing distinct instants", () => {
+  const fills = ["2026-12-28T15:30:00.1234Z", "2026-12-28T15:30:00.1239Z"];
+  assert.equal(Date.parse(fills[0]), Date.parse(fills[1]), "Date.parse loses their sub-millisecond ordering");
+  for (const filledAt of fills) {
+    assert.throws(() => parsePaperOrderTimestamp(filledAt), /INVALID_ORDER_TIMESTAMP/);
+    assert.throws(() => tradingDayOf(filledAt), /INVALID_ORDER_TIMESTAMP/);
+    assert.throws(() => computeOrderRateState([order({ filledAt })], NOW, "BUY"), /INVALID_ORDER_TIMESTAMP/);
+    assert.throws(() => computeDailyNotional([order({ filledAt })], "2026-12-28"), /INVALID_ORDER_TIMESTAMP/);
+  }
+  for (const filledAt of ["2026-12-28T15:30:00.1Z", "2026-12-28T15:30:00.12Z", "2026-12-28T15:30:00.123Z"]) {
+    assert.equal(parsePaperOrderTimestamp(filledAt), Date.parse(filledAt));
+  }
 });
 
 test("future timestamps count as recent (conservative) rather than ignored", () => {
