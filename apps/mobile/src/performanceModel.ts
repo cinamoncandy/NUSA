@@ -35,7 +35,7 @@ export function buildPerformanceScreen(performance: PerformanceInput, serverSour
     unmeasured ? unknown("체결 사이클 / 전체") : { label: "체결 사이클 / 전체", value: `${performance.filledCycles.toLocaleString("ko-KR")} / ${performance.completedCycles.toLocaleString("ko-KR")}`, tone: "neutral" },
   ];
   const headline = unmeasured ? "계좌 기록이 아직 없어 성과를 알 수 없습니다." : performance.filledCycles === 0 ? (performance.realizedPnL !== 0 || performance.unrealizedPnL !== 0 ? "아직 체결이 없어 성과를 판단하기 이릅니다. 손익은 계좌 누적 기준이고, 수수료·거래 대금·체결 수는 최근 기록 기준이에요." : "아직 체결이 없어 성과를 판단하기 이릅니다.") : `체결 사이클 ${performance.filledCycles}개 기준 PAPER 성과입니다.`;
-  return Object.freeze({ available: true, hours: buildHourDots(equity, nowMs), headline, rows: Object.freeze(rows.map((row) => Object.freeze(row))), periods: buildPeriodPerformance(equity, nowMs), strategies: buildStrategyPerformance(events) });
+  return Object.freeze({ available: true, hours: buildHourDots(recordedEquity(events) ?? equity, nowMs), headline, rows: Object.freeze(rows.map((row) => Object.freeze(row))), periods: buildPeriodPerformance(equity, nowMs), strategies: buildStrategyPerformance(events) });
 }
 
 /** Equity points from server PAPER events that carry an account snapshot, oldest first, last 7 days. */
@@ -88,7 +88,7 @@ export function buildPeriodPerformance(points: readonly EquityPoint[], nowMs: nu
  */
 export interface StrategyEventInput {
   readonly cycleId: string; readonly occurredAt: number; readonly strategyId?: string;
-  readonly fill?: { readonly fee: number }; readonly account?: { readonly realizedPnL: number };
+  readonly fill?: { readonly fee: number }; readonly account?: { readonly realizedPnL: number; readonly equity?: number };
 }
 export function buildStrategyPerformance(events: readonly StrategyEventInput[]): readonly PerformanceRow[] {
   const cycles = new Map<string, { strategy: string | null; fills: number; fees: number; realized: number | null; realizedAt: number }>();
@@ -110,6 +110,11 @@ export function buildStrategyPerformance(events: readonly StrategyEventInput[]):
 }
 
 const HOUR_MS = 60 * 60 * 1000;
+/** Every recorded account value, also the ones that did not change: the equity series leaves those out, and an unchanged hour is not an hour without a record. */
+function recordedEquity(events: readonly StrategyEventInput[]): readonly EquityPoint[] | null {
+  const points = events.flatMap((event) => (event.account?.equity != null && Number.isFinite(event.account.equity) && Number.isFinite(event.occurredAt) ? [{ at: event.occurredAt, equity: event.account.equity }] : []));
+  return points.length === 0 ? null : points.sort((a, b) => a.at - b.at);
+}
 /** 24 hourly dots ending at nowMs. A dot compares the last recorded account value inside the hour with the previous recorded value; no point in the hour means "empty". */
 export function buildHourDots(points: readonly EquityPoint[], nowMs: number): readonly HourDotState[] {
   const out: HourDotState[] = [];

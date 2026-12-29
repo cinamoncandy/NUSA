@@ -36,7 +36,7 @@ export function recordsDestinations(): readonly MoreDestination[] {
 }
 
 /**
- * Display-only count for a record tile, from the live heartbeat's own counters (counted since the server started, which the text says).
+ * Display-only count for a record tile, from the live heartbeat's own counters (counted since the server started; RECORDS_COUNT_SINCE says so on the row).
  * Only the order and decision tiles have a counter; every other tile, a stale snapshot (heartbeat null) and a missing or malformed
  * counter show nothing, never a 0 that was not reported.
  */
@@ -47,3 +47,5 @@ export function recordsTileCount(destination: MoreDestination, heartbeat: unknow
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) return null;
   return `${value.toLocaleString("ko-KR")}건`;
 }
+/** Said next to every count: it is not the number of rows behind the entry, which can hold older ones. */
+export const RECORDS_COUNT_SINCE = "서버 시작 후";

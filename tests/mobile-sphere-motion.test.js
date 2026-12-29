@@ -45,6 +45,38 @@ test("breathing and pushes stay small, and an event is over when its wave is ove
   assert.ok(Math.abs(len(m.pushed(target, 0.1)) - 1.1) < 1e-9);
 });
 
+test("the entrance runs into the idle turn: every dot keeps moving the same way and never slower than the idle turn", () => {
+  const dt = 1 / 60;
+  for (const d of DOTS.filter((v, i) => i % 7 === 0 && Math.hypot(v[0], v[2]) > 0.2)) {
+    let turn = m.turnTo(m.RESTING, 0, 1, 0), last = null;
+    for (let t = 0; t < 5; t += dt) {
+      turn = m.turnTo(turn, t * 1000, 1, 0);
+      const at = m.gatherPoint(d, m.gatherProgress(d, t)), side = Math.atan2(at[2], at[0]) - turn.yaw;
+      if (last != null) { let step = side - last; step = Math.atan2(Math.sin(step), Math.cos(step)); assert.ok(step <= -m.TURN_SPEED * dt * 0.98, `at ${t.toFixed(2)} s: ${step / dt} rad/s`); }
+      last = side;
+    }
+  }
+});
+
+test("the turn only ever eases: no jump of place or speed when market events begin or end, however late, and it does come to rest", () => {
+  let turn = m.turnTo(m.RESTING, 0, 0, 0), speed = 0;
+  for (let ms = 16; ms < 20_000; ms += 16) {
+    const wake = ms > 3_000 && ms < 9_000 ? 1 : 0, next = m.turnTo(turn, ms, wake, wake), now = (next.yaw - turn.yaw) / 0.016;
+    assert.ok(now >= -1e-12 && now <= m.TURN_SPEED + 1e-9); assert.ok(Math.abs(now - speed) < m.TURN_SPEED * 0.03, `${ms}: ${speed} -> ${now}`);
+    speed = now; turn = next;
+  }
+  assert.deepEqual([turn.wake, turn.glow, speed], [0, 0, 0]);
+  assert.equal(m.turnTo(turn, turn.at, 1, 1), turn, "no time, no change");
+  assert.equal(m.turnTo(turn, turn.at - 5, 1, 1), turn, "a clock that went back changes nothing");
+  // The same way in one step or in many, so a slow phone shows the same side.
+  const one = m.turnTo({ yaw: 1, wake: 0.8, glow: 0, at: 0 }, 96, 1, 0); let many = { yaw: 1, wake: 0.8, glow: 0, at: 0 };
+  for (let ms = 16; ms <= 96; ms += 16) many = m.turnTo(many, ms, 1, 0);
+  assert.ok(Math.abs(one.yaw - many.yaw) < 1e-3);
+  assert.ok(m.turnTo(turn, turn.at + 60_000, 1, 1).yaw - turn.yaw < m.TURN_SPEED * 0.1, "after a minute at rest it starts from where it stood");
+  assert.deepEqual([m.calmAt(null), m.calmAt(0), m.calmAt(m.ENTRANCE_S)], [1, 0, 1]);
+  assert.ok(m.calmAt(m.GATHER_S) > 0.2 && m.calmAt(m.GATHER_S) < 0.8, "the breathing has begun before the last dot is home");
+});
+
 /** The real component with the canvas parts as plain elements, a hand-driven clock and hand-driven frames. */
 function mount(t, props) {
   const mobile = require("node:module").createRequire(path.join(__dirname, "..", "apps/mobile/package.json"));
@@ -79,8 +111,8 @@ test("without live data only the entrance moves: it ends as the still sphere and
   const v = mount(t, {});
   assert.ok(v.lowest() > C, "on the water, in the lower half");
   v.run(800); assert.ok(v.pending() > 0);
-  v.run(1600);
-  assert.equal(v.pending(), 0, "no frame is asked for after it");
+  v.run(7200);
+  assert.equal(v.pending(), 0, "no frame is asked for after it has run out");
   const still = JSON.stringify(v.dots()); assert.ok(v.lowest() < C - S * 0.9);
   v.run(400); assert.equal(JSON.stringify(v.dots()), still);
   v.unmount();
@@ -117,15 +149,37 @@ test("an entrance that is cut off ends as the finished sphere, never on the wate
   v.unmount();
 });
 
-test("the hourly relief grows in after the dots have settled, so nothing jumps", (t) => {
+/** How far the dots of one frame are from the nearest dot of the frame before: the middle dot and the worst one (px). */
+const steps = (a, b) => { const all = b.map((p) => Math.min(...a.map((q) => Math.hypot(p.x - q.x, p.y - q.y)))).sort((x, y) => x - y); return { middle: all[all.length >> 1], most: all.at(-1) }; };
+
+test("the drawn sphere neither stands still nor jumps after the entrance, whenever the server answers (owner 2026-12-28)", (t) => {
+  const at = 1_798_000_000_000;
+  for (const answer of [0, 1_000, 2_400, 3_200]) {
+    const v = mount(t, answer === 0 ? { live: true, idle: true, lastMarketEventAt: at } : {});
+    let before = null;
+    for (let ms = 0; ms < 8_000; ms += 40) {
+      if (answer > 0 && ms === answer) v.show({ live: true, idle: true, lastMarketEventAt: at });
+      v.run(40); const now = v.dots();
+      if (before != null && ms > m.GATHER_S * 1000 + 40) { const s = steps(before, now); assert.ok(s.middle > 0.15, `answer ${answer}, ${ms} ms: stands still (${s.middle})`); assert.ok(s.middle < 1.2, `answer ${answer}, ${ms} ms: jumps (${s.middle})`); }
+      before = now;
+    }
+    v.unmount(); t.mock.timers.reset();
+  }
+  // The answer comes long after the sphere has come to rest: it starts from where it stands.
+  const v = mount(t, {}); v.run(12_000); assert.equal(v.pending(), 0); let before = v.dots();
+  for (let ms = 0; ms < 2_000; ms += 40) { v.show({ live: true, idle: true, lastMarketEventAt: at }); v.run(40); const now = v.dots(); assert.ok(steps(before, now).middle < 1.2, `${ms}`); before = now; }
+  v.unmount();
+});
+
+test("the hourly relief grows in smoothly while the dots settle", (t) => {
   const relief = { decision: new Array(24).fill(1), order: new Array(24).fill(0) };
   for (const idle of [true, false]) {
   const v = mount(t, { live: true, idle, relief });
   const top = () => Math.min(...v.all().map((p) => p.y));
-  v.run(m.GATHER_S * 1000 + 40); const settled = top();
-  v.run(80); assert.ok(Math.abs(top() - settled) < 4, `${top()} ${settled}`);
-  v.run(1200); assert.ok(settled - top() > 8, "then it rises to its full height");
-  if (!idle) assert.equal(v.pending(), 0, "and is still again without a recent market event");
+  v.run(m.GATHER_S * 1000 + 40); const settled = top(); let last = settled;
+  for (let ms = 0; ms < 1600; ms += 40) { v.run(40); assert.ok(Math.abs(top() - last) < 1.5, `${ms} ms: ${last} -> ${top()}`); last = top(); }
+  assert.ok(settled - last > 4, "it rises to its full height");
+  if (!idle) { v.run(6_000); assert.equal(v.pending(), 0, "and is still again without a recent market event"); }
   v.unmount(); t.mock.timers.reset();
   }
 });
@@ -142,11 +196,12 @@ test("known counts without a recent market event keep the sphere still (independ
   assert.deepEqual([[at, at], [at, at + m.MARKET_RECENT_MS], [at, at + m.MARKET_RECENT_MS + 1], [null, at], [at, null], [Number.NaN, at], [at + m.MARKET_RECENT_MS + 1, at]].map(([a, b]) => m.marketRecent(a, b)), [true, true, false, false, false, false, false]);
   const now = fs.readFileSync(path.join(SRC, "instrumentNow.tsx"), "utf8");
   assert.match(now, /const moving = shown && marketRecent\(lastMarketEventAt, snapshotAt\);/);
-  assert.match(now, /<DecisionLinks [^\n]*turning=\{moving\}/, "the net turns with the sphere");
+  assert.match(now, /<DotSphere [^\n]*turn=\{turn\}[^\n]*\n[^\n]*<DecisionLinks [^\n]*turn=\{turn\}/, "the net turns with the sphere");
   // The market event stays where it is while heartbeats go on arriving: a minute later nothing moves and no frame is asked for.
   const v = mount(t, { live: true, idle: m.marketRecent(at, at), lastMarketEventAt: at });
   v.run(4000); assert.ok(v.pending() > 0, "moves while the event is recent");
   v.show({ live: true, idle: m.marketRecent(at, at + 61_000), lastMarketEventAt: at });
+  v.run(4_000); assert.equal(v.pending(), 0, "it slows down and stops");
   const still = JSON.stringify(v.all()); v.run(3000);
   assert.equal(JSON.stringify(v.all()), still); assert.equal(v.pending(), 0);
   v.show({ live: true, idle: m.marketRecent(at + 90_000, at + 91_000), lastMarketEventAt: at + 90_000 });
@@ -175,4 +230,8 @@ test("source pin: only the big sphere is alive, and its motion model has no cloc
   assert.match(read("instrumentNow.tsx"), /<DotSphere [^\n]*showChip=\{false\} alive \/>/);
   for (const f of ["cornerSphere.tsx", "recordsView.tsx", "screenFrame.tsx", "futuresView.tsx"]) assert.doesNotMatch(read(f), /<DotSphere [^\n]* alive/, f);
   assert.doesNotMatch(read("sphereMotionModel.ts"), /Math\.random|Date\.now/);
+});
+
+test("source pin: the net over the sphere uses the turn the sphere drew, never one of its own (automatic independent review)", () => {
+  assert.match(fs.readFileSync(path.join(SRC, "decisionLinks.tsx"), "utf8"), /linkScene\(LINKS, now - eventAt, turn\.current\.yaw, size/);
 });

@@ -47,6 +47,22 @@ export const REGISTERED_STUDIES: ReadonlyArray<RegisteredStudy> = Object.freeze(
   Object.freeze({ id: "S5", name: "호가 불균형 15분 신호", verdictAtMs: Date.parse("2026-12-20T02:00:00Z"), frozen: true }),
 ]);
 
+/**
+ * Registered looks that neither the served schedule nor the list above holds. Times are the registered earliest run times
+ * (docs/RESEARCH_PREREG_AMENDMENT_2026-11-26_BREADTH_STAGED_LOOKS.md section 2, docs/RESEARCH_PREREG_2026-11-20_SIGNAL_SCREEN_60M_V2.md section 3).
+ * Without them the timeline named a 2028 verdict as the next one.
+ */
+export const UPCOMING_LOOKS: ReadonlyArray<RegisteredStudy> = Object.freeze([
+  Object.freeze({ id: "폭필터1", name: "폭 필터 1차 · 탈락만 확인", verdictAtMs: Date.parse("2027-01-05T03:00:00Z"), frozen: true }),
+  Object.freeze({ id: "신호선별", name: "신호 선별 2차", verdictAtMs: Date.parse("2027-01-17T00:30:00Z"), frozen: true }),
+  Object.freeze({ id: "폭필터3", name: "폭 필터 3차 · 첫 통과 판정", verdictAtMs: Date.parse("2027-03-07T03:00:00Z"), frozen: true }),
+]);
+/** The served (or built-in) studies plus the looks above; a row the server already sends under the same id is left to the server. */
+export function withUpcomingLooks(studies: ReadonlyArray<RegisteredStudy> = REGISTERED_STUDIES): ReadonlyArray<RegisteredStudy> {
+  const known = new Set(studies.map((s) => s.id));
+  return Object.freeze([...studies, ...UPCOMING_LOOKS.filter((s) => !known.has(s.id))]);
+}
+
 export interface StudyRow {
   readonly id: string;
   readonly name: string;
@@ -80,16 +96,20 @@ export function parseStudyResult(raw: unknown, studyId: string): StudyResultView
   return Object.freeze({ status: v.status, eligible: v.eligible });
 }
 
-const pad = (n: number): string => String(n).padStart(2, "0");
+/** The Korean calendar day of a verdict; the year is written when it is not the current one, so a 2028 date never reads as this spring. */
+function kstDayLabel(atMs: number, nowMs: number): string {
+  const day = (ms: number): string => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
+  const label = day(atMs);
+  return label.slice(0, 4) === day(nowMs).slice(0, 4) ? label.slice(5) : label;
+}
 
 /** `orderBookStudy` is the untrusted server object; pass it as received. Pass/fail is only ever claimed from a valid one. */
 export function buildStudyTimeline(nowMs: number, studies: ReadonlyArray<RegisteredStudy> = REGISTERED_STUDIES, orderBookStudy?: unknown): ReadonlyArray<StudyRow> {
   const sorted = [...studies].sort((a, b) => a.verdictAtMs - b.verdictAtMs);
   const nextIndex = sorted.findIndex((s) => s.verdictAtMs > nowMs);
   return Object.freeze(sorted.map((s, i) => {
-    const d = new Date(s.verdictAtMs);
     const left = Math.ceil((s.verdictAtMs - nowMs) / DAY);
-    const dateLabel = `${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+    const dateLabel = kstDayLabel(s.verdictAtMs, nowMs);
     const past = s.verdictAtMs <= nowMs;
     const resultStudyId = s.resultStudyId ?? (Object.prototype.hasOwnProperty.call(RESULT_STUDY_ID_BY_ROW, s.id) ? RESULT_STUDY_ID_BY_ROW[s.id] : undefined);
     const result = past && resultStudyId !== undefined ? parseStudyResult(orderBookStudy, resultStudyId) : null;

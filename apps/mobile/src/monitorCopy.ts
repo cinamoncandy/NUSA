@@ -9,7 +9,7 @@ const LABELS: Readonly<Record<string, string>> = Object.freeze({
   "REALIZED PNL": "실현 손익", "UNREALIZED PNL": "평가 손익", "FEE / SLIPPAGE": "수수료 · 슬리피지",
   OUTCOME: "결과", SCORE: "점수", EVIDENCE: "근거", "INPUT HASH": "입력 해시",
   REALIZED: "실현", UNREALIZED: "평가", "WIN RATE": "승률", "MAX DD": "최대 낙폭",
-  "CYCLES / FILLED": "주기 · 체결", FEES: "수수료", TURNOVER: "회전율", EXPECTANCY: "기대값",
+  "CYCLES / FILLED": "주기 · 체결", FEES: "수수료", TURNOVER: "거래 대금", EXPECTANCY: "기대값",
   "EVIDENCE DETAIL": "근거 상세", "NO COMPLETED CYCLE": "완료된 주기 없음", "NO EVENTS": "이벤트 없음",
   "LOCAL FALLBACK": "기기 기록 대체", "STALE DATA": "오래된 시세", "PUBLIC FEED ERROR": "공개 시세 오류",
   "PAPER CONTEXT": "PAPER 참고", STRATEGY: "전략",
