@@ -65,6 +65,7 @@
     "apps/desktop/src/persistence/researchEvidenceStore.ts -> apps/cloud/src/researchRunValidation.ts",
     "apps/desktop/src/strategy/monteCarloResearchRecorder.ts -> apps/cloud/src/monteCarloResearch.ts",
     "apps/desktop/src/strategy/monteCarloResearchRecorder.ts -> apps/cloud/src/researchRunValidation.ts",
+    "apps/mobile/src/strategyHealthBriefing.ts -> apps/cloud/src/dailyAiAudit.ts",
     "packages/storage/src/evolutionLearningLedger.ts -> apps/autopilot/src/evolveLearningMemory.ts",
     "packages/storage/src/hedgeRecoveryStore.ts -> apps/cloud/src/hedgeRecoveryLedger.ts"
   ]
