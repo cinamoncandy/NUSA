@@ -1,0 +1,52 @@
+{
+ "schemaVersion": 1,
+ "id": "SURGE_AVOIDANCE_20261229",
+ "window": [
+  "2026-05-25T00:00:00.000Z",
+  "2026-07-20T00:00:00.000Z"
+ ],
+ "markets": 304,
+ "marketsWithData": 252,
+ "marketsWithEvents": 233,
+ "minuteBars": 2883280,
+ "dataSha256": "2e7d0c12bdceca628b82426d4348de611c39d009e577ae65d8112ff7bbed3007",
+ "rule": {
+  "surgeBars": 10,
+  "surge": 0.03,
+  "holdBars": 12
+ },
+ "verdict": "AVOIDANCE_SUPPORTED",
+ "now": {
+  "events": 5043,
+  "days": 56,
+  "meanBp": -33.1,
+  "low95Bp": -41.8,
+  "high95Bp": -24.4,
+  "p": 0.00009999000099990002
+ },
+ "later": {
+  "events": 5043,
+  "days": 56,
+  "meanBp": -32.9,
+  "low95Bp": -41,
+  "high95Bp": -24.4,
+  "p": 0.00009999000099990002
+ },
+ "halfA": {
+  "events": 2355,
+  "days": 28,
+  "meanBp": -23.4,
+  "low95Bp": -34,
+  "high95Bp": -12.4,
+  "p": 0.00009999000099990002
+ },
+ "halfB": {
+  "events": 2688,
+  "days": 28,
+  "meanBp": -41.6,
+  "low95Bp": -54.7,
+  "high95Bp": -29.8,
+  "p": 0.00009999000099990002
+ },
+ "incomplete": 0
+}
