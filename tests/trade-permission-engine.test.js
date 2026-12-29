@@ -126,6 +126,37 @@ test("rejects impossible calendar dates in decision, source and probability time
   }
 });
 
+test("rejects sub-millisecond timestamp precision that Date.parse truncates", () => {
+  const generatedAt = "2026-07-13T05:00:02.1234Z";
+  const laterSourceAt = "2026-07-13T05:00:02.1239Z";
+  assert.equal(Date.parse(generatedAt), Date.parse(laterSourceAt), "Date.parse collapses distinct sub-millisecond instants");
+
+  const validTimes = {
+    generatedAt: "2026-07-13T05:00:02.123Z",
+    sourceGeneratedAt: "2026-07-13T05:00:02.120Z",
+    probability: { ...probability, generatedAt: "2026-07-13T05:00:02.100Z" }
+  };
+  for (const [field, value] of [
+    ["generatedAt", generatedAt],
+    ["sourceGeneratedAt", laterSourceAt],
+    ["probability.generatedAt", generatedAt]
+  ]) {
+    const changed = field === "probability.generatedAt"
+      ? { ...input, ...validTimes, probability: { ...validTimes.probability, generatedAt: value } }
+      : { ...input, ...validTimes, [field]: value };
+    assert.throws(() => evaluateTradePermission(changed, policy), /valid ISO timestamp/, field);
+  }
+
+  const collapsedFutureSource = {
+    ...input,
+    generatedAt,
+    sourceGeneratedAt: laterSourceAt,
+    probability: { ...probability, generatedAt: "2026-07-13T05:00:02.123Z" }
+  };
+  assert.throws(() => evaluateTradePermission(collapsedFutureSource, policy), /valid ISO timestamp/);
+  assert.equal(evaluateTradePermission({ ...input, ...validTimes }, policy).decision, "PERMIT");
+});
+
 test("rejects out-of-range wall-clock and unusable UTC-offset components", () => {
   for (const generatedAt of ["2026-03-02T24:00:00.000Z", "2026-03-02T05:00:02.000+24:00", "2026-03-02T05:00:02.000-00:00"]) {
     assert.throws(() => evaluateTradePermission({ ...input, generatedAt }, policy), /valid ISO timestamp/);

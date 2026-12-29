@@ -83,7 +83,7 @@ export interface TradePermissionResult {
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
-const ISO_TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$/i;
+const ISO_TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/i;
 
 const parseTime = (value: string, label: string): number => {
   const parts = typeof value === "string" ? ISO_TIMESTAMP.exec(value) : null;

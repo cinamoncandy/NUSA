@@ -26,7 +26,10 @@ finding:
     Date.parse("2026-02-30T05:00:02.000Z") normalizes to a March 2 instant.
     With surrounding valid March 2 timestamps, the evaluator previously
     accepted the impossible generatedAt and could evaluate freshness using the
-    normalized source/probability timestamps.
+    normalized source/probability timestamps. Date.parse also collapses
+    distinct sub-millisecond instants such as 2026-07-13T05:00:02.1234Z and
+    2026-07-13T05:00:02.1239Z to the same millisecond; a later source time could
+    therefore compare equal to the decision time and still produce PERMIT.
   impact: >-
     Malformed evidence time can be treated as a real instant at the TradePermission
     trust boundary. A future permit producer could receive a PERMIT based on
@@ -43,11 +46,13 @@ exclusions:
   - No real account, market data, or holdout access.
 invariants:
   - Timestamp strings must contain an explicit timezone and a valid Gregorian date/time before Date.parse is used.
+  - Fractional seconds beyond millisecond precision are rejected before Date.parse; one to three fractional digits remain valid.
   - Existing valid UTC and explicit-offset timestamps preserve their instant and permit result.
   - The execution boundary still refuses malformed evidence before the Risk gate and leaves account/order state untouched.
   - Production remains PAPER_ONLY with liveAuthority=NONE, productionMutationAllowed=false, and aiAuthority=ZERO_AUTHORITY.
 acceptance:
   - Deterministic regressions reject impossible dates in generatedAt, sourceGeneratedAt, and probability.generatedAt.
+  - Deterministic regressions reject more than three fractional-second digits in all three TradePermission timestamps and accept valid millisecond timestamps.
   - Invalid hour and offset cases fail closed; a valid leap-day offset timestamp remains accepted.
   - Focused TradePermission engine and execution-boundary tests pass and targeted strict TypeScript compilation succeeds.
   - Exact-head CI and independent non-author review are recorded before merge; Audit and Release remain independent.
@@ -64,13 +69,17 @@ verification_commands:
   - node scripts/validate-aipos-drift.js
   - git diff --check
 local_validation: >-
-  Focused TradePermission engine and execution-boundary tests passed 52/52 and
-  targeted strict TypeScript compilation passed on original head 2d6ec848. After
-  rebase, exact-head CI run 52474387209 passed on 7fcf9dbe, and Actual PAPER
-  run 52474387277 passed. These are test results, not trade or profitability
-  evidence.
-exact_head_ci: PASS
+  The new regression failed before the code change because Date.parse collapsed
+  the distinct .1234Z and .1239Z values; after the fix, TradePermission engine
+  tests passed 11/11 and focused PAPER permission-boundary tests passed 8/8.
+  Targeted strict TypeScript compilation and AIPOS YAML/drift validation passed.
+  The full combined boundary invocation had 52 passes and one local SQLite
+  test failed at setup with a TypeError reading open from undefined in the
+  local SqliteDatabase constructor. Exact-head CI must rerun after publication;
+  results are validation evidence, not trade or profitability evidence.
+exact_head_ci: PENDING_AFTER_PATCH
 independent_review: PENDING
 next: >-
-  Keep PR #3763 Draft and unmerged pending independent review. No permission
-  producer, authority, Risk, gate, host, or release change is authorized by this WO.
+  Publish the patch, confirm all mandatory checks on its exact head, and keep PR
+  #3763 Draft and unmerged pending independent review. No permission producer,
+  authority, Risk, gate, host, or release change is authorized by this WO.
