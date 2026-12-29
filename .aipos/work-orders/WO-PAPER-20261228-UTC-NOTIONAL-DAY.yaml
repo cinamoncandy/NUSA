@@ -1,7 +1,7 @@
 schema_version: 1
 id: WO-PAPER-20261228-UTC-NOTIONAL-DAY
 title: "Normalize PAPER order timestamps to the existing UTC daily notional boundary"
-status: READY_FOR_REVIEW
+status: IN_PROGRESS
 owner_request: "NUSA CORE practical work order 001: repair reproducible PAPER risk and accounting defects without weakening limits."
 authority_impact: risk
 base_branch: main
@@ -16,10 +16,15 @@ scope:
   - .aipos/state.d/current_paper_utc_notional_day_20261228.yaml
 reproduction: "The broker accepts a restored order with 2026-12-29T00:30:00+09:00, the same instant as 2026-12-28T15:30:00Z; slicing the original string reports zero BUY notional on the existing UTC 2026-12-28 boundary. Both added synthetic regressions fail before the change."
 change: "Use a shared explicit-timezone parser and UTC day for daily-notional grouping, and order independent reconciliation by the actual timestamp rather than its textual representation. Missing timezones and same-instant opposing sides without an ordering proof fail closed. Existing ISO-Z timestamps retain their UTC date; no limits or canonical KST risk gateway rules are changed."
+legacy_history_handling:
+  - "A restored fill without a known explicit timezone remains blocked with INVALID_FILL_TIMESTAMP:<fillId>; do not infer UTC from host settings, record order, or another fill."
+  - "The existing PAPER preflight surfaces the blocker. The owner/operator must verify any correction against authoritative persisted fill evidence; if the exact instant cannot be proven, reconciliation and PAPER order execution stay blocked."
+  - "This work order does not mutate historical records or add an automated migration path."
 acceptance:
   - "Equivalent offset and UTC representations contribute the same notional to the existing UTC day."
   - "A restored broker order with an offset representation is counted on the correct UTC day."
   - "Invalid or timezone-less timestamps fail closed; Cloud and Desktop gates enforce the cap with restored offset orders."
+  - "RFC 3339 unknown-offset values (-00:00, including the accepted colonless spelling) fail closed; known +00:00 remains accepted."
   - "Reconciliation orders different offset representations by actual time and fails closed on timezone-less or same-instant opposing fills."
   - "Focused tests, applicable local validation, exact-head CI and independent review are recorded."
 verification_commands:
@@ -30,7 +35,9 @@ verification_commands:
   - "node scripts/validate-aipos-cross-ai-conformance.js"
   - "node scripts/validate-safety-architecture.js"
   - "git diff --check"
-local_validation: "PASS: full TypeScript compile with isolated build-info cache; 87 focused risk, reconciliation, recovery, preflight and Cloud/Desktop parity tests, and 74 additional safety/runtime tests (some overlap). Synthetic day-boundary and reconciliation cases fail before the change and pass afterward. Direct preflight components, architecture, AIPOS, safety validators and changed test ESLint passed. Exact-head CI and independent review pending."
-review_followup: "P2 on 5c998d7c: Date.parse normalized invalid calendar dates. Reject invalid calendar/time/offset fields; leap-year and reconciliation regressions added. Full TypeScript compile and 53 focused tests PASS locally. Successor exact-head CI and fresh independent review pending."
-next: "Request exact-head CI and independent review; do not deploy or activate trading."
+local_validation: "Node 24 reproduced -00:00 acceptance before the follow-up. After the fix, targeted strict TypeScript check for paperRiskState and direct dependencies PASS; 55 focused risk, ledger, preflight and recovery tests PASS. Full repository TypeScript check with the reused shared node_modules is blocked by 20 missing React / AsyncStorage dependency errors in apps/mobile; no errors in the targeted risk module. Build output and temporary links were isolated in /dev/shm and removed."
+review_followup: "P2 on 5c998d7c (invalid calendar normalization) was fixed with explicit field validation. Re-review on 1eacb7e5 found P2: RFC 3339 -00:00 was accepted as UTC; follow-up rejects negative-zero offsets and adds risk and ledger regressions. Offset-less historical fills remain fail-closed and require owner/operator verification from authoritative persisted fill evidence; no timestamp or record is inferred or rewritten."
+exact_head_ci: PENDING_FOLLOWUP_HEAD
+independent_review: PENDING_FOLLOWUP_HEAD
+next: "Run exact-head CI and obtain a fresh independent review on the follow-up head; preserve the existing no-inference recovery boundary. Do not deploy or activate trading."
 safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

@@ -45,6 +45,15 @@ test("calendar-invalid timestamps cannot roll into another risk day", () => {
   assert.equal(tradingDayOf("2024-02-29T23:30:00-03:00"), "2024-03-01");
 });
 
+test("unknown negative-zero offsets fail closed instead of being treated as UTC", () => {
+  for (const filledAt of ["2026-12-28T15:30:00-00:00", "2026-12-28T15:30:00-0000"]) {
+    assert.throws(() => tradingDayOf(filledAt), /INVALID_ORDER_TIMESTAMP/);
+    assert.throws(() => computeOrderRateState([order({ filledAt })], NOW, "BUY"), /INVALID_ORDER_TIMESTAMP/);
+    assert.throws(() => computeDailyNotional([order({ filledAt })], "2026-12-28"), /INVALID_ORDER_TIMESTAMP/);
+  }
+  assert.equal(tradingDayOf("2026-12-28T15:30:00+00:00"), "2026-12-28");
+});
+
 test("future timestamps count as recent (conservative) rather than ignored", () => {
   const state = computeOrderRateState([order({ filledAt: iso(NOW + 60_000) })], NOW, "BUY");
   assert.equal(state.ordersInLastSecond, 1);

@@ -25,6 +25,8 @@ export function parsePaperOrderTimestamp(filledAt: string): number {
   if (month < 1 || month > 12 || day < 1 || day > days[month - 1] || Number(hourText) > 23 || Number(minuteText) > 59 || Number(secondText) > 59) throw new Error("INVALID_ORDER_TIMESTAMP");
   if (zone.toUpperCase() !== "Z") {
     const offset = zone.slice(1).replace(":", "");
+    // RFC 3339 -00:00 means the local offset is unknown, not known to be UTC.
+    if (zone.startsWith("-") && offset === "0000") throw new Error("INVALID_ORDER_TIMESTAMP");
     if (Number(offset.slice(0, 2)) > 23 || Number(offset.slice(2)) > 59) throw new Error("INVALID_ORDER_TIMESTAMP");
   }
   const parsed = Date.parse(filledAt);

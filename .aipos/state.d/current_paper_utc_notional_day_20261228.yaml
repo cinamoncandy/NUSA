@@ -1,9 +1,9 @@
 current_paper_utc_notional_day_20261228:
   work_order: WO-PAPER-20261228-UTC-NOTIONAL-DAY
-  status: READY_FOR_REVIEW
+  status: IN_PROGRESS
   branch: codex/wo-paper-20261228-utc-notional-day
   base_sha: 25e74b985d0e1060de9139567cd58a573fedc286
   finding: "A restored broker accepts offset timestamps; string slicing can omit an order from UTC daily notional and text sorting can reverse independent reconciliation."
-  validation: "Synthetic offset-day, gate and reconciliation reproductions failed before the change; full TypeScript compile with isolated build-info cache, 87 related tests and 74 additional safety/runtime tests (some overlap) passed afterward. Current-head direct preflight components, architecture, AIPOS, safety validators and changed test ESLint passed. Exact-head CI and independent review pending."
-  next: "Complete local validation, then seek independent review and exact-head CI; no operational activation."
+  validation: "Added unknown-offset (-00:00/-0000) risk and ledger regressions. Node 24 reproduced -00:00 acceptance before the fix; targeted strict TypeScript check and 55/55 focused tests pass after the fix. Full root TypeScript validation is blocked by 20 missing React/AsyncStorage dependencies in the reused mobile node_modules."
+  next: "Push this minimal follow-up to the existing Draft PR, then verify exact-head CI and obtain fresh independent review. Timezone-less historical fills remain blocked until owner/operator verification from authoritative persisted fill evidence; no automatic inference or mutation."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
