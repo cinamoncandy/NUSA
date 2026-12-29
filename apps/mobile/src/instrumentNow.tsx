@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
   actionText: { color: calmColors.ground, fontSize: readableFont(15), fontWeight: "700" },
   // The sphere's own square has about 30 empty points above the minute dial; the sphere moves up into that space, unchanged. Below it lies the
   // water: the padding gives the 12 points back, so the pill and the tiles keep their place, and the faint end of the water runs on behind the pill.
-  scene: { marginTop: -28, paddingBottom: 12 },
+  scene: { marginTop: -28, paddingBottom: 30 },
   stages: { flexDirection: "row", paddingHorizontal: 12 },
   node: { flex: 1, minWidth: 0, alignItems: "center", paddingHorizontal: 4 },
   link: { position: "absolute", top: 5, left: "-50%", width: "100%", height: 1.5, transform: [{ scaleX: 0.72 }] },
