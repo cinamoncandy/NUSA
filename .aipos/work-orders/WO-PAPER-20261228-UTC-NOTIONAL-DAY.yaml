@@ -39,7 +39,7 @@ verification_commands:
   - "node scripts/validate-aipos-cross-ai-conformance.js"
   - "node scripts/validate-safety-architecture.js"
   - "git diff --check"
-local_validation: "Node 24 reproduced -00:00 acceptance before the follow-up. After the fix, targeted strict TypeScript check for paperRiskState and direct dependencies PASS; 55 focused risk, ledger, preflight and recovery tests PASS. Full repository TypeScript check with the reused shared node_modules is blocked by 20 missing React / AsyncStorage dependency errors in apps/mobile; no errors in the targeted risk module. Build output and temporary links were isolated in /dev/shm and removed."
+local_validation: "PENDING on the final head. Earlier Node 24/typecheck/test results apply only to prior commits and are not evidence for this head. The review workspace has no repository checkout and clone access was unavailable; run the requested local commands in a provisioned checkout or use exact-head CI evidence."
 review_followup: "P2 on 5c998d7c (invalid calendar normalization) was fixed with explicit field validation. Re-review on 1eacb7e5 found P2: RFC 3339 -00:00 was accepted as UTC; follow-up rejects negative-zero offsets and adds risk and ledger regressions. Offset-less historical fills remain fail-closed and require owner/operator verification from authoritative persisted fill evidence; no timestamp or record is inferred or rewritten."
 exact_head_ci: "PENDING: the timestamp risk-gate halt, Cloud/Desktop regression tests, recovery runbook, and latest-main integration require validation on the final head."
 independent_review: "PENDING: request a fresh independent non-author review of the final exact head; previous approvals/reviews do not cover this head."
