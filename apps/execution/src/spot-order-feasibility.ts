@@ -77,6 +77,8 @@ export interface SpotEntryRequest {
   readonly stopPriceRaw: bigint;
   /** The latest time the strategy may still hold the position. */
   readonly latestExitAtMs: number;
+  /** What is held of this market already. It is sold together with the new part, so it counts at the stop. Left out means nothing. */
+  readonly heldRaw?: bigint;
 }
 
 export interface SpotExitRequest {
@@ -141,7 +143,7 @@ function fresh(observedAtMs: number, maxAgeMs: number, nowMs: number): boolean {
 }
 
 /** What must hold before any order, buy or sell. */
-function contextBlock(market: string, { rules, state, quote, policy, nowMs }: SpotContext): SpotOrderBlock | null {
+export function spotContextBlock(market: string, { rules, state, quote, policy, nowMs }: SpotContext): SpotOrderBlock | null {
   if (!time(nowMs) || market.trim() === "" || !positive(rules.minTotalRaw) || !positive(rules.maxTotalRaw) || rules.maxTotalRaw < rules.minTotalRaw
     || typeof rules.feePpm !== "bigint" || rules.feePpm < 0n || rules.feePpm >= PPM
     || typeof state.warning !== "boolean" || !Array.isArray(state.cautions) || !Array.isArray(policy.blockingCautions)
@@ -163,10 +165,12 @@ function contextBlock(market: string, { rules, state, quote, policy, nowMs }: Sp
 
 /** A new buy. The limit price is rounded down, the size is what the budget pays for with the fee, and the position must be sellable at the stop. */
 export function evaluateSpotEntry(request: SpotEntryRequest, context: SpotContext): SpotFeasibility {
-  const reason = contextBlock(request.market, context);
+  const reason = spotContextBlock(request.market, context);
   if (reason !== null) return blocked(reason);
   const { rules, state, quote, policy, nowMs } = context, step = rules.quantityStepRaw!;
   if (!positive(request.budgetRaw) || !positive(request.stopPriceRaw) || !time(request.latestExitAtMs) || request.latestExitAtMs <= nowMs) return blocked("INVALID_INPUT");
+  const heldRaw = request.heldRaw ?? 0n;
+  if (typeof heldRaw !== "bigint" || heldRaw < 0n) return blocked("INVALID_INPUT");
   if (state.warning) return blocked("MARKET_WARNING");
   if (state.cautions.some((flag) => policy.blockingCautions.includes(flag))) return blocked("MARKET_CAUTION");
   if (state.tradingEndsAtMs !== null && request.latestExitAtMs >= state.tradingEndsAtMs) return blocked("TRADING_ENDS_BEFORE_EXIT");
@@ -192,7 +196,7 @@ export function evaluateSpotEntry(request: SpotEntryRequest, context: SpotContex
 
   if (totalRaw < rules.minTotalRaw) return blocked("BELOW_MINIMUM_TOTAL");
   if (totalRaw > rules.maxTotalRaw) return blocked("ABOVE_MAXIMUM_TOTAL");
-  if (total(quantityRaw, request.stopPriceRaw) < rules.minTotalRaw) return blocked("UNSELLABLE_AT_STOP");
+  if (total(floorTo(heldRaw + quantityRaw, step), request.stopPriceRaw) < rules.minTotalRaw) return blocked("UNSELLABLE_AT_STOP");
   return Object.freeze({
     status: "FEASIBLE" as const,
     order: Object.freeze({ market: request.market, side: "BUY" as const, type: request.type, priceRaw, quantityRaw: request.type === "LIMIT" ? quantityRaw : null, amountRaw }),
@@ -205,7 +209,7 @@ export function evaluateSpotEntry(request: SpotEntryRequest, context: SpotContex
  * to sell is blocked: the caller must sell all or less, it is never resized here.
  */
 export function evaluateSpotExit(request: SpotExitRequest, context: SpotContext): SpotFeasibility {
-  const reason = contextBlock(request.market, context);
+  const reason = spotContextBlock(request.market, context);
   if (reason !== null) return blocked(reason);
   const { rules, quote } = context, step = rules.quantityStepRaw!;
   if (!positive(request.positionRaw) || !positive(request.quantityRaw)) return blocked("INVALID_INPUT");

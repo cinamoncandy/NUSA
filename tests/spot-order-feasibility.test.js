@@ -52,6 +52,9 @@ test("a buy at the exchange minimum is refused, because a small fall would make 
   // 5,003 won buys 5,000 won of coins. At a 4 percent stop they are worth 4,800 won, below the minimum order.
   assert.equal(reason(x.evaluateSpotEntry(limitBuy({ budgetRaw: krw(5_003) }), context())), "UNSELLABLE_AT_STOP");
   assert.equal(reason(x.evaluateSpotEntry(limitBuy({ budgetRaw: krw(4_000) }), context())), "BELOW_MINIMUM_TOTAL");
+  // Added to coins already held, the same small buy is fine: both parts are sold together. The minimum order itself still holds.
+  assert.equal(reason(x.evaluateSpotEntry(limitBuy({ budgetRaw: krw(5_003), heldRaw: raw(1) }), context())), "FEASIBLE"); assert.equal(reason(x.evaluateSpotEntry(limitBuy({ budgetRaw: krw(4_000), heldRaw: raw(100) }), context())), "BELOW_MINIMUM_TOTAL");
+  assert.equal(reason(x.evaluateSpotEntry(limitBuy({ heldRaw: -1n }), context())), "INVALID_INPUT");
   // A market buy that would pass at the quote fails once the allowed slippage is counted.
   const budgetRaw = krw(5_230);
   assert.equal(reason(x.evaluateSpotEntry(marketBuy({ budgetRaw, maxSlippageBps: 0n }), context())), "FEASIBLE");
