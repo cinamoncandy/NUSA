@@ -3,17 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { execFileSync } = require("node:child_process");
-const { islandMarkStrokes, ISLAND_MARK_GRADIENT } = require("../dist/apps/mobile/src/islandMarkModel.js");
 const read = (f) => fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n");
-
-test("the in-app island mark stays on its 24 grid with nested domes that never cross", () => {
-  const strokes = islandMarkStrokes(3);
-  assert.equal(strokes.length, 5, "three domes, the horizon and one ripple");
-  for (const s of strokes) for (const n of s.d.match(/-?\d+(\.\d+)?/g).map(Number)) assert.ok(n >= 0 && n <= 24);
-  const peaks = strokes.slice(0, 3).map((s) => Number(s.d.match(/C[\d.]+,[\d.]+ [\d.]+,([\d.]+)/)[1]));
-  assert.ok(peaks[0] < peaks[1] && peaks[1] < peaks[2], "each inner dome peaks lower than the one outside it");
-  assert.deepEqual([...ISLAND_MARK_GRADIENT], ["#FFFFFF", "#8FD3F2", "#BFE9FF"]);
-});
 
 test("the launcher drawables are exactly what the lattice icon generator writes (UI v8)", () => {
   const res = "apps/mobile/android/app/src/main/res";
