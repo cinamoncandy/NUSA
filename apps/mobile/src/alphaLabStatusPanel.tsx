@@ -53,7 +53,7 @@ export function AlphaLabStatusPanel({ result, refreshing, onRefresh }: Readonly<
   return <View style={styles.card} testID="alpha-lab-status-panel">
     <View style={styles.header}>
       <View><Text style={[styles.kicker, { color: theme.colors.aiSignalEnd }]}>ALPHA LAB · 읽기 전용</Text><Text style={[styles.title, { color: theme.colors.text }]}>가설 확인 일정</Text></View>
-      <Pressable accessibilityRole="button" accessibilityState={{ disabled: refreshing }} disabled={refreshing} onPress={onRefresh} testID="alpha-lab-status-refresh">
+      <Pressable accessibilityRole="button" accessibilityState={{ disabled: refreshing }} disabled={refreshing} hitSlop={12} onPress={onRefresh} testID="alpha-lab-status-refresh">
         <Text style={[styles.refresh, { color: theme.colors.primary }]}>{refreshing ? "확인 중…" : "새로고침"}</Text>
       </Pressable>
     </View>

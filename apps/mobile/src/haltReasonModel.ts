@@ -24,13 +24,13 @@ const REASON_COPY: Readonly<Record<string, string>> = Object.freeze({
   KILL_SWITCH_ACTIVE: "비상 정지 스위치가 켜져 있습니다",
   AI_P0_OPEN: "AI 중대 경보(P0)가 열려 있습니다",
   AI_P0_UNVERIFIABLE: "AI 중대 경보(P0) 상태를 확인할 수 없습니다",
-  DASHBOARD_FAULTED: "서버 대시보드가 장애 상태입니다",
+  DASHBOARD_FAULTED: "서버의 안전 제어 상태가 정상이 아닙니다. 서버가 꺼졌다는 뜻은 아닙니다",
 });
 const SHORT_COPY: Readonly<Record<string, string>> = Object.freeze({
   KILL_SWITCH_ACTIVE: "비상 정지 스위치",
   AI_P0_OPEN: "AI 중대 경보",
   AI_P0_UNVERIFIABLE: "경보 확인 불가",
-  DASHBOARD_FAULTED: "서버 장애",
+  DASHBOARD_FAULTED: "안전 제어 이상",
 });
 const MAX_RAW = 260;
 const CODE = /^[A-Z][A-Z0-9_]{2,63}$/;

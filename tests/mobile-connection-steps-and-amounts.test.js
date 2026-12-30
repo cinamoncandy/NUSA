@@ -29,10 +29,23 @@ function render(file, name, props) {
   return tree.root.findAllByType("Text").map((node) => node.children.join(""));
 }
 
-const steps = (stage, deviceCredentialAvailable) => render("ownerConnectionExperience.tsx", "OwnerConnectionExperience", { stage, deviceCredentialAvailable, onAuthenticateOwner() {}, onRecoverWithPairing() {} }).filter((text) => /^(완료|지금|다음|확인 필요|DONE|NOW|NEXT)$/.test(text));
+const steps = (stage, deviceCredentialAvailable, serverAddressKnown) => render("ownerConnectionExperience.tsx", "OwnerConnectionExperience", { stage, deviceCredentialAvailable, serverAddressKnown, onAuthenticateOwner() {}, onRecoverWithPairing() {} }).filter((text) => /^(완료|지금|다음|확인 필요|DONE|NOW|NEXT)$/.test(text));
 
 test("a phone that was never registered does not read as approved", () => {
   for (const stage of ["VERIFY_DEVICE", "SECURE_SESSION"]) assert.deepEqual(steps(stage, false), ["완료", "지금", "다음", "다음"], stage);
+});
+
+test("the first step is the server address, never a claim that the server was checked", () => {
+  assert.deepEqual(steps("VERIFY_DEVICE", false, false), ["지금", "다음", "다음", "다음"], "no address yet: nothing is done");
+  assert.deepEqual(steps("VERIFY_DEVICE", false, true), ["완료", "지금", "다음", "다음"]);
+  const source = fs.readFileSync(path.join(root, "apps/mobile/src/ownerConnectionExperience.tsx"), "utf8"), settings = fs.readFileSync(path.join(root, "apps/mobile/src/settingsView.tsx"), "utf8");
+  assert.doesNotMatch(source, /서버 확인"/); assert.match(settings, /serverAddressKnown=\{Boolean\(canonicalEndpoint \|\| settings\.paperEndpoint\)\}/);
+});
+
+test("the learning screen explains itself without internal names", () => {
+  const source = fs.readFileSync(path.join(root, "apps/mobile/src/paperLearningMonitorView.tsx"), "utf8"), start = source.indexOf("const dataSourceMessage"), copy = source.slice(start, source.indexOf("function sourceTone")).match(/(?:title|body): "[^"]*"/g);
+  assert.ok(copy.length >= 12);
+  for (const line of copy) assert.doesNotMatch(line, /projection|snapshot|endpoint|runtime|\/api\/|RUNNING|HALTED|PAUSED|ERROR|MARKET_DATA|kill switch|Settings|mobile/i, line);
 });
 
 test("a registered phone reads as approved and registered; only the connection is left", () => {

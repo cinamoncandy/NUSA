@@ -309,7 +309,7 @@ export function SettingsView({ repository, onSignOut, exchangeCash = 0, onCloudI
   const disconnect = () => { if (isBusyNow()) return; setPairing(null); void mobileApprovedSession().clearPendingPairing(); credentialSession.clear(); clearPaperConnectionVerification(); setConnectionAttempted(false); setTokenDraft(""); setConnection({ status: "NOT_CONFIGURED", reason: "Cloud PAPER 보안 세션을 해제했습니다. LOCAL PAPER는 계속 사용할 수 있습니다." }); };
   const refreshOperatorUsers = async (): Promise<void> => {
     const baseUrl = getConfiguredPaperEndpoint() ?? endpointDraft.trim();
-    if (!baseUrl) { setOperatorError("운영자 기능을 쓰려면 Cloud endpoint를 먼저 설정하세요."); return; }
+    if (!baseUrl) { setOperatorError("운영자 기능을 쓰려면 서버 주소를 먼저 설정하세요."); return; }
     setOperatorBusy(true);
     try { const snapshot = await loadOperatorUsers(baseUrl, operatorToken); setOperatorUsers(snapshot.users); setOperatorError(null); }
     catch (loadError) { setOperatorUsers([]); setOperatorError(loadError instanceof Error ? loadError.message : "사용자 목록을 불러올 수 없습니다."); }
@@ -317,7 +317,7 @@ export function SettingsView({ repository, onSignOut, exchangeCash = 0, onCloudI
   };
   const applyOperatorAction = async (user: OperatorUserRecord, action: OperatorUserAction): Promise<void> => {
     const baseUrl = getConfiguredPaperEndpoint() ?? endpointDraft.trim();
-    if (!baseUrl) { setOperatorError("운영자 기능을 쓰려면 Cloud endpoint를 먼저 설정하세요."); return; }
+    if (!baseUrl) { setOperatorError("운영자 기능을 쓰려면 서버 주소를 먼저 설정하세요."); return; }
     setOperatorBusy(true);
     try { await changeOperatorUserStatus(baseUrl, operatorToken, user.id, action); const snapshot = await loadOperatorUsers(baseUrl, operatorToken); setOperatorUsers(snapshot.users); setOperatorError(null); }
     catch (actionError) { setOperatorError(actionError instanceof Error ? actionError.message : "사용자 상태를 변경할 수 없습니다."); }
@@ -334,7 +334,7 @@ export function SettingsView({ repository, onSignOut, exchangeCash = 0, onCloudI
   const cloudConnectionLabel = connecting ? "VERIFYING" : connection.status === "READY" ? "VERIFIED" : connectionFailed || connection.status === "UNAVAILABLE" ? "RETRY" : "NOT CONNECTED";
   const ownerCredentialReady = ownerDeviceStatus?.available === true && ownerDeviceStatus.credentialId != null;
   const ownerConnectionStage: OwnerConnectionStage = connection.status === "READY" ? "COMPLETE" : connecting || ownerDeviceBusy ? "SECURE_SESSION" : connectionFailed ? "BLOCKED" : ownerCredentialReady ? "VERIFY_OWNER" : "VERIFY_DEVICE";
-  const cloudConnectionDetail = connecting || ownerDeviceBusy ? "서버, 소유자 기기 인증과 PAPER 운영 projection을 검증하고 있습니다." : connection.status === "READY" ? `${connection.snapshot.operations.runtimeState} · ${connection.snapshot.operations.transport}` : connectionFailed ? connection.reason : ownerCredentialReady ? "소유자 인증 한 번으로 이 기기의 PAPER 보안 세션을 시작합니다." : "이 휴대폰 등록 뒤에는 소유자 인증만으로 연결합니다.";
+  const cloudConnectionDetail = connecting || ownerDeviceBusy ? "서버, 소유자 기기 인증과 모의투자 기록을 확인하고 있습니다." : connection.status === "READY" ? `${connection.snapshot.operations.runtimeState} · ${connection.snapshot.operations.transport}` : connectionFailed ? connection.reason : ownerCredentialReady ? "소유자 인증 한 번으로 이 기기의 PAPER 보안 세션을 시작합니다." : "이 휴대폰 등록 뒤에는 소유자 인증만으로 연결합니다.";
   // Until the Cloud PAPER account reports cash, the device-local default must never be shown as the PAPER capital.
   const cloudCashKnown = exchangeCash > 0;
   const allocation = createCashInvestmentEnvelope(cloudCashKnown ? exchangeCash : LOCAL_PAPER_INITIAL_CASH, settings.capitalAllocation.investmentPercent);
@@ -355,6 +355,7 @@ export function SettingsView({ repository, onSignOut, exchangeCash = 0, onCloudI
       <OwnerConnectionExperience
         stage={ownerConnectionStage}
         deviceCredentialAvailable={ownerCredentialReady}
+        serverAddressKnown={Boolean(canonicalEndpoint || settings.paperEndpoint)}
         busy={busy}
         detail={connection.status === "READY" ? undefined : cloudConnectionDetail}
         onAuthenticateOwner={() => { void requestPaperConnection(); }}
