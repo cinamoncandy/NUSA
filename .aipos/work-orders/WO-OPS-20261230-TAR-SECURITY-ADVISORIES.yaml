@@ -1,0 +1,85 @@
+id: WO-OPS-20261230-TAR-SECURITY-ADVISORIES
+title: "Remove newly disclosed high tar advisories without changing the security gate"
+status: IN_PROGRESS
+priority: P1
+created: 2026-12-30
+repository: cinamoncandy/NUSA
+base_branch: main
+base_sha: de166a391dc22395c21dfbc93e471ef609fc387b
+branch: WO-OPS-20261230-TAR-SECURITY-ADVISORIES
+assignee: codex
+reviewer: independent non-author, fresh read-only review of the exact head
+authority_impact: none
+parent_work_order: WO-OPS-20261202-SECURITY-GATE-NEW-ADVISORY-NO-RELAXATION
+objective: >-
+  Remove the two new high node-tar advisories from the installed build-tool dependency while
+  keeping the security gate, its thresholds, exceptions, license allow-list, and all runtime
+  authority boundaries unchanged.
+trigger:
+  pull_request: 3766
+  exact_head: 93f878292c82c915fce5e55d2f4d2559f24bb8f9
+  base_sha: de166a391dc22395c21dfbc93e471ef609fc387b
+  ci_run: 52638406124
+  validation_job: 162893789433
+  failure: "Exact-head CI validation failed at Security gate; coverage jobs passed and aggregate test failed only because validation failed."
+finding:
+  package: tar
+  installed_before: 8.0.3
+  advisories:
+    - id: 1255030
+      severity: high
+      affected: ">=8.0.0 <=8.1.3"
+      patched: ">=8.1.4"
+      ghsa: GHSA-q6pp-gp3x-fc7h
+    - id: 1255031
+      severity: high
+      affected: ">=8.0.0 <=8.1.4"
+      patched: ">=8.1.5"
+      ghsa: GHSA-qxp6-2fh7-hvwj
+  cause: "The docs-only #3766 head uses main's tar 8.0.3 lock and is blocked by two newly published high advisories; the PR content did not cause them."
+version_selection:
+  chosen: 8.2.3
+  reason: "Registry latest observed on 2026-12-30; beyond both patched floors, remains in the already owner-approved tar 8 major, and local consumer-call-shape regression passes."
+  registry:
+    version: 8.2.3
+    integrity: sha512-we+Kl9CewW7UKfWyucbG0RaTM19pAroyV7nb1+/nW39rv04rj3Re08IAdsSACxGDbQLWbwTDuToWT0nWVJHBeQ==
+    engines: "node >=22"
+    license: BlueOak-1.0.0
+    deprecated: false
+  owner_decision: "PR #3395 body records the 2026-12-02 owner decision, option A, to move tar to major 8 and test consumer call forms. This change only updates within that already selected major."
+  consumers:
+    - "app-builder-lib 26.16.0: declares tar ^7.5.7"
+    - "node-gyp 12.4.0: declares tar ^7.5.4"
+  limitation: "The consumers' declared ranges remain ^7. A Windows electron-builder packaging run has not been completed here; CI and independent review must treat this as an unverified compatibility item, not as passed evidence."
+scope:
+  - "pnpm-workspace.yaml: change only the exact tar override from 8.0.3 to 8.2.3."
+  - "pnpm-lock.yaml: regenerate with pnpm install --lockfile-only --ignore-scripts; only tar resolution, integrity, and references may change."
+  - "tests/tar8-consumer-call-shapes.test.js: pin the installed tar 8.2.3 and its real consumer call-site contract."
+  - "This work order, its state.d entry, and its handoff."
+prohibited:
+  - "No change to scripts/security-gate.js, scripts/security-gate-backports.js, thresholds, retries, exceptions, COMPENSATED, OWNER_EXCEPTIONS, allowedLicenses, or .github workflows."
+  - "No change to consumer source, runtime packages, Risk, paper/live authority, orders, funds, production, server, database, or deployment."
+  - "No unrelated dependency or lockfile changes, no minimumReleaseAgeExclude, no skipped or quarantined tests, and no protected holdout access."
+validation:
+  exact_main_audit_before_fix: "pnpm audit --json: 5 low, 13 moderate, 2 high, 0 critical; the two high findings are tar 1255030 and 1255031."
+  lockfile_generation: "pnpm 11.25.0, pnpm install --lockfile-only --ignore-scripts: PASS; supply-chain policy check passed for 990 entries; diff changes only tar 8.0.3 to 8.2.3 and its references."
+  exact_branch_audit: "pnpm audit --json: low 2, moderate 12, high 0, critical 0; no tar advisory is present."
+  consumer_regression: "node --test tests/tar8-consumer-call-shapes.test.js: 5/5 PASS against tar 8.2.3 and registry package sources for app-builder-lib 26.16.0 and node-gyp 12.4.0. Covers file extraction, symlink escape refusal, the unsupported stream form, call sites, and Windows target declarations."
+  static_preflight_components: "Runtime, portability, platform-independent test, Android contract, and AIPOS YAML validators PASS when run directly."
+  full_preflight: "NOT COMPLETED. pnpm run preflight first hit an unwritable default pnpm home; with writable cache paths, frozen full install hit ERR_PNPM_ENOSPC. The sandbox filesystem was full."
+  security_gate: "Both security-gate-backports.js and security-gate.js report raw high/critical 0, unmitigated [], ownerExceptions [], backports PASS, secrets 0; both still exit FAIL only because license verification needs a complete real install."
+  exact_head_ci: "PENDING; must pass on the exact fix-PR head."
+  independent_review: "PENDING; non-author reviewer must reproduce the allowed diff, audit, and exact-head evidence."
+acceptance:
+  - "The installed tar version no longer matches either high advisory, confirmed by pnpm audit and the security gate's JSON."
+  - "No gate policy, threshold, exception, license allow-list, runtime code, or paper/live safety boundary changes."
+  - "Full preflight, required targeted tests, Windows validation, and exact-head CI pass; any unavailable packaging test stays explicitly unverified."
+  - "The PR remains draft until exact-head CI and independent non-author review pass; no self-approval, merge, release, or deployment by the author."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
