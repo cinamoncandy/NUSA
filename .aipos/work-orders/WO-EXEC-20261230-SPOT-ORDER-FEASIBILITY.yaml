@@ -21,7 +21,7 @@ evidence:
   - "Tick bands re-read on the official page on 2026-12-30: unchanged. They agree with the exchange's published tick in 253 of 253 checked markets (the 56 markets of a blinded study were left out)."
   - "The quantity step is not published in the pages read. It is a required input, and null blocks every order."
 verification:
-  - 11 tests, including 4000 random orders cross-checked with the existing validateExchangeConstraints and sold again at their stop
+  - 16 tests, including 5 abnormal-market sequences and 4000 random orders cross-checked with the existing validateExchangeConstraints and sold again at their stop
   - 16 of 16 deliberate faults in the compiled function are caught by the tests
   - full tsc, type-safety audit, preflight
 independent_review: PENDING

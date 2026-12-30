@@ -10,7 +10,7 @@ export const SPOT_SCALE = 100_000_000n;
 const PPM = 1_000_000n, BPS = 10_000n;
 
 export type SpotOrderBlock =
-  | "INVALID_INPUT" | "MARKET_MISMATCH"
+  | "INVALID_INPUT" | "MARKET_MISMATCH" | "BOOK_INVALID"
   | "RULES_STALE" | "MARKET_STATE_STALE" | "QUOTE_STALE"
   | "QUANTITY_STEP_UNKNOWN" | "TICK_UNKNOWN" | "TICK_RULE_CONFLICT"
   | "MARKET_WARNING" | "MARKET_CAUTION" | "TRADING_ENDS_BEFORE_EXIT" | "TRADING_ENDED"
@@ -143,13 +143,15 @@ function fresh(observedAtMs: number, maxAgeMs: number, nowMs: number): boolean {
 /** What must hold before any order, buy or sell. */
 function contextBlock(market: string, { rules, state, quote, policy, nowMs }: SpotContext): SpotOrderBlock | null {
   if (!time(nowMs) || market.trim() === "" || !positive(rules.minTotalRaw) || !positive(rules.maxTotalRaw) || rules.maxTotalRaw < rules.minTotalRaw
-    || typeof rules.feePpm !== "bigint" || rules.feePpm < 0n || rules.feePpm >= PPM || !positive(quote.bidRaw) || !positive(quote.askRaw) || quote.askRaw < quote.bidRaw
+    || typeof rules.feePpm !== "bigint" || rules.feePpm < 0n || rules.feePpm >= PPM
     || typeof state.warning !== "boolean" || !Array.isArray(state.cautions) || !Array.isArray(policy.blockingCautions)
     || (state.tradingEndsAtMs !== null && !time(state.tradingEndsAtMs))) return "INVALID_INPUT";
   if (rules.market !== market || state.market !== market || quote.market !== market) return "MARKET_MISMATCH";
   if (!fresh(rules.observedAtMs, policy.maxRulesAgeMs, nowMs)) return "RULES_STALE";
   if (!fresh(state.observedAtMs, policy.maxMarketStateAgeMs, nowMs)) return "MARKET_STATE_STALE";
   if (!fresh(quote.observedAtMs, policy.maxQuoteAgeMs, nowMs)) return "QUOTE_STALE";
+  // One side empty, or a bid above the ask: a fact about the market, not a mistake of the caller.
+  if (!positive(quote.bidRaw) || !positive(quote.askRaw) || quote.askRaw < quote.bidRaw) return "BOOK_INVALID";
   if (rules.quantityStepRaw === null || !positive(rules.quantityStepRaw)) return "QUANTITY_STEP_UNKNOWN";
   const tick = tickAt(rules.tickBands, quote.askRaw);
   if (tick === null) return "TICK_UNKNOWN";

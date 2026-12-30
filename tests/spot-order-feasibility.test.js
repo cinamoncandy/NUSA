@@ -77,7 +77,7 @@ test("stale, future, mixed up or unknown facts block both sides", () => {
     [{ quote: { observedAtMs: NOW - 5_001 } }, "QUOTE_STALE"], [{ quote: { observedAtMs: NOW + 1 } }, "QUOTE_STALE"],
     [{ rules: { market: "KRW-BTC" } }, "MARKET_MISMATCH"], [{ state: { market: "KRW-BTC" } }, "MARKET_MISMATCH"], [{ quote: { market: "KRW-BTC" } }, "MARKET_MISMATCH"],
     [{ rules: { quantityStepRaw: null } }, "QUANTITY_STEP_UNKNOWN"], [{ rules: { tickBands: [] } }, "TICK_UNKNOWN"],
-    [{ rules: { currentTickRaw: raw(5) } }, "TICK_RULE_CONFLICT"], [{ quote: { bidRaw: raw(1001) } }, "INVALID_INPUT"], [{ rules: { feePpm: 1_000_000n } }, "INVALID_INPUT"],
+    [{ rules: { currentTickRaw: raw(5) } }, "TICK_RULE_CONFLICT"], [{ quote: { bidRaw: raw(1001) } }, "BOOK_INVALID"], [{ quote: { bidRaw: 0n } }, "BOOK_INVALID"], [{ quote: { askRaw: 0n } }, "BOOK_INVALID"], [{ rules: { feePpm: 1_000_000n } }, "INVALID_INPUT"],
   ];
   for (const [change, expected] of cases) {
     assert.equal(reason(x.evaluateSpotEntry(limitBuy(), context(change))), expected, `buy ${expected}`);
@@ -128,4 +128,47 @@ test("the smallest sellable budget is exact, and shows what a basket needs", () 
   assert.equal(reason(x.evaluateSpotEntry(limitBuy({ budgetRaw: least - krw(1) }), context())), "UNSELLABLE_AT_STOP");
   assert.equal(least / x.SPOT_SCALE, 5_210n, "5,000 won is not enough with a 4 percent stop");
   assert.equal(x.smallestSellableBudget({ ...rules, quantityStepRaw: null }, raw(1000), raw(960)), null);
+});
+
+// Abnormal markets, as sequences. Each test states what the function decides and what it leaves to its caller (docs/LIVE_GAP_ASSESSMENT_20261031.md, E7).
+const all = (positionRaw, change, o = {}) => x.evaluateSpotExit(sell({ positionRaw, quantityRaw: positionRaw, ...o }), context(change));
+
+test("scenario: a fall through the stop. The promise holds down to the stop, not below it", () => {
+  const held = x.evaluateSpotEntry(limitBuy({ budgetRaw: krw(5_300) }), context()).quantityRaw;
+  assert.equal(reason(all(held, { quote: { bidRaw: raw(960), askRaw: raw(961) } })), "FEASIBLE", "at the stop");
+  assert.equal(reason(all(held, { quote: { bidRaw: raw(900), askRaw: raw(901) } })), "BELOW_MINIMUM_TOTAL", "a gap past the stop strands a small position");
+  const larger = x.evaluateSpotEntry(limitBuy(), context()).quantityRaw;
+  assert.equal(reason(all(larger, { quote: { bidRaw: raw(260), askRaw: raw(261) } })), "FEASIBLE", "four times the minimum survives a fall of 74 percent");
+  assert.equal(reason(all(larger, { quote: { bidRaw: raw(249), askRaw: raw(250) } })), "BELOW_MINIMUM_TOTAL");
+});
+
+test("scenario: partial fills. A buy that fills in part, or a sell that stops half way, can leave an unsellable rest", () => {
+  const asked = x.evaluateSpotEntry(limitBuy(), context()).quantityRaw;
+  assert.equal(reason(all(asked / 5n)), "BELOW_MINIMUM_TOTAL", "a fifth of a 20,000 won buy cannot be sold");
+  let held = asked; const sold = [];
+  for (const share of [40n, 45n]) { const part = (asked * share) / 100n; held -= part; sold.push(reason(all(held))); }
+  assert.deepEqual(sold, ["FEASIBLE", "BELOW_MINIMUM_TOTAL"], "after 85 percent is sold the rest is stuck");
+});
+
+test("scenario: the feed freezes and comes back. Nothing is sent on an old price, and a held position waits", () => {
+  const frozen = { quote: { observedAtMs: NOW - 60_000 } }, held = raw(20);
+  assert.equal(reason(x.evaluateSpotEntry(limitBuy(), context(frozen))), "QUOTE_STALE"); assert.equal(reason(all(held, frozen)), "QUOTE_STALE");
+  for (const book of [{ bidRaw: 0n }, { askRaw: 0n }, { bidRaw: raw(1001) }]) assert.equal(reason(all(held, { quote: book })), "BOOK_INVALID");
+  assert.equal(reason(all(held)), "FEASIBLE");
+});
+
+test("scenario: a warning, then an end of trading, are announced while holding", () => {
+  const held = raw(20), ends = NOW + DAY, state = { warning: true, tradingEndsAtMs: ends };
+  assert.equal(reason(x.evaluateSpotEntry(limitBuy(), context({ state: { warning: true } }))), "MARKET_WARNING");
+  assert.equal(reason(all(held, { state })), "FEASIBLE");
+  const at = (nowMs) => ({ ...context({ state: { ...state, observedAtMs: nowMs }, quote: { observedAtMs: nowMs }, rules: { observedAtMs: nowMs } }), nowMs });
+  assert.equal(reason(x.evaluateSpotExit(sell({ positionRaw: held }), at(ends - 1))), "FEASIBLE", "until the last moment"); assert.equal(reason(x.evaluateSpotExit(sell({ positionRaw: held }), at(ends))), "TRADING_ENDED");
+});
+
+test("scenario: the price crosses a tick band and the venue changes its rules while holding", () => {
+  const held = raw(2), quote = { bidRaw: raw(9_995), askRaw: raw(10_000) };
+  assert.equal(all(held, { quote }, { type: "LIMIT", limitPriceRaw: raw(9_991) }).order.priceRaw, raw(9_995)); assert.equal(all(held, { quote }, { type: "LIMIT", limitPriceRaw: raw(9_996) }).order.priceRaw, raw(10_000));
+  assert.equal(all(held, { quote }, { type: "LIMIT", limitPriceRaw: raw(10_001) }).order.priceRaw, raw(10_010));
+  assert.equal(reason(all(raw(6))), "FEASIBLE"); assert.equal(reason(all(raw(6), { rules: { minTotalRaw: krw(10_000) } })), "BELOW_MINIMUM_TOTAL", "a higher minimum strands what was fine before");
+  const coarse = all(raw(6.7), { rules: { quantityStepRaw: raw(1) } }); assert.equal(coarse.order.quantityRaw, raw(6)); assert.equal(coarse.dustRaw, raw(0.7), "a coarser step leaves dust, and says so");
 });
