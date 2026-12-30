@@ -1,0 +1,9 @@
+current_tar_security_advisories_20261230:
+  work_order: WO-OPS-20261230-TAR-SECURITY-ADVISORIES
+  status: LOCAL_TARGETED_VALIDATION_PASS_PREFLIGHT_BLOCKED_ON_DISK
+  base_sha: de166a391dc22395c21dfbc93e471ef609fc387b
+  branch: WO-OPS-20261230-TAR-SECURITY-ADVISORIES
+  finding: "Tar 8.0.3 triggers high advisories 1255030 and 1255031; tar 8.2.3 removes all tar advisories in pnpm audit."
+  validation: "Tar consumer regression 5/5; static preflight components pass. Full install/preflight and complete license audit are blocked by ENOSPC. Exact-head CI and independent review pending."
+  next: "Free task-owned temp space, complete frozen install and preflight, rerun security gates, then publish one draft PR and await exact-head CI and independent review."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

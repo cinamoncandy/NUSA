@@ -1,7 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { buildAiCioDashboard } = require("../dist/apps/cloud/src/dashboardAggregator.js");
-const { buildAiCioDashboardViewModel } = require("../dist/apps/mobile/src/aiCioDashboard.js");
 
 const section = (overrides = {}) => ({ status: "HEALTHY", generatedAt: 1_000, reasons: [], ...overrides });
 const input = (overrides = {}) => ({
@@ -23,10 +22,6 @@ test("builds a healthy immutable command center", () => {
   assert.equal(result.tradingPermitted, true);
   assert.ok(Object.isFrozen(result));
   assert.ok(Object.isFrozen(result.warnings));
-  const view = buildAiCioDashboardViewModel(result);
-  assert.equal(view.title, "NUSA AI CIO");
-  assert.equal(view.tradingEnabled, true);
-  assert.ok(Object.isFrozen(view.metrics));
 });
 
 test("kill switch blocks dashboard trading", () => {

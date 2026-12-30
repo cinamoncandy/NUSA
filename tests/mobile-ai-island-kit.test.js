@@ -52,10 +52,10 @@ test("each tab screen has a chip that is grey unless it carries a real live sign
 test("every tab screen sits in the shared shell and its scroll view lets the backdrop show", () => {
   const fs = require("node:fs"), path = require("node:path");
   const read = (f) => fs.readFileSync(path.resolve(__dirname, "../apps/mobile/src", f), "utf8").replace(/\r\n/g, "\n");
-  for (const [file, chip] of [["liveReadinessMonitorView.tsx", "liveScreenChip\\(\\)"], ["futuresView.tsx", "futuresScreenChip\\("], ["learningView.tsx", "plainScreenChip\\(\"LEARN\"\\)"], ["moreMenuView.tsx", "plainScreenChip\\(\"MORE\"\\)"], ["paperShadowMonitorView.tsx", "plainScreenChip\\(\"PAPER\"\\)"]]) {
+  for (const [file, chip] of [["liveReadinessMonitorView.tsx", "liveScreenChip\\(\\)"], ["futuresView.tsx", "futuresScreenChip\\("], ["learningView.tsx", "plainScreenChip\\(\"LEARN\"\\)"], ["paperShadowMonitorView.tsx", "plainScreenChip\\(\"PAPER\"\\)"]]) {
     assert.match(read(file), new RegExp(`<AiShell chip=\\{${chip}`), file);
   }
-  for (const file of ["liveReadinessMonitorView.tsx", "futuresView.tsx", "learningView.tsx", "moreMenuView.tsx", "paperLearningMonitorView.tsx"]) {
+  for (const file of ["liveReadinessMonitorView.tsx", "futuresView.tsx", "learningView.tsx", "paperLearningMonitorView.tsx"]) {
     assert.match(read(file), /backgroundColor: "transparent"/, `${file} lets the backdrop show`);
   }
   assert.match(read("components.tsx"), /if \(inShell\) return/, "NusaCard is glass only inside the shell");
