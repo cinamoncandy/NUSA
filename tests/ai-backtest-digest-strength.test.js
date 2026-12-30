@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { stableDigest } = require("../dist/apps/mobile/src/aiBacktestEngine.js");
+const { stableDigest } = require("../dist/packages/core/src/optimizer/aiBacktestEngine.js");
 
 /**
  * aiBacktestEngine's integrityDigest used to be a single 32-bit FNV-1a hash, printed as

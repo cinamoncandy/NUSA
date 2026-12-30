@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parseNaturalLanguageStrategy, validateStrategy, StrategyRegistry } = require("../dist/apps/mobile/src/aiStrategyEngine.js");
-const { BACKTEST_EXECUTION_MODEL, runDslBacktest, InMemoryBacktestResultRepository, serializeBacktestReport, restoreBacktestReport } = require("../dist/apps/mobile/src/aiBacktestEngine.js");
+const { parseNaturalLanguageStrategy, validateStrategy, StrategyRegistry } = require("../dist/packages/core/src/optimizer/aiStrategyEngine.js");
+const { BACKTEST_EXECUTION_MODEL, runDslBacktest, InMemoryBacktestResultRepository, serializeBacktestReport, restoreBacktestReport } = require("../dist/packages/core/src/optimizer/aiBacktestEngine.js");
 
 const dataset = { version: "paper-dataset-v1", checksum: "a".repeat(64) };
 const source = "Buy when price above 100 on KRW-BTC in sideways, take profit 5%, stop loss 2%, risk 1%, position size 10%, max position 100000";

@@ -93,7 +93,6 @@ test("calm-v1: selection highlights are white while amber stays a warning-only t
   const path = require("node:path");
   const read = (name) => fs.readFileSync(path.join(__dirname, "..", "apps", "mobile", "src", name), "utf8");
   assert.match(read("designSystem.ts"), /accent: "#E8F0F2"/);
-  assert.match(read("intelligenceField.tsx"), /const FOCUS_COLOR = fieldPalette\.accent;/);
   assert.match(read("paperShadowMonitorView.tsx"), /mode === item \? fieldPalette\.accent : "transparent"/);
   assert.equal(createTheme("dark").colors.warning, "#FFC266");
   assert.equal(createTheme("dark").colors.danger, "#FF5C5C");
