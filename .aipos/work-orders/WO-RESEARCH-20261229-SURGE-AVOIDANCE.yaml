@@ -12,6 +12,8 @@ scope:
   - scripts/offline-surge-avoidance-test.js
   - tests/offline-surge-avoidance-test.test.js
   - scripts/offline-surge-avoidance-check.py
+  - scripts/offline-surge-avoidance-completeness.js
+  - tests/offline-surge-avoidance-completeness.test.js
   - docs/research-data/surge-avoidance-2026-12-29.json
 change: "Registration, code and tests are pushed before any candle of the window is fetched. The result is added in a later commit whatever it is."
 verification: "On the files of PR 3755 the new code gives the same 7501 events, the same mean and the same data hash as the earlier script. Tests cover the surge, both buys, the sale, the verdict, the hourly prescreen and the input checks."
