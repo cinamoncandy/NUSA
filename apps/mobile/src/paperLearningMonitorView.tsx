@@ -49,17 +49,17 @@ const dataSourceMessage = (state: PaperLearningScreenState): Readonly<{ title: s
     case "NOT_CONFIGURED":
       return Object.freeze({
         title: "PAPER 서버가 연결되지 않았습니다",
-        body: "PAPER endpoint 또는 세션이 설정되지 않아 학습 데이터를 요청하지 못했습니다. 이 화면이 비어 있는 것은 학습 결과가 없다는 뜻이 아닙니다. Settings에서 PAPER 서버 연결을 완료해 주세요."
+        body: "서버 주소나 기기 승인이 없어 학습 데이터를 요청하지 못했습니다. 이 화면이 비어 있는 것은 학습 결과가 없다는 뜻이 아닙니다. 설정에서 서버 연결을 마쳐 주세요."
       });
     case "UNAVAILABLE":
       return Object.freeze({
         title: "PAPER 운영 데이터를 가져오지 못했습니다",
-        body: "/api/paper-operations 응답이 실패했거나 유효하지 않거나 오래되었습니다. 네트워크와 서버 상태를 확인한 뒤 새로고침해 주세요. 표시된 빈 값은 서버가 보고한 학습 결과가 아닙니다."
+        body: "서버 응답을 받지 못했거나, 내용이 올바르지 않거나, 오래된 값이었습니다. 네트워크와 서버 상태를 확인한 뒤 새로고침해 주세요. 표시된 빈 값은 서버가 보고한 학습 결과가 아닙니다."
       });
     case "PROJECTION_ABSENT":
       return Object.freeze({
-        title: "서버 응답에 PAPER 학습 projection이 없습니다",
-        body: "PAPER 운영 snapshot은 정상 수신됐지만 paperLearning projection 자체가 포함되지 않았습니다. 서버의 paperLearning projection 구성을 점검해야 합니다 (mobile 문제가 아닙니다)."
+        title: "서버 응답에 PAPER 학습 기록이 없습니다",
+        body: "운영 상태는 받았지만 학습 기록이 들어 있지 않았습니다. 서버의 학습 기록 설정을 점검해야 합니다. 이 휴대폰의 문제는 아닙니다."
       });
     case "LOCAL_FALLBACK":
       return null;
@@ -68,20 +68,20 @@ const dataSourceMessage = (state: PaperLearningScreenState): Readonly<{ title: s
   }
   if (state.timeline.length > 0) return null;
   if (state.status === "RUNNING") return Object.freeze({
-    title: "PAPER 런타임은 실행 중이지만 학습 이벤트가 없습니다",
-    body: "서버가 RUNNING 상태를 보고했지만 아직 MARKET_DATA/DECISION/LEARNING 이벤트가 수신되지 않았습니다. 잠시 후 새로고침해도 계속 비어 있으면 서버의 paperLearning projection을 점검해야 합니다."
+    title: "PAPER 서버는 실행 중이지만 학습 기록이 없습니다",
+    body: "서버는 실행 중이라고 알렸지만 시세, 판단, 학습 기록이 아직 오지 않았습니다. 잠시 후 새로고침해도 비어 있으면 서버의 학습 기록 설정을 점검해야 합니다."
   });
   if (state.status === "HALTED") return Object.freeze({
     title: "PAPER 학습이 중단되어 있습니다",
-    body: "HALTED 상태에서는 새 학습 사이클이 생성되지 않습니다. PAPER 서버의 안전 게이트, kill switch, P0 상태와 최근 오류를 확인해 주세요."
+    body: "멈춘 동안에는 새 학습이 시작되지 않습니다. 정지 사유는 지금 화면에서 볼 수 있어요."
   });
   if (state.status === "ERROR") return Object.freeze({
     title: "PAPER 학습 데이터 오류",
-    body: "서버가 ERROR 상태를 보고했습니다. 현재 화면의 빈 값은 정상 학습 결과가 아니라 데이터 소스/런타임 오류 상태입니다."
+    body: "서버가 오류 상태라고 알렸습니다. 지금 비어 있는 값은 학습 결과가 아니라 오류 때문입니다."
   });
   return Object.freeze({
-    title: "PAPER 데이터 소스가 아직 준비되지 않았습니다",
-    body: "연결 또는 세션이 설정되지 않았거나 PAPER 런타임이 PAUSED 상태일 수 있습니다. Settings에서 PAPER 서버 연결을 검증한 뒤 다시 새로고침해 주세요."
+    title: "PAPER 데이터가 아직 준비되지 않았습니다",
+    body: "서버에 연결되지 않았거나 서버가 잠시 멈춘 상태일 수 있습니다. 설정에서 서버 연결을 확인한 뒤 새로고침해 주세요."
   });
 };
 
