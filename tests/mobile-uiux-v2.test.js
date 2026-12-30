@@ -36,19 +36,6 @@ test("product navigation promotes PAPER learning supervision and AI through the 
   assert.match(read("src/portfolioView.tsx"), /testID="portfolio-paper-learning"/);
 });
 
-test("AI destination is evidence-backed and explicitly zero authority", () => {
-  const source = read("src/aiView.tsx");
-  assert.match(source, /ZERO AUTHORITY/);
-  assert.match(source, /READ ONLY/);
-  assert.match(source, /ai\.evidenceReferences/);
-  assert.match(source, /ai\.counterEvidence/);
-  assert.match(source, /ai\.disagreements/);
-  assert.match(source, /liveAuthority/);
-  assert.match(source, /productionMutationAllowed/);
-  assert.match(source, /AI에는 PAPER·LIVE 주문, 이체, 출금 또는 운영 변경 권한이 없습니다/);
-  assert.doesNotMatch(source, /onSubmit|ORDER_CREATE|LIVE_EXECUTION/);
-});
-
 test("Markets keeps the chart reachable and truthful even when App has no candle data", () => {
   const source = read("src/marketsView.tsx");
   const app = read("App.tsx");

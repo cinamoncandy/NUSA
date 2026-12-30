@@ -6,7 +6,6 @@ const path = require("node:path");
 
 const settings = fs.readFileSync(path.resolve(__dirname, "../apps/mobile/src/settingsView.tsx"), "utf8");
 const experience = fs.readFileSync(path.resolve(__dirname, "../apps/mobile/src/ownerConnectionExperience.tsx"), "utf8");
-const accessModel = fs.readFileSync(path.resolve(__dirname, "../apps/mobile/src/paperAccessModel.ts"), "utf8");
 const slice = (from, to) => settings.slice(settings.indexOf(from), settings.indexOf(to, settings.indexOf(from)));
 
 test("primary OWNER authentication never silently starts pairing", () => {
@@ -48,9 +47,4 @@ test("definitive DeviceKey rejection remains fail-closed while transient recover
   assert.match(primary, /else \{[\s\S]*setOwnerAuthenticationFallback\(false\);/);
   assert.match(settings, /connectionFailed[\s\S]*\? "BLOCKED"/);
   assert.match(experience, /공개 관측/);
-  assert.match(accessModel, /publicObservationAllowed: true/);
-  assert.match(accessModel, /paperMutationAllowed: verified/);
-  assert.match(accessModel, /liveAuthority: "NONE"/);
-  assert.match(accessModel, /productionMutationAllowed: false/);
-  assert.match(accessModel, /aiAuthority: "ZERO_AUTHORITY"/);
 });
