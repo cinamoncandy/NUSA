@@ -81,6 +81,8 @@ export type ShadowLedgerRow =
 export interface ShadowLedgerPolicy {
   /** A decision written later than this after it was made is a backfill and is refused. */
   readonly maximumDecisionDelayMs: number;
+  /** An outcome may be written this long after it was due. A later one is kept, and counted as late for good. */
+  readonly maximumOutcomeDelayMs: number;
 }
 
 export interface ShadowLedgerSummary {
@@ -90,8 +92,10 @@ export interface ShadowLedgerSummary {
   readonly voided: number;
   /** Waiting, and still allowed to wait. */
   readonly open: number;
-  /** Past their due time without an outcome. A result that hides these is not a result. */
+  /** Past their due time and the allowed delay without an outcome. A result that hides these is not a result. */
   readonly overdue: readonly string[];
+  /** Decisions whose outcome was written too late. They were overdue once, and filling them in afterwards does not hide it. */
+  readonly late: readonly string[];
 }
 
 export class ShadowLedgerError extends Error {
@@ -169,9 +173,10 @@ export class ShadowLedgerChain {
   private count = 0;
   private readonly decisions = new Map<string, ShadowDecision>();
   private readonly outcomes = new Map<string, ShadowOutcome>();
+  private readonly late: string[] = [];
 
   public constructor(private readonly policy: ShadowLedgerPolicy) {
-    need(Number.isSafeInteger(policy.maximumDecisionDelayMs) && policy.maximumDecisionDelayMs > 0, "POLICY");
+    need(Number.isSafeInteger(policy.maximumDecisionDelayMs) && policy.maximumDecisionDelayMs > 0 && Number.isSafeInteger(policy.maximumOutcomeDelayMs) && policy.maximumOutcomeDelayMs >= 0, "POLICY");
   }
 
   public sealDecision(content: ShadowDecision, writtenAtMs: number): ShadowLedgerRow { checkDecision(content); return this.seal("DECISION", content, writtenAtMs); }
@@ -194,6 +199,7 @@ export class ShadowLedgerChain {
       need(!this.decisions.has(row.rowId), "DUPLICATE_DECISION");
       need(row.writtenAtMs >= row.content.decisionAtMs, "WRITTEN_AT", "written before the decision");
       need(row.writtenAtMs - row.content.decisionAtMs <= this.policy.maximumDecisionDelayMs, "BACKFILLED_DECISION");
+      need(row.writtenAtMs < row.content.outcomeDueAtMs, "WRITTEN_AFTER_DUE", "the outcome was already due when the decision was written");
     } else if (row.kind === "OUTCOME") {
       keys(row.content, OUTCOME_KEYS, "outcome");
       const decision = this.decisions.get(row.content.decisionRowId) ?? fail("DECISION_UNKNOWN");
@@ -203,7 +209,11 @@ export class ShadowLedgerChain {
       need(grossReturn === expected.grossReturn && netReturn === expected.netReturn, "RETURN_MISMATCH");
       if (row.content.result.status === "LABELLED") need(row.writtenAtMs >= row.content.result.exitAtMs, "WRITTEN_AT", "written before the exit");
     } else fail("SHAPE", "kind");
-    if (row.kind === "DECISION") this.decisions.set(row.rowId, row.content); else this.outcomes.set(row.content.decisionRowId, row.content);
+    if (row.kind === "DECISION") this.decisions.set(row.rowId, row.content);
+    else {
+      this.outcomes.set(row.content.decisionRowId, row.content);
+      if (row.writtenAtMs > this.decisions.get(row.content.decisionRowId)!.outcomeDueAtMs + this.policy.maximumOutcomeDelayMs) this.late.push(row.content.decisionRowId);
+    }
     this.head = row; this.count += 1;
   }
 
@@ -215,13 +225,14 @@ export class ShadowLedgerChain {
 
   /** Counts at a time. A sell needs no outcome of its own. */
   public summary(nowMs: number): ShadowLedgerSummary {
+    need(time(nowMs) && nowMs >= (this.head?.writtenAtMs ?? 0), "SUMMARY_TIME", "a time at or after the newest row");
     let buys = 0, open = 0; const overdue: string[] = [], results = [...this.outcomes.values()];
     for (const [rowId, d] of this.decisions) {
       if (d.side === "BUY") buys += 1;
       if (d.side === "SELL" || this.outcomes.has(rowId)) continue;
-      if (nowMs > d.outcomeDueAtMs) overdue.push(rowId); else open += 1;
+      if (nowMs > d.outcomeDueAtMs + this.policy.maximumOutcomeDelayMs) overdue.push(rowId); else open += 1;
     }
-    return Object.freeze({ decisions: this.decisions.size, buys, labelled: results.filter((o) => o.result.status === "LABELLED").length, voided: results.filter((o) => o.result.status === "VOID").length, open, overdue: Object.freeze(overdue) });
+    return Object.freeze({ decisions: this.decisions.size, buys, labelled: results.filter((o) => o.result.status === "LABELLED").length, voided: results.filter((o) => o.result.status === "VOID").length, open, overdue: Object.freeze(overdue), late: Object.freeze([...this.late]) });
   }
 
   private seal(kind: "DECISION" | "OUTCOME", content: ShadowDecision | ShadowOutcome, writtenAtMs: number): ShadowLedgerRow {

@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict");
 const { ShadowLedgerChain, verifyShadowLedger, shadowReturns } = require("../dist/packages/contracts/src/shadowLedger.js");
-const T = 1_800_000_000_000, MIN = 60_000, sha = (c) => c.repeat(64), commit = "c".repeat(40), policy = { maximumDecisionDelayMs: 5 * MIN };
+const T = 1_800_000_000_000, MIN = 60_000, sha = (c) => c.repeat(64), commit = "c".repeat(40), policy = { maximumDecisionDelayMs: 5 * MIN, maximumOutcomeDelayMs: 0 };
 const costModel = { version: "cost-v1", feeRatePerSide: 0.0005, slippageRatePerSide: 0.0005, spreadRate: 0.001, evidence: "CONSERVATIVE_MODEL" };
 const decision = (o = {}) => ({ candidateId: "cand-1", hypothesisSha256: sha("a"), market: "KRW-BTC", side: "BUY", reason: "RULE_MET", decisionAtMs: T, inputsAsOfMs: T - 1, inputSha256: sha("b"), regime: "UNKNOWN", probability: null,
   sizeBasis: { kind: "UNIT_NOTIONAL", value: 1 }, outcomeDefinitionId: "hold-24h", outcomeDueAtMs: T + 1500 * MIN, costModel, gapFlags: [], sourceCommitSha: commit, runId: "run-1", ...o });
@@ -35,10 +35,14 @@ test("a changed, removed, reordered or inserted row is found", () => {
 
 test("a loser cannot be dropped without notice: an outcome that is due and missing is listed", () => {
   const { chain, none } = ledger(), at = (ms) => chain.summary(ms);
-  assert.deepEqual(at(T + 1450 * MIN), { decisions: 2, buys: 1, labelled: 1, voided: 0, open: 1, overdue: [] });
+  assert.deepEqual(at(T + 1450 * MIN), { decisions: 2, buys: 1, labelled: 1, voided: 0, open: 1, overdue: [], late: [] });
   assert.deepEqual(at(T + 1501 * MIN).overdue, [none.rowId]);
   chain.sealOutcome(outcome(none.rowId, {}, { result: { status: "VOID", voidReason: "NO_EXIT_PRICE" } }), T + 1502 * MIN);
-  assert.deepEqual({ ...at(T + 1503 * MIN) }, { decisions: 2, buys: 1, labelled: 1, voided: 1, open: 0, overdue: [] });
+  assert.deepEqual({ ...at(T + 1503 * MIN) }, { decisions: 2, buys: 1, labelled: 1, voided: 1, open: 0, overdue: [], late: [none.rowId] }, "filling it in later does not hide that it was missing");
+  const slow = { ...policy, maximumOutcomeDelayMs: 10 * MIN }, again = new ShadowLedgerChain(slow), d = again.sealDecision(decision(), T);
+  assert.deepEqual(again.summary(T + 1510 * MIN).overdue, []); assert.deepEqual(again.summary(T + 1510 * MIN + 1).overdue, [d.rowId]);
+  again.sealOutcome(outcome(d.rowId), T + 1510 * MIN); assert.deepEqual(again.summary(T + 1510 * MIN).late, [], "inside the allowed delay");
+  for (const bad of [NaN, -1, 1.5, T]) assert.throws(() => again.summary(bad), code("SUMMARY_TIME"));
 });
 
 test("the future and the past cannot be written in", () => {
@@ -54,10 +58,10 @@ test("the future and the past cannot be written in", () => {
 });
 
 test("one decision has one outcome, a sell has none, and a refused row changes nothing", () => {
-  const { chain, a } = ledger(), before = chain.summary(T);
+  const { chain, a } = ledger(), before = chain.summary(T + 1441 * MIN);
   assert.throws(() => chain.sealOutcome(outcome(a.rowId), T + 1500 * MIN), code("DUPLICATE_OUTCOME")); assert.throws(() => chain.sealOutcome(outcome(sha("f")), T + 1500 * MIN), code("DECISION_UNKNOWN"));
   const later = { decisionAtMs: T + 1500 * MIN, inputsAsOfMs: T + 1500 * MIN, outcomeDueAtMs: T + 3000 * MIN };
-  assert.deepEqual(chain.summary(T), before);
+  assert.deepEqual(chain.summary(T + 1441 * MIN), before);
   const s = chain.sealDecision(decision({ side: "SELL", ...later }), T + 1500 * MIN);
   assert.throws(() => chain.sealOutcome(outcome(s.rowId, { entryAtMs: T + 1501 * MIN, exitAtMs: T + 1502 * MIN }), T + 1503 * MIN), code("SELL_HAS_NO_OUTCOME"));
   assert.throws(() => chain.sealDecision(decision({ side: "SELL", ...later }), T + 1500 * MIN), code("DUPLICATE_DECISION"));
@@ -69,7 +73,8 @@ test("returns cannot be supplied, and no order, account or exchange identifier c
   for (const extra of [{ orderId: "1" }, { accountId: "1" }]) assert.throws(() => new ShadowLedgerChain(policy).sealDecision({ ...decision(), ...extra }, T), code("SHAPE"));
   for (const [change, expected] of [[{ probability: 1.1 }, "PROBABILITY"], [{ probability: NaN }, "PROBABILITY"], [{ gapFlags: ["OTHER"] }, "GAP_FLAGS"], [{ hypothesisSha256: "x" }, "HASH"], [{ costModel: { ...costModel, spreadRate: -1 } }, "COST_MODEL"], [{ market: "BTC" }, "MARKET_OR_SIDE"], [{ outcomeDueAtMs: T }, "TIME"]])
     assert.throws(() => new ShadowLedgerChain(policy).sealDecision(decision(change), T), code(expected), expected);
-  assert.throws(() => new ShadowLedgerChain({ maximumDecisionDelayMs: 0 }), code("POLICY"));
+  for (const bad of [{ ...policy, maximumDecisionDelayMs: 0 }, { ...policy, maximumOutcomeDelayMs: -1 }, { maximumDecisionDelayMs: 1 }]) assert.throws(() => new ShadowLedgerChain(bad), code("POLICY"));
+  assert.throws(() => new ShadowLedgerChain(policy).sealDecision(decision({ outcomeDueAtMs: T + MIN }), T + MIN), code("WRITTEN_AFTER_DUE"));
 });
 
 test("costs only ever lower the return", () => {
