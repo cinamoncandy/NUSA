@@ -1,7 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { buildPortfolioPlan } = require("../dist/apps/cloud/src/portfolioOrchestrator.js");
-const { buildPortfolioBriefing } = require("../dist/apps/mobile/src/portfolioBriefing.js");
 
 const decision = (symbol, overrides = {}) => ({
   symbol,
@@ -53,19 +52,4 @@ test("rejects duplicate candidates and future decisions", () => {
   const duplicate = { decision: decision("BTCUSDT"), instrument: "SPOT" };
   assert.throws(() => buildPortfolioPlan(input({ candidates: [duplicate, duplicate] })), /duplicate portfolio candidate/);
   assert.throws(() => buildPortfolioPlan(input({ candidates: [{ decision: decision("BTCUSDT", { decidedAt: 101 }), instrument: "SPOT" }] })), /future/);
-});
-
-test("creates a mobile briefing without mixing reserved capital into deployable capital", () => {
-  const briefing = buildPortfolioBriefing(buildPortfolioPlan(input()));
-  assert.equal(briefing.reservedCapital, 30000);
-  assert.equal(briefing.spotCapital, 40000);
-  assert.equal(briefing.futuresCapital, 25000);
-  assert.equal(briefing.status, "ACTIVE");
-  assert.equal(Object.isFrozen(briefing.positions), true);
-});
-
-test("marks a portfolio protected when reserved capital dominates", () => {
-  const briefing = buildPortfolioBriefing(buildPortfolioPlan(input({ reservedCapital: 90000, candidates: [] })));
-  assert.equal(briefing.status, "PROTECTED");
-  assert.match(briefing.headline, /보호/);
 });

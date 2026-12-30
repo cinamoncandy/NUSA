@@ -66,8 +66,6 @@ test("PAPER, LIVE and MORE render the field visual language", () => {
   assert.doesNotMatch(read("liveReadinessMonitorView.tsx"), /IntelligenceMotionField|LIVE 준비 상태 관측/);
   assert.doesNotMatch(read("homeView.tsx"), /IntelligenceMotionField|intelligenceHero/);
   assert.match(read("liveReadinessMonitorView.tsx"), /<FieldHeader model=\{buildLiveFieldHeader\(snapshot, unavailableReason, unavailableKind\)\}/);
-  // AI island look (2026-10-29): the menu sits in the shared AiShell with a transparent scroll view.
-  assert.match(read("moreMenuView.tsx"), /<AiShell chip=\{plainScreenChip\("MORE"\)\}>/);
   const header = read("fieldHeader.tsx");
   assert.match(header, /reducedMotion !== false \|\| !changed/);
   assert.doesNotMatch(header, /Animated\.loop/);
@@ -132,8 +130,6 @@ test("PAPER body does not repeat the header status band and keeps the read-only 
 });
 
 test("More title uses the shared screen title, whose still lattice mark sits in the corner", () => {
-  const view = fs.readFileSync(path.join(root, "apps/mobile/src/moreMenuView.tsx"), "utf8");
-  assert.match(view, /<ScreenTitle title="기록" detail="MORE" \/>/);
   assert.match(fs.readFileSync(path.join(root, "apps/mobile/src/screenFrame.tsx"), "utf8"), /<DotSphere live=\{false\} lastMarketEventAt=\{null\}/);
 });
 

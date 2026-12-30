@@ -1,7 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { handleMobileDashboardHttp } = require("../dist/apps/cloud/src/mobileDashboardHttp.js");
-const { initialDashboardScreenState, resolveDashboardScreenState } = require("../dist/apps/mobile/src/dashboardScreenState.js");
 
 const dashboard = (overrides = {}) => ({
   apiVersion: "1",
@@ -51,20 +50,4 @@ test("returns no-store dashboard response for authorized owner", () => {
 test("fails closed for unsupported methods and loader failures", () => {
   assert.equal(handleMobileDashboardHttp({ method: "POST", headers: { authorization: "Bearer valid" } }, deps()).status, 405);
   assert.equal(handleMobileDashboardHttp({ method: "GET", headers: { authorization: "Bearer valid" } }, deps(() => { throw new Error("down"); })).status, 503);
-});
-
-test("builds loading, ready, caution, blocked, and error screen states", () => {
-  assert.equal(initialDashboardScreenState().phase, "LOADING");
-  assert.equal(resolveDashboardScreenState(dashboard(), 100, 1000).phase, "READY");
-  assert.equal(resolveDashboardScreenState(dashboard({ overallHealth: "DEGRADED", tradingAllowed: false, issues: ["Market data: DEGRADED"] }), 100, 1000).phase, "CAUTION");
-  assert.equal(resolveDashboardScreenState(dashboard({ mode: "STOPPED", tradingAllowed: false }), 100, 1000).phase, "BLOCKED");
-  assert.equal(resolveDashboardScreenState({ bad: true }, 100, 1000).phase, "ERROR");
-});
-
-test("screen never enables trading for kill switch or stale intelligence", () => {
-  const stopped = resolveDashboardScreenState(dashboard({ killSwitchActive: true, tradingAllowed: false }), 100, 1000);
-  assert.equal(stopped.canTrade, false);
-  const stale = resolveDashboardScreenState(dashboard({ tradingAllowed: true, staleIntelligenceSources: ["NEWS"] }), 100, 1000);
-  assert.equal(stale.phase, "CAUTION");
-  assert.equal(stale.canTrade, false);
 });

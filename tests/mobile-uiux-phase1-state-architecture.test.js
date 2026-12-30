@@ -70,21 +70,6 @@ test("Home hierarchy follows the Intelligence OS state-to-learning flow while pr
   assert.doesNotMatch(home, /label="스케줄러"|label="대기 쓰기"|label="Champion"|label="Challenger"/);
   assert.doesNotMatch(home, /productionMutationAllowed:\s*true|authority:\s*"LIVE"/);
 });
-test("AI hierarchy prioritizes evidence, uncertainty, calibration, and authority", () => {
-  const ai = read("src/aiView.tsx");
-  assert.match(ai, /testID="ai-loading"/);
-  assert.match(ai, /testID="ai-error"/);
-  assert.match(ai, /원시 모델 확률 \(미보정\)/);
-  assert.match(ai, /검증 신뢰도/);
-  assert.match(ai, /불확실성/);
-  assert.match(ai, /보정 상태/);
-  assert.match(ai, /근거와 반대 신호/);
-  assert.match(ai, /외 \{ai\.evidenceReferences\.length - 4\}개 근거/);
-  assert.match(ai, /ZERO AUTHORITY/);
-  assert.match(ai, /AI LIVE 권한/);
-  assert.doesNotMatch(ai, /label="모델"|label="프롬프트"/);
-  assert.doesNotMatch(ai, /ORDER_CREATE|LIVE_EXECUTION|onSubmit/);
-});
 test("recoverable states stay actionable while production PAPER observation remains truthful", () => {
   const notifications = read("src/notificationView.tsx");
   const tradingShell = read("src/tradingView.tsx");

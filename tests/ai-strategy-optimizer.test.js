@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { parseNaturalLanguageStrategy, validateStrategy, StrategyRegistry } = require("../dist/apps/mobile/src/aiStrategyEngine.js");
-const { InMemoryStrategyOptimizerRunRepository, generateStrategyCandidates, runStrategyOptimization } = require("../dist/apps/mobile/src/aiStrategyOptimizer.js");
+const { parseNaturalLanguageStrategy, validateStrategy, StrategyRegistry } = require("../dist/packages/core/src/optimizer/aiStrategyEngine.js");
+const { InMemoryStrategyOptimizerRunRepository, generateStrategyCandidates, runStrategyOptimization } = require("../dist/packages/core/src/optimizer/aiStrategyOptimizer.js");
 
 const checksum = "a".repeat(64);
 const dataset = { version: "paper-dataset-v1", checksum };
@@ -104,8 +104,8 @@ test("holdout failure blocks promotion and invalid inputs fail closed", () => {
 });
 
 test("the optimizer understands a Donchian breakout entry: it varies and reports only its period", () => {
-  const { generateStrategyCandidates } = require("../dist/apps/mobile/src/aiStrategyOptimizer.js");
-  const { validateStrategy } = require("../dist/apps/mobile/src/aiStrategyEngine.js");
+  const { generateStrategyCandidates } = require("../dist/packages/core/src/optimizer/aiStrategyOptimizer.js");
+  const { validateStrategy } = require("../dist/packages/core/src/optimizer/aiStrategyEngine.js");
   const draft = { strategyId: "donchian", name: "Donchian", version: "1.0.0", status: "VALIDATED", dsl: { entry: { type: "DONCHIAN_BREAKOUT", period: 20 }, exits: [{ type: "TAKE_PROFIT", percent: 5 }, { type: "STOP_LOSS", percent: 2 }], risk: { positionSize: { mode: "PERCENT_OF_EQUITY", value: 10 }, maxRiskPercent: 2, maxPositionNotional: 1000 }, scope: { symbols: ["KRW-BTC"], regimes: ["ANY"] } }, evidence: { sourceText: "x", generationReasons: ["x"] }, createdAt: 1, paperOnly: true, productionMutationAllowed: false, executionAllowed: false };
   const base = validateStrategy(draft).strategy;
   const candidates = generateStrategyCandidates(base, { entryPeriod: [10, 20, 30] });

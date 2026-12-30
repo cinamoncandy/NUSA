@@ -1,6 +1,7 @@
 "use strict";
 // Dev/build tooling only (electron-builder's app-builder-lib and node-gyp via @electron/rebuild) consumes `tar`.
-// Both declare ^7, the advisories 1251100-1251106 are fixed only in >=8, so the workspace overrides tar to 8.0.3.
+// Both declare ^7, but the owner-approved tar 8 override is required for security fixes.
+// High advisories 1255030 and 1255031 affect tar 8.0.3 and are fixed in >=8.1.5.
 // This test executes every call form those consumers use that this repository can reach, against the installed tar,
 // and pins the forms that tar 8 does NOT support so a tooling upgrade that starts to use them is noticed.
 const test = require("node:test");
@@ -16,8 +17,8 @@ const installed = fs.existsSync(pnpmDir) ? fs.readdirSync(pnpmDir).filter((name)
 const skip = installed.length === 0 ? "dependencies are not installed" : false;
 
 function tarModule() {
-  const dir = installed.find((name) => name.split("_")[0] === "tar@8.0.3");
-  assert.ok(dir, "tar 8.0.3 is installed");
+  const dir = installed.find((name) => name.split("_")[0] === "tar@8.2.3");
+  assert.ok(dir, "tar 8.2.3 is installed");
   return require(path.join(pnpmDir, dir, "node_modules", "tar"));
 }
 function consumerSource(prefix, relative) {
@@ -32,13 +33,13 @@ function sampleTarball(dir) {
   return path.join(dir, "sample.tgz");
 }
 
-test("the workspace pins tar 8.0.3 and keeps every old tar out", { skip }, () => {
+test("the workspace pins tar 8.2.3 and keeps every other tar out", { skip }, () => {
   const workspace = fs.readFileSync(path.join(root, "pnpm-workspace.yaml"), "utf8");
-  assert.match(workspace, /^  tar: 8\.0\.3$/m);
+  assert.match(workspace, /^  tar: 8\.2\.3$/m);
   assert.doesNotMatch(workspace, /tar@7/);
   assert.doesNotMatch(workspace, /minimumReleaseAgeExclude/);
   const lock = fs.readFileSync(path.join(root, "pnpm-lock.yaml"), "utf8");
-  assert.deepEqual([...new Set(lock.match(/\btar@[0-9][^\s:()]*/g))], ["tar@8.0.3"], "the lockfile resolves exactly one tar");
+  assert.deepEqual([...new Set(lock.match(/\btar@[0-9][^\s:()]*/g))], ["tar@8.2.3"], "the lockfile resolves exactly one tar");
   assert.equal(typeof tarModule().extract, "function");
 });
 

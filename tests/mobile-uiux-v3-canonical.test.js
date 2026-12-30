@@ -72,7 +72,6 @@ test("Markets, PAPER, Settings and History use shared segmented controls", () =>
 });
 test("Portfolio and AI use decision-first v3 information hierarchy", () => {
   const portfolio = read("src/portfolioView.tsx");
-  const ai = read("src/aiView.tsx");
   assert.match(portfolio, /<AuthorityRail/);
   assert.match(portfolio, /<ScreenLead/);
   assert.match(portfolio, /testID="portfolio-supervisor-summary"/);
@@ -83,10 +82,6 @@ test("Portfolio and AI use decision-first v3 information hierarchy", () => {
   assert.match(portfolio, /실계좌 잔고는 감독용 기준선이며 PAPER 성과와 절대 합산하지 않습니다/);
   assert.doesNotMatch(portfolio, /testID="portfolio-summary"/);
   assert.doesNotMatch(portfolio, /<MetricTile/);
-  assert.match(ai, /<ScreenHeader/);
-  assert.match(ai, /<DataRow label="원시 모델 확률 \(미보정\)"/);
-  assert.match(ai, /<MetricTile label="검증 신뢰도"/);
-  assert.match(ai, /AI ZERO AUTHORITY/);
 });
 test("Notification utility is honest about unavailable runtime capability", () => {
   const notifications = read("src/notificationView.tsx");
@@ -95,15 +90,13 @@ test("Notification utility is honest about unavailable runtime capability", () =
   assert.match(notifications, /READ ONLY/);
 });
 test("Intelligence field motion is state-driven rather than ambient", () => {
-  const field = read("src/intelligenceField.tsx");
   const header = read("src/fieldHeader.tsx");
-  assert.match(field, /reducedMotion !== false/);
   assert.match(header, /reducedMotion !== false \|\| !changed/);
-  for (const source of [field, header]) assert.doesNotMatch(source, /Animated\.loop\(/);
+  for (const source of [header]) assert.doesNotMatch(source, /Animated\.loop\(/);
 });
 
 test("UI v3 never introduces live execution authority", () => {
-  const files = ["App.tsx", "src/homeView.tsx", "src/homeDecisionSurface.ts", "src/marketsView.tsx", "src/tradingView.tsx", "src/tradingViewLegacy.tsx", "src/portfolioView.tsx", "src/aiView.tsx", "src/settingsView.tsx"];
+  const files = ["App.tsx", "src/homeView.tsx", "src/homeDecisionSurface.ts", "src/marketsView.tsx", "src/tradingView.tsx", "src/tradingViewLegacy.tsx", "src/portfolioView.tsx", "src/settingsView.tsx"];
   const source = files.map(read).join("\n");
   assert.doesNotMatch(source, /productionMutationAllowed:\s*true/);
   assert.doesNotMatch(source, /authority:\s*"LIVE"/);

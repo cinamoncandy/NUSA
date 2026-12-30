@@ -7,7 +7,6 @@ evidence:
   measured: "Emulator screens of the head with PR 3765: with no server connected, settings showed the step 'check the PAPER server' as done. The owner's phone showed 'server failure' while the server was up and collecting; the code behind it means that the safety control state is not healthy. The learning screen used internal words such as projection, endpoint and HALTED."
   hypothesis: "Wording that matches what the app knows keeps the owner from repairing the wrong thing."
 scope:
-  - apps/mobile/src/ownerConnectionExperience.tsx, settingsView.tsx, haltReasonModel.ts, paperLearningMonitorView.tsx, personalPaperOperationsClient.ts, alphaLabStatusPanel.tsx, supervisorProgressPanel.tsx
   - tests of the same wording
 change: "The first connection step is the server address and is done only when an address is set. DASHBOARD_FAULTED reads as a safety control problem and says that the server is not off. The learning screen explains empty states in plain Korean. The refresh control of Alpha Lab has a larger touch area."
 verification: "tsc, lint-mobile, type-safety, all mobile tests, preflight. Emulator check through the touch-visual job. No phone check."
