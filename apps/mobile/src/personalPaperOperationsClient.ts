@@ -139,7 +139,7 @@ export function describeProjectionRejection(error: unknown): string {
   const message = error instanceof Error ? error.message.trim() : "";
   if (message.includes("stale")) return "서버가 보낸 PAPER 상태가 기기 시계 기준으로 너무 오래되었습니다. 기기와 서버의 시간이 맞는지 확인하세요.";
   if (message.includes("from the future")) return "서버가 보낸 PAPER 상태의 시각이 기기 시계보다 앞서 있습니다. 기기와 서버의 시간이 맞는지 확인하세요.";
-  if (!message) return "PAPER 운영 projection을 해석할 수 없습니다.";
+  if (!message) return "서버가 보낸 모의투자 기록을 해석할 수 없습니다.";
   return `PAPER 운영 projection이 유효하지 않습니다: ${message.slice(0, MAX_PROJECTION_REASON_LENGTH)}`;
 }
 
