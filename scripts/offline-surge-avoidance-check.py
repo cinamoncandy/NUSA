@@ -43,6 +43,18 @@ def line(label, rows, key):
           f"A {bp([r[key] for r in rows if r['at'] < HALF])}, B {bp([r[key] for r in rows if r['at'] >= HALF])}")
 
 
+def condition_on(directory, market):
+    """Hours with data, and hours that start within 13 minutes after a surge: how often the condition would have stopped an hourly buy. No return is read."""
+    data = json.load(open(f"{directory}/{market}.json"))
+    on = set()
+    for bars in data["spans"]:
+        for i in range(10, len(bars)):
+            at = bars[i][0] + MIN
+            if FROM <= at < TO and bars[i][0] - bars[i - 10][0] == 10 * MIN and bars[i][2] / min(b[2] for b in bars[i - 10:i]) - 1 >= 0.03:
+                on.update(t for t in range(at, at + 13 * MIN, MIN) if t % (60 * MIN) == 0)
+    return data["hours"], len(on)
+
+
 if __name__ == "__main__":
     rows = rows_of(sys.argv[1])
     line("registered now", rows, "now"); line("registered later", rows, "later")
@@ -50,3 +62,7 @@ if __name__ == "__main__":
     line("held exactly 13 minutes", [r for r in rows if r["held"] == 13], "now")
     print("sale not in the very next minute:", sum(not r["consecutive"] for r in rows), "| sale at or after the window end:", sum(r["outside"] for r in rows), "| longest hold:", max(r["held"] for r in rows))
     print("a market that halves over the 56 days moves", round(math.log(0.5) * 13 / (56 * 1440) * 1e4, 2), "bp in 13 minutes")
+    counts = {m: condition_on(sys.argv[1], m) for m in json.load(open(f"{sys.argv[1]}/markets.json"))}
+    for m in ("KRW-BTC", "KRW-ETH", "KRW-SOL", "KRW-XRP", "KRW-DOGE", "KRW-NEAR"):
+        print(f"{m}: condition on at {counts[m][1]} of {counts[m][0]} full hours")
+    print(f"all markets: {sum(c for _, c in counts.values())} of {sum(h for h, _ in counts.values())} full hours")

@@ -16,6 +16,6 @@ scope:
 change: "Registration, code and tests are pushed before any candle of the window is fetched. The result is added in a later commit whatever it is."
 verification: "On the files of PR 3755 the new code gives the same 7501 events, the same mean and the same data hash as the earlier script. Tests cover the surge, both buys, the sale, the verdict, the hourly prescreen and the input checks."
 prediction: "If the loss was specific to August and September 2026, one of the halves or the later buy is not below zero and the verdict is NOT_SUPPORTED."
-result: "AVOIDANCE_SUPPORTED, computed once: 5043 events, -33.1 bp before costs bought at the next minute and -32.9 bp one minute later, both halves below zero. A separate Python computation agrees. It grants nothing; a forward SHADOW comparison needs its own registration and a buying strategy to compare."
+result: "AVOIDANCE_SUPPORTED, computed once: 5043 events, -33.1 bp before costs bought at the next minute and -32.9 bp one minute later, both halves below zero. A separate Python computation agrees. It grants nothing; a forward SHADOW comparison is not registered now because the condition is on at 0 of 1341 full hours for BTC, ETH, SOL, XRP and DOGE and at 4 for NEAR."
 host_release: "Not needed. Public candles only; no host, account or order access."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Research evidence only; nothing in the runtime changes."
