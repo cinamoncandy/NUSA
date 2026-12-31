@@ -22,6 +22,8 @@ Consequence: **any new strategy can only be judged on data that does not exist y
 The only established result across the rule study, the history mining and the broad discovery is the **cost wall**: spot fee 5 bp a side plus spread; hourly direction prediction cannot clear it. What is already measured and committed: per-market tick and spread-floor costs (`docs/RESEARCH_BROAD_UNIVERSE_METADATA_2026-11-24.md`, 300 KRW markets), and the maker-fill question is already inside S3 (first verdict 2026-12-05). A new cost study would have to read order-book values that are not allowed to be read before 2026-12-10 (section 0), so it would either break a blind or repeat S3. **Decision proposed: no new execution study now.** After 2026-12-10 the S3 and third order-book results give the measured cost and fill numbers; a cost-table update then needs no pre-registration (it is descriptive).
 
 ## 2. Direction 1: weekly trend with a seven-day hold, judged forward only (PRE-REGISTRATION)
+> **Status 2026-12-28: not registered, void (owner decision).** The frozen universe list of 2.1 was not committed by 2026-12-07; see `docs/RESEARCH_PREREG_AMENDMENT_2026-11-26_WEEKLY_TREND_TWO_LOOKS.md`.
+
 Why this one: the cost wall is amortised by a long hold, and no pre-registered study covers a weekly horizon (S2/S4 hold 24 h on order-book pressure, S3 4 h maker, S5 15 m, RET48 BTC/ETH/SOL/NEAR 24 h). The choice is made from the cost argument, not from looking at returns. **Honest limit:** momentum with a long lookback is not a new idea and the daily history of all markets was seen, so the historical part cannot test it; only the forward test can.
 
 ### 2.1 Universe (fixed from metadata, before any return exists)
