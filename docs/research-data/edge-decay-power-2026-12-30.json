@@ -1,0 +1,1447 @@
+{
+ "schemaVersion": 1,
+ "id": "EDGE_DECAY_POWER_20261230",
+ "paths": 4000,
+ "horizon": 1000,
+ "falseAlarmTarget": 0.1,
+ "fixedLimits": {
+  "DRAWDOWN_8PCT": 10.666666666666668,
+  "LOSS_15PCT": 20
+ },
+ "cells": [
+  {
+   "edge": 0.05,
+   "cluster": {
+    "size": 1,
+    "rho": 0
+   },
+   "limits": {
+    "CUSUM": 45.72,
+    "FROM_START": 33.73,
+    "DRAWDOWN": 35.71,
+    "WINDOW50": 0.41
+   },
+   "falseAlarmWithin1000": {
+    "CUSUM": 0.101,
+    "FROM_START": 0.101,
+    "DRAWDOWN": 0.102,
+    "WINDOW50": 0.104,
+    "DRAWDOWN_8PCT": 0.991,
+    "LOSS_15PCT": 0.119
+   },
+   "failures": [
+    {
+     "failsAt": 0,
+     "edgeAfter": 0,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0,
+       "medianTrades": 964,
+       "within100": 0.001,
+       "within300": 0.033,
+       "within1000": 0.518,
+       "meanProfit": 0.8
+      },
+      "FROM_START": {
+       "stoppedBefore": 0,
+       "medianTrades": 913,
+       "within100": 0.002,
+       "within300": 0.096,
+       "within1000": 0.537,
+       "meanProfit": 0.8
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0,
+       "medianTrades": null,
+       "within100": 0.001,
+       "within300": 0.057,
+       "within1000": 0.457,
+       "meanProfit": 0.9
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0,
+       "medianTrades": null,
+       "within100": 0.017,
+       "within300": 0.064,
+       "within1000": 0.235,
+       "meanProfit": 0.7
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 111,
+       "within100": 0.445,
+       "within300": 0.889,
+       "within1000": 1,
+       "meanProfit": -0.1
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": null,
+       "within100": 0.039,
+       "within300": 0.229,
+       "within1000": 0.5,
+       "meanProfit": 0.6
+      }
+     }
+    },
+    {
+     "failsAt": 0,
+     "edgeAfter": -0.05,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0,
+       "medianTrades": 480,
+       "within100": 0.001,
+       "within300": 0.152,
+       "within1000": 0.94,
+       "meanProfit": -26.2
+      },
+      "FROM_START": {
+       "stoppedBefore": 0,
+       "medianTrades": 387,
+       "within100": 0.007,
+       "within300": 0.326,
+       "within1000": 0.951,
+       "meanProfit": -22.3
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0,
+       "medianTrades": 458,
+       "within100": 0.003,
+       "within300": 0.228,
+       "within1000": 0.904,
+       "meanProfit": -25.8
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0,
+       "medianTrades": null,
+       "within100": 0.036,
+       "within300": 0.152,
+       "within1000": 0.456,
+       "meanProfit": -37.7
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 80,
+       "within100": 0.623,
+       "within300": 0.975,
+       "within1000": 1,
+       "meanProfit": -5.2
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 287,
+       "within100": 0.091,
+       "within300": 0.524,
+       "within1000": 0.928,
+       "meanProfit": -18.9
+      }
+     }
+    },
+    {
+     "failsAt": 200,
+     "edgeAfter": 0,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0.00075,
+       "medianTrades": 874,
+       "within100": 0.008,
+       "within300": 0.09,
+       "within1000": 0.571,
+       "meanProfit": 0.9
+      },
+      "FROM_START": {
+       "stoppedBefore": 0.00525,
+       "medianTrades": null,
+       "within100": 0.023,
+       "within300": 0.113,
+       "within1000": 0.461,
+       "meanProfit": 0.8
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0.00225,
+       "medianTrades": null,
+       "within100": 0.015,
+       "within300": 0.113,
+       "within1000": 0.499,
+       "meanProfit": 0.9
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0.01725,
+       "medianTrades": null,
+       "within100": 0.026,
+       "within300": 0.079,
+       "within1000": 0.248,
+       "meanProfit": 0.6
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0.554,
+       "medianTrades": 93,
+       "within100": 0.53,
+       "within300": 0.906,
+       "within1000": 1,
+       "meanProfit": 0.1
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0.03825,
+       "medianTrades": null,
+       "within100": 0.043,
+       "within300": 0.134,
+       "within1000": 0.348,
+       "meanProfit": 0.5
+      }
+     }
+    },
+    {
+     "failsAt": 200,
+     "edgeAfter": -0.05,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0.00075,
+       "medianTrades": 413,
+       "within100": 0.02,
+       "within300": 0.277,
+       "within1000": 0.949,
+       "meanProfit": -23.3
+      },
+      "FROM_START": {
+       "stoppedBefore": 0.00675,
+       "medianTrades": 452,
+       "within100": 0.042,
+       "within300": 0.289,
+       "within1000": 0.897,
+       "meanProfit": -24.9
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0.0035,
+       "medianTrades": 400,
+       "within100": 0.038,
+       "within300": 0.327,
+       "within1000": 0.917,
+       "meanProfit": -23.6
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0.02125,
+       "medianTrades": null,
+       "within100": 0.05,
+       "within300": 0.16,
+       "within1000": 0.457,
+       "meanProfit": -37.7
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0.5555,
+       "medianTrades": 64,
+       "within100": 0.69,
+       "within300": 0.981,
+       "within1000": 1,
+       "meanProfit": -4.4
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0.04275,
+       "medianTrades": 476,
+       "within100": 0.074,
+       "within300": 0.315,
+       "within1000": 0.803,
+       "meanProfit": -26.6
+      }
+     }
+    }
+   ]
+  },
+  {
+   "edge": 0.05,
+   "cluster": {
+    "size": 5,
+    "rho": 0.5
+   },
+   "limits": {
+    "CUSUM": 87.32,
+    "FROM_START": 67.11,
+    "DRAWDOWN": 74.28,
+    "WINDOW50": 0.75
+   },
+   "falseAlarmWithin1000": {
+    "CUSUM": 0.098,
+    "FROM_START": 0.1,
+    "DRAWDOWN": 0.101,
+    "WINDOW50": 0.098,
+    "DRAWDOWN_8PCT": 1,
+    "LOSS_15PCT": 0.414
+   },
+   "failures": [
+    {
+     "failsAt": 0,
+     "edgeAfter": 0,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0,
+       "medianTrades": null,
+       "within100": 0,
+       "within300": 0.014,
+       "within1000": 0.307,
+       "meanProfit": 1.7
+      },
+      "FROM_START": {
+       "stoppedBefore": 0,
+       "medianTrades": null,
+       "within100": 0.001,
+       "within300": 0.039,
+       "within1000": 0.341,
+       "meanProfit": 1.6
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0,
+       "medianTrades": null,
+       "within100": 0,
+       "within300": 0.023,
+       "within1000": 0.295,
+       "meanProfit": 1.5
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0,
+       "medianTrades": null,
+       "within100": 0.012,
+       "within300": 0.047,
+       "within1000": 0.151,
+       "meanProfit": 1
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 61,
+       "within100": 0.727,
+       "within300": 0.987,
+       "within1000": 1,
+       "meanProfit": 1.9
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 388,
+       "within100": 0.193,
+       "within300": 0.441,
+       "within1000": 0.672,
+       "meanProfit": 2.7
+      }
+     }
+    },
+    {
+     "failsAt": 0,
+     "edgeAfter": -0.05,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0,
+       "medianTrades": 830,
+       "within100": 0,
+       "within300": 0.033,
+       "within1000": 0.626,
+       "meanProfit": -37.1
+      },
+      "FROM_START": {
+       "stoppedBefore": 0,
+       "medianTrades": 736,
+       "within100": 0.001,
+       "within300": 0.1,
+       "within1000": 0.669,
+       "meanProfit": -34.1
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0,
+       "medianTrades": 840,
+       "within100": 0,
+       "within300": 0.055,
+       "within1000": 0.6,
+       "meanProfit": -36.8
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0,
+       "medianTrades": null,
+       "within100": 0.019,
+       "within300": 0.072,
+       "within1000": 0.228,
+       "meanProfit": -43.5
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 53,
+       "within100": 0.792,
+       "within300": 0.995,
+       "within1000": 1,
+       "meanProfit": -1.3
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 206,
+       "within100": 0.277,
+       "within300": 0.624,
+       "within1000": 0.892,
+       "meanProfit": -15.5
+      }
+     }
+    },
+    {
+     "failsAt": 200,
+     "edgeAfter": 0,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0.00025,
+       "medianTrades": null,
+       "within100": 0.005,
+       "within300": 0.046,
+       "within1000": 0.359,
+       "meanProfit": 1.2
+      },
+      "FROM_START": {
+       "stoppedBefore": 0.00275,
+       "medianTrades": null,
+       "within100": 0.012,
+       "within300": 0.071,
+       "within1000": 0.323,
+       "meanProfit": 1.1
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0.0015,
+       "medianTrades": null,
+       "within100": 0.009,
+       "within300": 0.056,
+       "within1000": 0.332,
+       "meanProfit": 1.2
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0.01975,
+       "medianTrades": null,
+       "within100": 0.018,
+       "within300": 0.053,
+       "within1000": 0.153,
+       "meanProfit": 1.1
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0.89225,
+       "medianTrades": 49,
+       "within100": 0.773,
+       "within300": 0.986,
+       "within1000": 1,
+       "meanProfit": 1.2
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0.21825,
+       "medianTrades": null,
+       "within100": 0.112,
+       "within300": 0.262,
+       "within1000": 0.482,
+       "meanProfit": 1.3
+      }
+     }
+    },
+    {
+     "failsAt": 200,
+     "edgeAfter": -0.05,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0.0005,
+       "medianTrades": 712,
+       "within100": 0.009,
+       "within300": 0.095,
+       "within1000": 0.717,
+       "meanProfit": -35.9
+      },
+      "FROM_START": {
+       "stoppedBefore": 0.0045,
+       "medianTrades": 760,
+       "within100": 0.016,
+       "within300": 0.134,
+       "within1000": 0.643,
+       "meanProfit": -36
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0.00175,
+       "medianTrades": 734,
+       "within100": 0.014,
+       "within300": 0.114,
+       "within1000": 0.685,
+       "meanProfit": -36
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0.0175,
+       "medianTrades": null,
+       "within100": 0.021,
+       "within300": 0.073,
+       "within1000": 0.23,
+       "meanProfit": -46.5
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0.8905,
+       "medianTrades": 44,
+       "within100": 0.829,
+       "within300": 0.998,
+       "within1000": 1,
+       "meanProfit": -1.2
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0.24,
+       "medianTrades": 448,
+       "within100": 0.141,
+       "within300": 0.374,
+       "within1000": 0.762,
+       "meanProfit": -26.2
+      }
+     }
+    }
+   ]
+  },
+  {
+   "edge": 0.1,
+   "cluster": {
+    "size": 1,
+    "rho": 0
+   },
+   "limits": {
+    "CUSUM": 35.93,
+    "FROM_START": 21.98,
+    "DRAWDOWN": 24.73,
+    "WINDOW50": 0.36
+   },
+   "falseAlarmWithin1000": {
+    "CUSUM": 0.097,
+    "FROM_START": 0.097,
+    "DRAWDOWN": 0.106,
+    "WINDOW50": 0.111,
+    "DRAWDOWN_8PCT": 0.931,
+    "LOSS_15PCT": 0.018
+   },
+   "failures": [
+    {
+     "failsAt": 0,
+     "edgeAfter": 0,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0,
+       "medianTrades": 455,
+       "within100": 0.003,
+       "within300": 0.24,
+       "within1000": 0.904,
+       "meanProfit": -0.4
+      },
+      "FROM_START": {
+       "stoppedBefore": 0,
+       "medianTrades": 313,
+       "within100": 0.065,
+       "within300": 0.481,
+       "within1000": 0.915,
+       "meanProfit": -0.4
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0,
+       "medianTrades": 509,
+       "within100": 0.021,
+       "within300": 0.271,
+       "within1000": 0.802,
+       "meanProfit": -0.8
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0,
+       "medianTrades": null,
+       "within100": 0.046,
+       "within300": 0.159,
+       "within1000": 0.453,
+       "meanProfit": -0.6
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 113,
+       "within100": 0.449,
+       "within300": 0.89,
+       "within1000": 0.999,
+       "meanProfit": -0.1
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 884,
+       "within100": 0.04,
+       "within300": 0.24,
+       "within1000": 0.531,
+       "meanProfit": -0.7
+      }
+     }
+    },
+    {
+     "failsAt": 0,
+     "edgeAfter": -0.1,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0,
+       "medianTrades": 207,
+       "within100": 0.029,
+       "within300": 0.818,
+       "within1000": 1,
+       "meanProfit": -22.8
+      },
+      "FROM_START": {
+       "stoppedBefore": 0,
+       "medianTrades": 131,
+       "within100": 0.296,
+       "within300": 0.948,
+       "within1000": 1,
+       "meanProfit": -15.2
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0,
+       "medianTrades": 182,
+       "within100": 0.122,
+       "within300": 0.824,
+       "within1000": 1,
+       "meanProfit": -21.3
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0,
+       "medianTrades": 300,
+       "within100": 0.155,
+       "within300": 0.5,
+       "within1000": 0.909,
+       "meanProfit": -39.3
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 62,
+       "within100": 0.762,
+       "within300": 0.996,
+       "within1000": 1,
+       "meanProfit": -7.6
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 166,
+       "within100": 0.208,
+       "within300": 0.821,
+       "within1000": 0.999,
+       "meanProfit": -20.7
+      }
+     }
+    },
+    {
+     "failsAt": 200,
+     "edgeAfter": 0,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0.00325,
+       "medianTrades": 421,
+       "within100": 0.035,
+       "within300": 0.32,
+       "within1000": 0.912,
+       "meanProfit": 0.1
+      },
+      "FROM_START": {
+       "stoppedBefore": 0.025,
+       "medianTrades": 524,
+       "within100": 0.064,
+       "within300": 0.279,
+       "within1000": 0.797,
+       "meanProfit": 0.2
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0.01125,
+       "medianTrades": 495,
+       "within100": 0.056,
+       "within300": 0.303,
+       "within1000": 0.794,
+       "meanProfit": 0.1
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0.01675,
+       "medianTrades": null,
+       "within100": 0.053,
+       "within300": 0.161,
+       "within1000": 0.45,
+       "meanProfit": 0.3
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0.36775,
+       "medianTrades": 93,
+       "within100": 0.529,
+       "within300": 0.9,
+       "within1000": 1,
+       "meanProfit": -0.2
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0.00875,
+       "medianTrades": null,
+       "within100": 0.013,
+       "within300": 0.057,
+       "within1000": 0.221,
+       "meanProfit": 0.5
+      }
+     }
+    },
+    {
+     "failsAt": 200,
+     "edgeAfter": -0.1,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0.005,
+       "medianTrades": 181,
+       "within100": 0.129,
+       "within300": 0.863,
+       "within1000": 1,
+       "meanProfit": -19.4
+      },
+      "FROM_START": {
+       "stoppedBefore": 0.0335,
+       "medianTrades": 204,
+       "within100": 0.164,
+       "within300": 0.75,
+       "within1000": 1,
+       "meanProfit": -22.4
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0.01275,
+       "medianTrades": 166,
+       "within100": 0.214,
+       "within300": 0.839,
+       "within1000": 1,
+       "meanProfit": -19.1
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0.0185,
+       "medianTrades": 298,
+       "within100": 0.169,
+       "within300": 0.505,
+       "within1000": 0.92,
+       "meanProfit": -38.3
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0.3765,
+       "medianTrades": 52,
+       "within100": 0.787,
+       "within300": 0.997,
+       "within1000": 1,
+       "meanProfit": -6.5
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0.0125,
+       "medianTrades": 367,
+       "within100": 0.048,
+       "within300": 0.379,
+       "within1000": 0.975,
+       "meanProfit": -40.6
+      }
+     }
+    }
+   ]
+  },
+  {
+   "edge": 0.1,
+   "cluster": {
+    "size": 5,
+    "rho": 0.5
+   },
+   "limits": {
+    "CUSUM": 72.92,
+    "FROM_START": 52.3,
+    "DRAWDOWN": 55.62,
+    "WINDOW50": 0.7
+   },
+   "falseAlarmWithin1000": {
+    "CUSUM": 0.106,
+    "FROM_START": 0.096,
+    "DRAWDOWN": 0.108,
+    "WINDOW50": 0.108,
+    "DRAWDOWN_8PCT": 1,
+    "LOSS_15PCT": 0.212
+   },
+   "failures": [
+    {
+     "failsAt": 0,
+     "edgeAfter": 0,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0,
+       "medianTrades": 812,
+       "within100": 0,
+       "within300": 0.06,
+       "within1000": 0.617,
+       "meanProfit": 1.1
+      },
+      "FROM_START": {
+       "stoppedBefore": 0,
+       "medianTrades": 710,
+       "within100": 0.005,
+       "within300": 0.158,
+       "within1000": 0.637,
+       "meanProfit": 1.1
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0,
+       "medianTrades": 939,
+       "within100": 0.002,
+       "within300": 0.093,
+       "within1000": 0.528,
+       "meanProfit": 1.3
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0,
+       "medianTrades": null,
+       "within100": 0.014,
+       "within300": 0.067,
+       "within1000": 0.233,
+       "meanProfit": 0.9
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 60,
+       "within100": 0.722,
+       "within300": 0.987,
+       "within1000": 1,
+       "meanProfit": 1.7
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 372,
+       "within100": 0.193,
+       "within300": 0.456,
+       "within1000": 0.681,
+       "meanProfit": 1.4
+      }
+     }
+    },
+    {
+     "failsAt": 0,
+     "edgeAfter": -0.1,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0,
+       "medianTrades": 407,
+       "within100": 0.002,
+       "within300": 0.255,
+       "within1000": 0.978,
+       "meanProfit": -42.8
+      },
+      "FROM_START": {
+       "stoppedBefore": 0,
+       "medianTrades": 314,
+       "within100": 0.017,
+       "within300": 0.471,
+       "within1000": 0.983,
+       "meanProfit": -34.5
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0,
+       "medianTrades": 393,
+       "within100": 0.008,
+       "within300": 0.329,
+       "within1000": 0.954,
+       "meanProfit": -42.8
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0,
+       "medianTrades": null,
+       "within100": 0.037,
+       "within300": 0.148,
+       "within1000": 0.455,
+       "meanProfit": -75.2
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 45,
+       "within100": 0.861,
+       "within300": 0.998,
+       "within1000": 1,
+       "meanProfit": -4.1
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 141,
+       "within100": 0.361,
+       "within300": 0.774,
+       "within1000": 0.981,
+       "meanProfit": -20.1
+      }
+     }
+    },
+    {
+     "failsAt": 200,
+     "edgeAfter": 0,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0.00225,
+       "medianTrades": 740,
+       "within100": 0.013,
+       "within300": 0.118,
+       "within1000": 0.656,
+       "meanProfit": 2.3
+      },
+      "FROM_START": {
+       "stoppedBefore": 0.01075,
+       "medianTrades": 891,
+       "within100": 0.033,
+       "within300": 0.143,
+       "within1000": 0.547,
+       "meanProfit": 1.7
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0.0055,
+       "medianTrades": 881,
+       "within100": 0.023,
+       "within300": 0.131,
+       "within1000": 0.559,
+       "meanProfit": 2.4
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0.01925,
+       "medianTrades": null,
+       "within100": 0.022,
+       "within300": 0.07,
+       "within1000": 0.234,
+       "meanProfit": 1.9
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0.8395,
+       "medianTrades": 50,
+       "within100": 0.766,
+       "within300": 0.981,
+       "within1000": 1,
+       "meanProfit": 1.6
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0.14775,
+       "medianTrades": null,
+       "within100": 0.06,
+       "within300": 0.175,
+       "within1000": 0.407,
+       "meanProfit": 1.6
+      }
+     }
+    },
+    {
+     "failsAt": 200,
+     "edgeAfter": -0.1,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0.0035,
+       "medianTrades": 349,
+       "within100": 0.029,
+       "within300": 0.398,
+       "within1000": 0.976,
+       "meanProfit": -37.4
+      },
+      "FROM_START": {
+       "stoppedBefore": 0.013,
+       "medianTrades": 370,
+       "within100": 0.056,
+       "within300": 0.381,
+       "within1000": 0.949,
+       "meanProfit": -40.9
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0.00975,
+       "medianTrades": 341,
+       "within100": 0.054,
+       "within300": 0.426,
+       "within1000": 0.953,
+       "meanProfit": -38.3
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0.022,
+       "medianTrades": null,
+       "within100": 0.052,
+       "within300": 0.164,
+       "within1000": 0.45,
+       "meanProfit": -74.2
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0.83075,
+       "medianTrades": 40,
+       "within100": 0.894,
+       "within300": 1,
+       "within1000": 1,
+       "meanProfit": -3
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0.13575,
+       "medianTrades": 349,
+       "within100": 0.119,
+       "within300": 0.442,
+       "within1000": 0.892,
+       "meanProfit": -41.5
+      }
+     }
+    }
+   ]
+  },
+  {
+   "edge": 0.2,
+   "cluster": {
+    "size": 1,
+    "rho": 0
+   },
+   "limits": {
+    "CUSUM": 24.86,
+    "FROM_START": 10.79,
+    "DRAWDOWN": 16.2,
+    "WINDOW50": 0.26
+   },
+   "falseAlarmWithin1000": {
+    "CUSUM": 0.102,
+    "FROM_START": 0.098,
+    "DRAWDOWN": 0.106,
+    "WINDOW50": 0.104,
+    "DRAWDOWN_8PCT": 0.543,
+    "LOSS_15PCT": 0.001
+   },
+   "failures": [
+    {
+     "failsAt": 0,
+     "edgeAfter": 0,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0,
+       "medianTrades": 183,
+       "within100": 0.119,
+       "within300": 0.812,
+       "within1000": 1,
+       "meanProfit": -0.1
+      },
+      "FROM_START": {
+       "stoppedBefore": 0,
+       "medianTrades": 80,
+       "within100": 0.598,
+       "within300": 0.942,
+       "within1000": 1,
+       "meanProfit": 0
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0,
+       "medianTrades": 240,
+       "within100": 0.156,
+       "within300": 0.608,
+       "within1000": 0.975,
+       "meanProfit": -0.1
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0,
+       "medianTrades": 312,
+       "within100": 0.154,
+       "within300": 0.485,
+       "within1000": 0.906,
+       "meanProfit": 0.1
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 113,
+       "within100": 0.452,
+       "within300": 0.891,
+       "within1000": 1,
+       "meanProfit": -0.1
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 963,
+       "within100": 0.034,
+       "within300": 0.229,
+       "within1000": 0.506,
+       "meanProfit": 0
+      }
+     }
+    },
+    {
+     "failsAt": 0,
+     "edgeAfter": -0.2,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0,
+       "medianTrades": 77,
+       "within100": 0.785,
+       "within300": 1,
+       "within1000": 1,
+       "meanProfit": -16.4
+      },
+      "FROM_START": {
+       "stoppedBefore": 0,
+       "medianTrades": 34,
+       "within100": 0.985,
+       "within300": 1,
+       "within1000": 1,
+       "meanProfit": -7.7
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0,
+       "medianTrades": 67,
+       "within100": 0.803,
+       "within300": 1,
+       "within1000": 1,
+       "meanProfit": -15.1
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0,
+       "medianTrades": 63,
+       "within100": 0.746,
+       "within300": 0.994,
+       "within1000": 1,
+       "meanProfit": -16.9
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 42,
+       "within100": 0.95,
+       "within300": 1,
+       "within1000": 1,
+       "meanProfit": -9.6
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 94,
+       "within100": 0.563,
+       "within300": 0.993,
+       "within1000": 1,
+       "meanProfit": -20.7
+      }
+     }
+    },
+    {
+     "failsAt": 200,
+     "edgeAfter": 0,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0.008,
+       "medianTrades": 164,
+       "within100": 0.215,
+       "within300": 0.845,
+       "within1000": 1,
+       "meanProfit": 0
+      },
+      "FROM_START": {
+       "stoppedBefore": 0.08525,
+       "medianTrades": 286,
+       "within100": 0.102,
+       "within300": 0.531,
+       "within1000": 0.985,
+       "meanProfit": 0.3
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0.017,
+       "medianTrades": 227,
+       "within100": 0.181,
+       "within300": 0.621,
+       "within1000": 0.971,
+       "meanProfit": 0
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0.01575,
+       "medianTrades": 308,
+       "within100": 0.171,
+       "within300": 0.49,
+       "within1000": 0.908,
+       "meanProfit": 0
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0.135,
+       "medianTrades": 106,
+       "within100": 0.482,
+       "within300": 0.892,
+       "within1000": 1,
+       "meanProfit": 0
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0.00025,
+       "medianTrades": null,
+       "within100": 0,
+       "within300": 0.009,
+       "within1000": 0.088,
+       "meanProfit": -0.4
+      }
+     }
+    },
+    {
+     "failsAt": 200,
+     "edgeAfter": -0.2,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0.00775,
+       "medianTrades": 67,
+       "within100": 0.848,
+       "within300": 1,
+       "within1000": 1,
+       "meanProfit": -14.2
+      },
+      "FROM_START": {
+       "stoppedBefore": 0.07725,
+       "medianTrades": 104,
+       "within100": 0.474,
+       "within300": 0.998,
+       "within1000": 1,
+       "meanProfit": -22.2
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0.0175,
+       "medianTrades": 62,
+       "within100": 0.827,
+       "within300": 1,
+       "within1000": 1,
+       "meanProfit": -14
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0.0175,
+       "medianTrades": 58,
+       "within100": 0.76,
+       "within300": 0.993,
+       "within1000": 1,
+       "meanProfit": -15.5
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0.12875,
+       "medianTrades": 37,
+       "within100": 0.957,
+       "within300": 1,
+       "within1000": 1,
+       "meanProfit": -8.6
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0.0005,
+       "medianTrades": 293,
+       "within100": 0.014,
+       "within300": 0.526,
+       "within1000": 1,
+       "meanProfit": -60.9
+      }
+     }
+    }
+   ]
+  },
+  {
+   "edge": 0.2,
+   "cluster": {
+    "size": 5,
+    "rho": 0.5
+   },
+   "limits": {
+    "CUSUM": 57.31,
+    "FROM_START": 31.68,
+    "DRAWDOWN": 38.95,
+    "WINDOW50": 0.6
+   },
+   "falseAlarmWithin1000": {
+    "CUSUM": 0.097,
+    "FROM_START": 0.097,
+    "DRAWDOWN": 0.098,
+    "WINDOW50": 0.107,
+    "DRAWDOWN_8PCT": 0.998,
+    "LOSS_15PCT": 0.047
+   },
+   "failures": [
+    {
+     "failsAt": 0,
+     "edgeAfter": 0,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0,
+       "medianTrades": 413,
+       "within100": 0.007,
+       "within300": 0.297,
+       "within1000": 0.948,
+       "meanProfit": 1.9
+      },
+      "FROM_START": {
+       "stoppedBefore": 0,
+       "medianTrades": 243,
+       "within100": 0.133,
+       "within300": 0.601,
+       "within1000": 0.954,
+       "meanProfit": 1.7
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0,
+       "medianTrades": 500,
+       "within100": 0.028,
+       "within300": 0.278,
+       "within1000": 0.813,
+       "meanProfit": 1.7
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0,
+       "medianTrades": null,
+       "within100": 0.039,
+       "within300": 0.147,
+       "within1000": 0.438,
+       "meanProfit": 1
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 60,
+       "within100": 0.728,
+       "within300": 0.987,
+       "within1000": 1,
+       "meanProfit": 1.6
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 395,
+       "within100": 0.189,
+       "within300": 0.441,
+       "within1000": 0.674,
+       "meanProfit": 1.7
+      }
+     }
+    },
+    {
+     "failsAt": 0,
+     "edgeAfter": -0.2,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0,
+       "medianTrades": 175,
+       "within100": 0.068,
+       "within300": 0.916,
+       "within1000": 1,
+       "meanProfit": -36.1
+      },
+      "FROM_START": {
+       "stoppedBefore": 0,
+       "medianTrades": 99,
+       "within100": 0.513,
+       "within300": 0.982,
+       "within1000": 1,
+       "meanProfit": -21.1
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0,
+       "medianTrades": 156,
+       "within100": 0.185,
+       "within300": 0.885,
+       "within1000": 1,
+       "meanProfit": -34.2
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0,
+       "medianTrades": 266,
+       "within100": 0.187,
+       "within300": 0.545,
+       "within1000": 0.941,
+       "meanProfit": -68.8
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 34,
+       "within100": 0.946,
+       "within300": 1,
+       "within1000": 1,
+       "meanProfit": -7.1
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0,
+       "medianTrades": 85,
+       "within100": 0.587,
+       "within300": 0.95,
+       "within1000": 1,
+       "meanProfit": -20.7
+      }
+     }
+    },
+    {
+     "failsAt": 200,
+     "edgeAfter": 0,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0.005,
+       "medianTrades": 354,
+       "within100": 0.048,
+       "within300": 0.404,
+       "within1000": 0.956,
+       "meanProfit": 1
+      },
+      "FROM_START": {
+       "stoppedBefore": 0.044,
+       "medianTrades": 430,
+       "within100": 0.073,
+       "within300": 0.353,
+       "within1000": 0.857,
+       "meanProfit": 1.4
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0.01275,
+       "medianTrades": 452,
+       "within100": 0.063,
+       "within300": 0.33,
+       "within1000": 0.827,
+       "meanProfit": 0.8
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0.0195,
+       "medianTrades": null,
+       "within100": 0.049,
+       "within300": 0.158,
+       "within1000": 0.466,
+       "meanProfit": 0.1
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0.67975,
+       "medianTrades": 51,
+       "within100": 0.767,
+       "within300": 0.985,
+       "within1000": 1,
+       "meanProfit": 1.9
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0.05,
+       "medianTrades": null,
+       "within100": 0.021,
+       "within300": 0.087,
+       "within1000": 0.284,
+       "meanProfit": -0.2
+      }
+     }
+    },
+    {
+     "failsAt": 200,
+     "edgeAfter": -0.2,
+     "rules": {
+      "CUSUM": {
+       "stoppedBefore": 0.00675,
+       "medianTrades": 155,
+       "within100": 0.19,
+       "within300": 0.945,
+       "within1000": 1,
+       "meanProfit": -31.1
+      },
+      "FROM_START": {
+       "stoppedBefore": 0.04225,
+       "medianTrades": 174,
+       "within100": 0.229,
+       "within300": 0.857,
+       "within1000": 1,
+       "meanProfit": -35.7
+      },
+      "DRAWDOWN": {
+       "stoppedBefore": 0.01475,
+       "medianTrades": 145,
+       "within100": 0.266,
+       "within300": 0.905,
+       "within1000": 1,
+       "meanProfit": -31.2
+      },
+      "WINDOW50": {
+       "stoppedBefore": 0.019,
+       "medianTrades": 278,
+       "within100": 0.19,
+       "within300": 0.532,
+       "within1000": 0.937,
+       "meanProfit": -69
+      },
+      "DRAWDOWN_8PCT": {
+       "stoppedBefore": 0.66525,
+       "medianTrades": 30,
+       "within100": 0.964,
+       "within300": 1,
+       "within1000": 1,
+       "meanProfit": -5.8
+      },
+      "LOSS_15PCT": {
+       "stoppedBefore": 0.04625,
+       "medianTrades": 294,
+       "within100": 0.077,
+       "within300": 0.513,
+       "within1000": 0.992,
+       "meanProfit": -62.7
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

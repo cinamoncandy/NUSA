@@ -1,0 +1,219 @@
+{
+ "schemaVersion": 1,
+ "id": "OFT_SURGE_PULLBACK_DISCOVERY_20261228",
+ "window": [
+  "2026-08-03T00:00:00.000Z",
+  "2026-09-28T00:00:00.000Z"
+ ],
+ "markets": 303,
+ "marketsWithData": 277,
+ "minuteBars": 3296160,
+ "dataSha256": "60f61fe52ff90363136e7fe1346af4166cd053f9d032b150cdfb60273e6725ad",
+ "costsRoundTripBp": {
+  "feesOnly": 10,
+  "base": 30,
+  "stress": 50
+ },
+ "settings": [
+  {
+   "id": "P1",
+   "surgeBars": 4,
+   "minSurge": 0.03,
+   "verdict": "NO_EDGE_AFTER_COST",
+   "marketsTraded": 220,
+   "unpriced": 0,
+   "oft": {
+    "trades": 1375,
+    "perWeek": 171.9,
+    "tradeDays": 56,
+    "breakEvenRoundTripBp": -49.34,
+    "medianGrossBp": -103.95,
+    "halfAGrossBp": -30.58,
+    "halfBGrossBp": -59.15,
+    "netBp": {
+     "feesOnly": -59.34,
+     "base": -79.34,
+     "stress": -99.34
+    },
+    "winShareBase": 0.295,
+    "netBaseWithoutBest5DaysBp": -86.67,
+    "worstBp": -1762.61,
+    "exits": {
+     "TARGET": 166,
+     "TIME": 498,
+     "STOP": 711
+    },
+    "medianRiskBp": 170.9,
+    "pBase": 1
+   },
+   "chase": {
+    "trades": 4474,
+    "perWeek": 559.3,
+    "tradeDays": 56,
+    "breakEvenRoundTripBp": -17.91,
+    "medianGrossBp": -67.57,
+    "halfAGrossBp": 1.3,
+    "halfBGrossBp": -28.32,
+    "netBp": {
+     "feesOnly": -27.91,
+     "base": -47.91,
+     "stress": -67.91
+    },
+    "winShareBase": 0.358,
+    "netBaseWithoutBest5DaysBp": -59.35,
+    "worstBp": -4852.69,
+    "pBase": 1
+   }
+  },
+  {
+   "id": "P2",
+   "surgeBars": 4,
+   "minSurge": 0.05,
+   "verdict": "NO_EDGE_AFTER_COST",
+   "marketsTraded": 160,
+   "unpriced": 0,
+   "oft": {
+    "trades": 468,
+    "perWeek": 58.5,
+    "tradeDays": 51,
+    "breakEvenRoundTripBp": -75.25,
+    "medianGrossBp": -124.38,
+    "halfAGrossBp": -43.02,
+    "halfBGrossBp": -95.39,
+    "netBp": {
+     "feesOnly": -85.25,
+     "base": -105.25,
+     "stress": -125.25
+    },
+    "winShareBase": 0.306,
+    "netBaseWithoutBest5DaysBp": -125.94,
+    "worstBp": -1762.61,
+    "exits": {
+     "TIME": 190,
+     "STOP": 225,
+     "TARGET": 53
+    },
+    "medianRiskBp": 227,
+    "pBase": 1
+   },
+   "chase": {
+    "trades": 1439,
+    "perWeek": 179.9,
+    "tradeDays": 56,
+    "breakEvenRoundTripBp": -22.74,
+    "medianGrossBp": -80.65,
+    "halfAGrossBp": 12.61,
+    "halfBGrossBp": -43.28,
+    "netBp": {
+     "feesOnly": -32.74,
+     "base": -52.74,
+     "stress": -72.74
+    },
+    "winShareBase": 0.397,
+    "netBaseWithoutBest5DaysBp": -77.77,
+    "worstBp": -1729.21,
+    "pBase": 1
+   }
+  },
+  {
+   "id": "P3",
+   "surgeBars": 10,
+   "minSurge": 0.03,
+   "verdict": "NO_EDGE_AFTER_COST",
+   "marketsTraded": 241,
+   "unpriced": 1,
+   "oft": {
+    "trades": 2791,
+    "perWeek": 348.9,
+    "tradeDays": 56,
+    "breakEvenRoundTripBp": -35.87,
+    "medianGrossBp": -81.05,
+    "halfAGrossBp": -31.74,
+    "halfBGrossBp": -37.96,
+    "netBp": {
+     "feesOnly": -45.87,
+     "base": -65.87,
+     "stress": -85.87
+    },
+    "winShareBase": 0.297,
+    "netBaseWithoutBest5DaysBp": -69.24,
+    "worstBp": -1960,
+    "exits": {
+     "TIME": 977,
+     "STOP": 1481,
+     "TARGET": 333
+    },
+    "medianRiskBp": 142,
+    "pBase": 1
+   },
+   "chase": {
+    "trades": 7501,
+    "perWeek": 937.6,
+    "tradeDays": 56,
+    "breakEvenRoundTripBp": -20.97,
+    "medianGrossBp": -54.25,
+    "halfAGrossBp": -14.56,
+    "halfBGrossBp": -24.46,
+    "netBp": {
+     "feesOnly": -30.97,
+     "base": -50.97,
+     "stress": -70.97
+    },
+    "winShareBase": 0.353,
+    "netBaseWithoutBest5DaysBp": -53.61,
+    "worstBp": -4852.69,
+    "pBase": 1
+   }
+  },
+  {
+   "id": "P4",
+   "surgeBars": 10,
+   "minSurge": 0.05,
+   "verdict": "NO_EDGE_AFTER_COST",
+   "marketsTraded": 187,
+   "unpriced": 0,
+   "oft": {
+    "trades": 1011,
+    "perWeek": 126.4,
+    "tradeDays": 56,
+    "breakEvenRoundTripBp": -49.67,
+    "medianGrossBp": -107.91,
+    "halfAGrossBp": -39.22,
+    "halfBGrossBp": -55.03,
+    "netBp": {
+     "feesOnly": -59.67,
+     "base": -79.67,
+     "stress": -99.67
+    },
+    "winShareBase": 0.313,
+    "netBaseWithoutBest5DaysBp": -87.19,
+    "worstBp": -1960,
+    "exits": {
+     "TIME": 366,
+     "TARGET": 129,
+     "STOP": 516
+    },
+    "medianRiskBp": 183.2,
+    "pBase": 1
+   },
+   "chase": {
+    "trades": 2431,
+    "perWeek": 303.9,
+    "tradeDays": 56,
+    "breakEvenRoundTripBp": -29.92,
+    "medianGrossBp": -79.58,
+    "halfAGrossBp": -11.27,
+    "halfBGrossBp": -39.6,
+    "netBp": {
+     "feesOnly": -39.92,
+     "base": -59.92,
+     "stress": -79.92
+    },
+    "winShareBase": 0.377,
+    "netBaseWithoutBest5DaysBp": -72.01,
+    "worstBp": -4514.44,
+    "pBase": 1
+   }
+  }
+ ]
+}
