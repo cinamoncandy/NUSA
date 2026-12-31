@@ -1,0 +1,29 @@
+id: WO-EXEC-20261230-SPOT-ORDER-FEASIBILITY
+title: "Say whether a spot decision can be ordered, and whether what it buys can be sold again"
+status: READY_FOR_REVIEW
+priority: P1
+owner: nusa-development
+base_branch: main
+base_sha: 38fb0a6878a478e5284d3d300f276ee02e2c8ec6
+authority_impact: none
+owner_approval: "2026-12-30: OWNER directive for live-trading preparation (strategy, order conditions, market-data validity, costs, scenarios). It authorises development and tests, not orders, activation, release or a change of limits."
+scope:
+  - apps/execution/src/spot-order-feasibility.ts
+  - apps/execution/src/index.ts (one export)
+  - tests/spot-order-feasibility.test.js
+  - docs/LIVE_GAP_ASSESSMENT_20261031.md (updated in place, now the backlog)
+exclusions:
+  - No caller. Wiring belongs to CORE and needs its own work order, review and owner approval.
+  - cloudPaperExecutionBoundary.ts, tradePermissionEngine.ts, paper risk-state files and live*.ts are untouched.
+  - No threshold, limit, gate or default is chosen. The caller states every maximum age and every blocking caution flag.
+change: "A pure function shapes a KRW spot order (tick by price band, size with the fee, minimum total after rounding) or blocks with a reason. A buy is blocked when the position could not be sold at the stop, when the market is under a warning, or when trading ends before the planned exit. Sells stay open under warnings; a partial sell may not strand a remainder. Stale, future, unknown or mismatched facts block both sides."
+evidence:
+  - "Tick bands re-read on the official page on 2026-12-30: unchanged. They agree with the exchange's published tick in 253 of 253 checked markets (the 56 markets of a blinded study were left out)."
+  - "The quantity step is not published in the pages read. It is a required input, and null blocks every order."
+verification:
+  - 16 tests, including 5 abnormal-market sequences and 4000 random orders cross-checked with the existing validateExchangeConstraints and sold again at their stop
+  - 16 of 16 deliberate faults in the compiled function are caught by the tests
+  - full tsc, type-safety audit, preflight
+independent_review: PENDING
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function, no network, no clock, no order."
+next: "Independent review with the owner's yes. Then CORE decides where it is called (LIVE_GAP_ASSESSMENT, needs of CORE)."
