@@ -1,0 +1,233 @@
+{
+ "schemaVersion": 1,
+ "id": "OFT_FAILURE_BREAKDOWN_20261229",
+ "postHoc": true,
+ "note": "Written after the result was known. Describes the losses; no slice is evidence for a setting.",
+ "window": ["2026-08-03T00:00:00.000Z", "2026-09-28T00:00:00.000Z"],
+ "slicesPerSetting": 7,
+ "settings": [
+  {
+   "id": "P1",
+   "all": {"trades": 1375, "days": 56, "grossBp": -49.3, "low95Bp": -66.9, "high95Bp": -32, "netBaseBp": -79.3},
+   "chase": {"trades": 4474, "days": 56, "grossBp": -17.9, "low95Bp": -32.8, "high95Bp": -2.7, "netBaseBp": -47.9},
+   "pullbackMinusChase": {"differenceBp": -31.4, "low95Bp": -50.2, "high95Bp": -11.7},
+   "cuts": {
+    "week": {
+     "week 1": {"trades": 52, "days": 7, "grossBp": -10.1, "low95Bp": -58.3, "high95Bp": 40.8, "netBaseBp": -40.1},
+     "week 2": {"trades": 77, "days": 7, "grossBp": -42.4, "low95Bp": -98.4, "high95Bp": 15.3, "netBaseBp": -72.4},
+     "week 3": {"trades": 196, "days": 7, "grossBp": -30.4, "low95Bp": -92.2, "high95Bp": 7.1, "netBaseBp": -60.4},
+     "week 4": {"trades": 147, "days": 7, "grossBp": -31.9, "low95Bp": -113.4, "high95Bp": 37.2, "netBaseBp": -61.9},
+     "week 5": {"trades": 180, "days": 7, "grossBp": -48.9, "low95Bp": -117.2, "high95Bp": -1.4, "netBaseBp": -78.9},
+     "week 6": {"trades": 284, "days": 7, "grossBp": -65.2, "low95Bp": -86, "high95Bp": -42, "netBaseBp": -95.2},
+     "week 7": {"trades": 274, "days": 7, "grossBp": -88.1, "low95Bp": -115.8, "high95Bp": -59.9, "netBaseBp": -118.1},
+     "week 8": {"trades": 165, "days": 7, "grossBp": -11.8, "low95Bp": -34.2, "high95Bp": 9.4, "netBaseBp": -41.8}
+    },
+    "btc24h": {
+     "BTC down more than 1% in 24 h": {"trades": 218, "days": 23, "grossBp": -57.9, "low95Bp": -97.8, "high95Bp": -23.9, "netBaseBp": -87.9},
+     "BTC up more than 1% in 24 h": {"trades": 400, "days": 25, "grossBp": -60.1, "low95Bp": -110.7, "high95Bp": -30.3, "netBaseBp": -90.1},
+     "BTC within 1%": {"trades": 757, "days": 53, "grossBp": -41.2, "low95Bp": -64, "high95Bp": -15.6, "netBaseBp": -71.2}
+    },
+    "kstTime": {
+     "00-06 KST": {"trades": 147, "days": 41, "grossBp": -83.1, "low95Bp": -132.2, "high95Bp": -31.2, "netBaseBp": -113.1},
+     "06-12 KST": {"trades": 486, "days": 55, "grossBp": -40.1, "low95Bp": -72.6, "high95Bp": -8.3, "netBaseBp": -70.1},
+     "12-18 KST": {"trades": 406, "days": 48, "grossBp": -16.9, "low95Bp": -47.2, "high95Bp": 7.8, "netBaseBp": -46.9},
+     "18-24 KST": {"trades": 336, "days": 50, "grossBp": -87.1, "low95Bp": -117.6, "high95Bp": -51.8, "netBaseBp": -117.1}
+    },
+    "priceStep": {
+     "step 5-20 bp": {"trades": 765, "days": 56, "grossBp": -53, "low95Bp": -73, "high95Bp": -33.1, "netBaseBp": -83},
+     "step over 20 bp": {"trades": 515, "days": 55, "grossBp": -48.7, "low95Bp": -72.7, "high95Bp": -23.5, "netBaseBp": -78.7},
+     "step under 5 bp": {"trades": 95, "days": 27, "grossBp": -22.9, "low95Bp": -81.4, "high95Bp": 34.6, "netBaseBp": -52.9}
+    },
+    "surge": {
+     "surge 3-5%": {"trades": 1008, "days": 56, "grossBp": -33.2, "low95Bp": -54.1, "high95Bp": -12, "netBaseBp": -63.2},
+     "surge 5-10%": {"trades": 327, "days": 51, "grossBp": -96.2, "low95Bp": -143.5, "high95Bp": -58.3, "netBaseBp": -126.2},
+     "surge over 10%": {"trades": 40, "days": 22, "grossBp": -73.2, "low95Bp": -298.9, "high95Bp": 102.6, "netBaseBp": -103.2}
+    },
+    "sameDay": {
+     "first of its market that day": {"trades": 712, "days": 56, "grossBp": -29.7, "low95Bp": -55, "high95Bp": -3.7, "netBaseBp": -59.7},
+     "later one that day": {"trades": 663, "days": 53, "grossBp": -70.4, "low95Bp": -100.4, "high95Bp": -43.2, "netBaseBp": -100.4}
+    },
+    "exit": {
+     "STOP": {"trades": 711, "days": 55, "grossBp": -243.6, "low95Bp": -265.4, "high95Bp": -221.3, "netBaseBp": -273.6},
+     "TARGET": {"trades": 166, "days": 46, "grossBp": 538.9, "low95Bp": 469, "high95Bp": 616.7, "netBaseBp": 508.9},
+     "TIME": {"trades": 498, "days": 56, "grossBp": 31.9, "low95Bp": 10, "high95Bp": 53.8, "netBaseBp": 1.9}
+    }
+   },
+   "cost": {"0bp": -49.3, "10bp": -59.3, "30bp": -79.3, "50bp": -99.3},
+   "fill": {"nextMinuteTradedShare": 0.998, "entryAboveSignalBp": -3.8, "medianStepBp": 14.8},
+   "concentration": {"markets": 220, "losingMarkets": 140, "tenBusiestMarketsShare": 0.265},
+   "unseenMarkets": {
+    "5 markets": {"trades": 31, "meanNeededForZeroBp": 2187, "meanNeededForBaseCostBp": 3547},
+    "10 markets": {"trades": 63, "meanNeededForZeroBp": 1076, "meanNeededForBaseCostBp": 1761},
+    "26 markets": {"trades": 163, "meanNeededForZeroBp": 416, "meanNeededForBaseCostBp": 699}
+   }
+  },
+  {
+   "id": "P2",
+   "all": {"trades": 468, "days": 51, "grossBp": -75.3, "low95Bp": -117.2, "high95Bp": -39.2, "netBaseBp": -105.3},
+   "chase": {"trades": 1439, "days": 56, "grossBp": -22.7, "low95Bp": -53.5, "high95Bp": 3.9, "netBaseBp": -52.7},
+   "pullbackMinusChase": {"differenceBp": -52.5, "low95Bp": -83.3, "high95Bp": -23.5},
+   "cuts": {
+    "week": {
+     "week 1": {"trades": 9, "days": 3, "grossBp": 72.8, "low95Bp": -114.7, "high95Bp": 196.8, "netBaseBp": 42.8},
+     "week 2": {"trades": 27, "days": 6, "grossBp": -122.3, "low95Bp": -307.8, "high95Bp": 93.9, "netBaseBp": -152.3},
+     "week 3": {"trades": 101, "days": 7, "grossBp": -29.4, "low95Bp": -163.6, "high95Bp": 37.3, "netBaseBp": -59.4},
+     "week 4": {"trades": 43, "days": 7, "grossBp": -49.5, "low95Bp": -188.4, "high95Bp": 83.4, "netBaseBp": -79.5},
+     "week 5": {"trades": 57, "days": 7, "grossBp": -77, "low95Bp": -177.2, "high95Bp": 56.9, "netBaseBp": -107},
+     "week 6": {"trades": 90, "days": 7, "grossBp": -90.9, "low95Bp": -133.6, "high95Bp": -54, "netBaseBp": -120.9},
+     "week 7": {"trades": 89, "days": 7, "grossBp": -127.8, "low95Bp": -209.8, "high95Bp": -25.6, "netBaseBp": -157.8},
+     "week 8": {"trades": 52, "days": 7, "grossBp": -68, "low95Bp": -93.9, "high95Bp": -28.7, "netBaseBp": -98}
+    },
+    "btc24h": {
+     "BTC down more than 1% in 24 h": {"trades": 63, "days": 17, "grossBp": -58, "low95Bp": -148, "high95Bp": 30.3, "netBaseBp": -88},
+     "BTC up more than 1% in 24 h": {"trades": 171, "days": 22, "grossBp": -77.7, "low95Bp": -178.1, "high95Bp": -36.3, "netBaseBp": -107.7},
+     "BTC within 1%": {"trades": 234, "days": 44, "grossBp": -78.1, "low95Bp": -125.5, "high95Bp": -21.6, "netBaseBp": -108.1}
+    },
+    "kstTime": {
+     "00-06 KST": {"trades": 44, "days": 22, "grossBp": -119.8, "low95Bp": -254.6, "high95Bp": -7.2, "netBaseBp": -149.8},
+     "06-12 KST": {"trades": 152, "days": 45, "grossBp": -87.4, "low95Bp": -149.1, "high95Bp": -20.9, "netBaseBp": -117.4},
+     "12-18 KST": {"trades": 163, "days": 32, "grossBp": -37.8, "low95Bp": -114.3, "high95Bp": 0.3, "netBaseBp": -67.8},
+     "18-24 KST": {"trades": 109, "days": 37, "grossBp": -96.2, "low95Bp": -168.1, "high95Bp": -15.7, "netBaseBp": -126.2}
+    },
+    "priceStep": {
+     "step 5-20 bp": {"trades": 266, "days": 48, "grossBp": -88.2, "low95Bp": -131.6, "high95Bp": -52, "netBaseBp": -118.2},
+     "step over 20 bp": {"trades": 167, "days": 45, "grossBp": -66.7, "low95Bp": -129.2, "high95Bp": 2.8, "netBaseBp": -96.7},
+     "step under 5 bp": {"trades": 35, "days": 14, "grossBp": -17.3, "low95Bp": -159.4, "high95Bp": 105.6, "netBaseBp": -47.3}
+    },
+    "surge": {
+     "surge 5-10%": {"trades": 419, "days": 51, "grossBp": -75.9, "low95Bp": -109.6, "high95Bp": -43.9, "netBaseBp": -105.9},
+     "surge over 10%": {"trades": 49, "days": 27, "grossBp": -69.4, "low95Bp": -265.1, "high95Bp": 80.2, "netBaseBp": -99.4}
+    },
+    "sameDay": {
+     "first of its market that day": {"trades": 331, "days": 51, "grossBp": -58.9, "low95Bp": -114.1, "high95Bp": -9.2, "netBaseBp": -88.9},
+     "later one that day": {"trades": 137, "days": 39, "grossBp": -114.8, "low95Bp": -192.8, "high95Bp": -44.7, "netBaseBp": -144.8}
+    },
+    "exit": {
+     "STOP": {"trades": 225, "days": 47, "grossBp": -316.6, "low95Bp": -357.1, "high95Bp": -274.7, "netBaseBp": -346.6},
+     "TARGET": {"trades": 53, "days": 27, "grossBp": 639.1, "low95Bp": 536.5, "high95Bp": 738.3, "netBaseBp": 609.1},
+     "TIME": {"trades": 190, "days": 46, "grossBp": 11.3, "low95Bp": -27.3, "high95Bp": 50.7, "netBaseBp": -18.7}
+    }
+   },
+   "cost": {"0bp": -75.3, "10bp": -85.3, "30bp": -105.3, "50bp": -125.3},
+   "fill": {"nextMinuteTradedShare": 0.996, "entryAboveSignalBp": -2.7, "medianStepBp": 14.3},
+   "concentration": {"markets": 160, "losingMarkets": 96, "tenBusiestMarketsShare": 0.286},
+   "unseenMarkets": {
+    "5 markets": {"trades": 15, "meanNeededForZeroBp": 2349, "meanNeededForBaseCostBp": 3315},
+    "10 markets": {"trades": 29, "meanNeededForZeroBp": 1215, "meanNeededForBaseCostBp": 1729},
+    "26 markets": {"trades": 76, "meanNeededForZeroBp": 464, "meanNeededForBaseCostBp": 678}
+   }
+  },
+  {
+   "id": "P3",
+   "all": {"trades": 2791, "days": 56, "grossBp": -35.9, "low95Bp": -46.7, "high95Bp": -25.7, "netBaseBp": -65.9},
+   "chase": {"trades": 7501, "days": 56, "grossBp": -21, "low95Bp": -30.5, "high95Bp": -12.3, "netBaseBp": -51},
+   "pullbackMinusChase": {"differenceBp": -14.9, "low95Bp": -27.4, "high95Bp": -3.6},
+   "cuts": {
+    "week": {
+     "week 1": {"trades": 118, "days": 7, "grossBp": -35.7, "low95Bp": -71.4, "high95Bp": 5.1, "netBaseBp": -65.7},
+     "week 2": {"trades": 176, "days": 7, "grossBp": -44.2, "low95Bp": -79, "high95Bp": 7, "netBaseBp": -74.2},
+     "week 3": {"trades": 361, "days": 7, "grossBp": -27.3, "low95Bp": -71, "high95Bp": -9.3, "netBaseBp": -57.3},
+     "week 4": {"trades": 281, "days": 7, "grossBp": -28, "low95Bp": -56.8, "high95Bp": -10.7, "netBaseBp": -58},
+     "week 5": {"trades": 373, "days": 7, "grossBp": -24.6, "low95Bp": -57.1, "high95Bp": 1.5, "netBaseBp": -54.6},
+     "week 6": {"trades": 561, "days": 7, "grossBp": -40.3, "low95Bp": -57.2, "high95Bp": -26.5, "netBaseBp": -70.3},
+     "week 7": {"trades": 582, "days": 7, "grossBp": -62.9, "low95Bp": -81, "high95Bp": -44.9, "netBaseBp": -92.9},
+     "week 8": {"trades": 339, "days": 7, "grossBp": -6, "low95Bp": -21.9, "high95Bp": 9.1, "netBaseBp": -36}
+    },
+    "btc24h": {
+     "BTC down more than 1% in 24 h": {"trades": 450, "days": 27, "grossBp": -28.3, "low95Bp": -53.6, "high95Bp": 0, "netBaseBp": -58.3},
+     "BTC up more than 1% in 24 h": {"trades": 764, "days": 27, "grossBp": -41.6, "low95Bp": -70.8, "high95Bp": -16.8, "netBaseBp": -71.6},
+     "BTC within 1%": {"trades": 1577, "days": 54, "grossBp": -35.2, "low95Bp": -47.3, "high95Bp": -23.8, "netBaseBp": -65.2}
+    },
+    "kstTime": {
+     "00-06 KST": {"trades": 329, "days": 53, "grossBp": -45, "low95Bp": -69.2, "high95Bp": -21.4, "netBaseBp": -75},
+     "06-12 KST": {"trades": 917, "days": 56, "grossBp": -35.1, "low95Bp": -57.6, "high95Bp": -14.4, "netBaseBp": -65.1},
+     "12-18 KST": {"trades": 814, "days": 55, "grossBp": -16.1, "low95Bp": -35.5, "high95Bp": -0.9, "netBaseBp": -46.1},
+     "18-24 KST": {"trades": 731, "days": 54, "grossBp": -54.8, "low95Bp": -73.8, "high95Bp": -35.9, "netBaseBp": -84.8}
+    },
+    "priceStep": {
+     "step 5-20 bp": {"trades": 1540, "days": 56, "grossBp": -45.5, "low95Bp": -60.1, "high95Bp": -30.8, "netBaseBp": -75.5},
+     "step over 20 bp": {"trades": 1016, "days": 56, "grossBp": -27.2, "low95Bp": -41.9, "high95Bp": -12.5, "netBaseBp": -57.2},
+     "step under 5 bp": {"trades": 235, "days": 38, "grossBp": -10, "low95Bp": -37, "high95Bp": 15, "netBaseBp": -40}
+    },
+    "surge": {
+     "surge 3-5%": {"trades": 2046, "days": 56, "grossBp": -28.9, "low95Bp": -40.6, "high95Bp": -17.8, "netBaseBp": -58.9},
+     "surge 5-10%": {"trades": 624, "days": 54, "grossBp": -63.6, "low95Bp": -93.1, "high95Bp": -38.2, "netBaseBp": -93.6},
+     "surge over 10%": {"trades": 121, "days": 40, "grossBp": -11.3, "low95Bp": -102.4, "high95Bp": 81.3, "netBaseBp": -41.3}
+    },
+    "sameDay": {
+     "first of its market that day": {"trades": 1025, "days": 56, "grossBp": -19.9, "low95Bp": -36, "high95Bp": -4.5, "netBaseBp": -49.9},
+     "later one that day": {"trades": 1766, "days": 56, "grossBp": -45.1, "low95Bp": -61.1, "high95Bp": -30, "netBaseBp": -75.1}
+    },
+    "exit": {
+     "STOP": {"trades": 1481, "days": 56, "grossBp": -198.3, "low95Bp": -210.2, "high95Bp": -184.4, "netBaseBp": -228.3},
+     "TARGET": {"trades": 333, "days": 51, "grossBp": 454.7, "low95Bp": 418.6, "high95Bp": 488.4, "netBaseBp": 424.7},
+     "TIME": {"trades": 977, "days": 56, "grossBp": 43.2, "low95Bp": 28.7, "high95Bp": 57, "netBaseBp": 13.2}
+    }
+   },
+   "cost": {"0bp": -35.9, "10bp": -45.9, "30bp": -65.9, "50bp": -85.9},
+   "fill": {"nextMinuteTradedShare": 0.996, "entryAboveSignalBp": -4.3, "medianStepBp": 14.2},
+   "concentration": {"markets": 241, "losingMarkets": 164, "tenBusiestMarketsShare": 0.253},
+   "unseenMarkets": {
+    "5 markets": {"trades": 58, "meanNeededForZeroBp": 1728, "meanNeededForBaseCostBp": 3201},
+    "10 markets": {"trades": 116, "meanNeededForZeroBp": 864, "meanNeededForBaseCostBp": 1616},
+    "26 markets": {"trades": 301, "meanNeededForZeroBp": 333, "meanNeededForBaseCostBp": 641}
+   }
+  },
+  {
+   "id": "P4",
+   "all": {"trades": 1011, "days": 56, "grossBp": -49.7, "low95Bp": -69, "high95Bp": -30.9, "netBaseBp": -79.7},
+   "chase": {"trades": 2431, "days": 56, "grossBp": -29.9, "low95Bp": -50.8, "high95Bp": -10.9, "netBaseBp": -59.9},
+   "pullbackMinusChase": {"differenceBp": -19.7, "low95Bp": -37.2, "high95Bp": -0.3},
+   "cuts": {
+    "week": {
+     "week 1": {"trades": 26, "days": 7, "grossBp": -18.1, "low95Bp": -51.6, "high95Bp": 24.4, "netBaseBp": -48.1},
+     "week 2": {"trades": 55, "days": 7, "grossBp": -92.4, "low95Bp": -191.7, "high95Bp": -19.7, "netBaseBp": -122.4},
+     "week 3": {"trades": 153, "days": 7, "grossBp": -15.9, "low95Bp": -76, "high95Bp": 39.8, "netBaseBp": -45.9},
+     "week 4": {"trades": 109, "days": 7, "grossBp": -50.2, "low95Bp": -107.6, "high95Bp": -11.1, "netBaseBp": -80.2},
+     "week 5": {"trades": 128, "days": 7, "grossBp": -33.6, "low95Bp": -101.1, "high95Bp": 33.4, "netBaseBp": -63.6},
+     "week 6": {"trades": 199, "days": 7, "grossBp": -78.7, "low95Bp": -108.9, "high95Bp": -48.1, "netBaseBp": -108.7},
+     "week 7": {"trades": 231, "days": 7, "grossBp": -72.3, "low95Bp": -106, "high95Bp": -25.5, "netBaseBp": -102.3},
+     "week 8": {"trades": 110, "days": 7, "grossBp": -0.8, "low95Bp": -25.5, "high95Bp": 28.4, "netBaseBp": -30.8}
+    },
+    "btc24h": {
+     "BTC down more than 1% in 24 h": {"trades": 138, "days": 22, "grossBp": -44.9, "low95Bp": -102.5, "high95Bp": 12, "netBaseBp": -74.9},
+     "BTC up more than 1% in 24 h": {"trades": 316, "days": 23, "grossBp": -46.5, "low95Bp": -93.9, "high95Bp": -14.8, "netBaseBp": -76.5},
+     "BTC within 1%": {"trades": 557, "days": 50, "grossBp": -52.7, "low95Bp": -73.1, "high95Bp": -29.9, "netBaseBp": -82.7}
+    },
+    "kstTime": {
+     "00-06 KST": {"trades": 96, "days": 33, "grossBp": -67.2, "low95Bp": -137.2, "high95Bp": 10, "netBaseBp": -97.2},
+     "06-12 KST": {"trades": 360, "days": 51, "grossBp": -48.5, "low95Bp": -85.2, "high95Bp": -11.7, "netBaseBp": -78.5},
+     "12-18 KST": {"trades": 285, "days": 47, "grossBp": -11.6, "low95Bp": -49.6, "high95Bp": 16.4, "netBaseBp": -41.6},
+     "18-24 KST": {"trades": 270, "days": 45, "grossBp": -85.1, "low95Bp": -116.6, "high95Bp": -54.1, "netBaseBp": -115.1}
+    },
+    "priceStep": {
+     "step 5-20 bp": {"trades": 574, "days": 52, "grossBp": -50.6, "low95Bp": -74.1, "high95Bp": -26.7, "netBaseBp": -80.6},
+     "step over 20 bp": {"trades": 367, "days": 56, "grossBp": -57.5, "low95Bp": -86.2, "high95Bp": -24.9, "netBaseBp": -87.5},
+     "step under 5 bp": {"trades": 70, "days": 23, "grossBp": -0.6, "low95Bp": -70.5, "high95Bp": 69, "netBaseBp": -30.6}
+    },
+    "surge": {
+     "surge 5-10%": {"trades": 881, "days": 55, "grossBp": -54.1, "low95Bp": -70.4, "high95Bp": -38.1, "netBaseBp": -84.1},
+     "surge over 10%": {"trades": 130, "days": 41, "grossBp": -19.3, "low95Bp": -108.3, "high95Bp": 73.2, "netBaseBp": -49.3}
+    },
+    "sameDay": {
+     "first of its market that day": {"trades": 538, "days": 56, "grossBp": -11.9, "low95Bp": -38.8, "high95Bp": 16.1, "netBaseBp": -41.9},
+     "later one that day": {"trades": 473, "days": 48, "grossBp": -92.6, "low95Bp": -128.1, "high95Bp": -61.2, "netBaseBp": -122.6}
+    },
+    "exit": {
+     "STOP": {"trades": 516, "days": 53, "grossBp": -269.8, "low95Bp": -289.5, "high95Bp": -249.3, "netBaseBp": -299.8},
+     "TARGET": {"trades": 129, "days": 42, "grossBp": 560.8, "low95Bp": 504.9, "high95Bp": 611.2, "netBaseBp": 530.8},
+     "TIME": {"trades": 366, "days": 53, "grossBp": 45.6, "low95Bp": 9.4, "high95Bp": 81.5, "netBaseBp": 15.6}
+    }
+   },
+   "cost": {"0bp": -49.7, "10bp": -59.7, "30bp": -79.7, "50bp": -99.7},
+   "fill": {"nextMinuteTradedShare": 0.997, "entryAboveSignalBp": -4.1, "medianStepBp": 13.9},
+   "concentration": {"markets": 187, "losingMarkets": 114, "tenBusiestMarketsShare": 0.277},
+   "unseenMarkets": {
+    "5 markets": {"trades": 27, "meanNeededForZeroBp": 1861, "meanNeededForBaseCostBp": 3014},
+    "10 markets": {"trades": 54, "meanNeededForZeroBp": 930, "meanNeededForBaseCostBp": 1522},
+    "26 markets": {"trades": 141, "meanNeededForZeroBp": 356, "meanNeededForBaseCostBp": 601}
+   }
+  }
+ ],
+ "marketsWithoutHours": 26
+}
