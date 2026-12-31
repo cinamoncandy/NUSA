@@ -1,0 +1,311 @@
+{
+ "study": "breadth-filter-power",
+ "syntheticOnly": true,
+ "methodCommits": {
+  "sixWorlds": "ac7e33124aedf9514af2abc3fcc4518b45a4a5b3",
+  "extremeWorldAndConditions": "6c4d7dc9174ba64cb29543df4b3ad560013e98f2"
+ },
+ "worlds": [
+  {
+   "world": "NO_TREND",
+   "drift": 0,
+   "phase": "Infinity",
+   "paths": 1000,
+   "outcomes": {
+    "ENDED:L183": 0.158,
+    "ENDED:L30": 0.163,
+    "ENDED:L60": 0.312,
+    "ENDED:L90": 0.367,
+    "FINAL:FAIL": 0.969,
+    "FINAL:NOT_INFORMATIVE": 0.025,
+    "FINAL:PASS": 0.006,
+    "L183:DEFENSIVE_ONLY_PASS": 0.001,
+    "L183:FAIL": 0.127,
+    "L183:NOT_INFORMATIVE": 0.025,
+    "L183:PASS": 0.005,
+    "L30:CONTINUE": 0.571,
+    "L30:FAIL_EARLY": 0.163,
+    "L30:NO_INFORMATION_YET": 0.266,
+    "L60:CONTINUE": 0.467,
+    "L60:FAIL_EARLY": 0.312,
+    "L60:NO_INFORMATION_YET": 0.058,
+    "L90:DEFENSIVE_ONLY_PASS": 0.006,
+    "L90:FAIL": 0.367,
+    "L90:NOT_INFORMATIVE": 0.151,
+    "L90:PASS": 0.001,
+    "L90_PASS_THEN_FAIL": 0.007
+   },
+   "allPaths": {
+    "medianDrawdownRatio": 0.6686778442168163,
+    "meanNetReturnGap": -0.029650026497995544,
+    "filterEarnedMore": 0.476
+   }
+  },
+  {
+   "world": "ALWAYS_UP",
+   "drift": 0.003,
+   "phase": "Infinity",
+   "paths": 1000,
+   "outcomes": {
+    "ENDED:L183": 0.266,
+    "ENDED:L30": 0.219,
+    "ENDED:L60": 0.256,
+    "ENDED:L90": 0.259,
+    "FINAL:FAIL": 0.86,
+    "FINAL:NOT_INFORMATIVE": 0.138,
+    "FINAL:PASS": 0.002,
+    "L183:FAIL": 0.126,
+    "L183:NOT_INFORMATIVE": 0.138,
+    "L183:PASS": 0.002,
+    "L30:CONTINUE": 0.363,
+    "L30:FAIL_EARLY": 0.219,
+    "L30:NO_INFORMATION_YET": 0.418,
+    "L60:CONTINUE": 0.375,
+    "L60:FAIL_EARLY": 0.256,
+    "L60:NO_INFORMATION_YET": 0.15,
+    "L90:DEFENSIVE_ONLY_PASS": 0.004,
+    "L90:FAIL": 0.259,
+    "L90:NOT_INFORMATIVE": 0.258,
+    "L90:PASS": 0.004,
+    "L90_PASS_THEN_FAIL": 0.006,
+    "L90_PASS_THEN_PASS": 0.002
+   },
+   "allPaths": {
+    "medianDrawdownRatio": 0.9338509797221932,
+    "meanNetReturnGap": -0.319861822455265,
+    "filterEarnedMore": 0.134
+   }
+  },
+  {
+   "world": "ALWAYS_DOWN",
+   "drift": -0.003,
+   "phase": "Infinity",
+   "paths": 1000,
+   "outcomes": {
+    "ENDED:L183": 0.061,
+    "ENDED:L30": 0.064,
+    "ENDED:L60": 0.543,
+    "ENDED:L90": 0.332,
+    "FINAL:FAIL": 0.993,
+    "FINAL:NOT_INFORMATIVE": 0.005,
+    "FINAL:PASS": 0.002,
+    "L183:DEFENSIVE_ONLY_PASS": 0.002,
+    "L183:FAIL": 0.054,
+    "L183:NOT_INFORMATIVE": 0.005,
+    "L30:CONTINUE": 0.794,
+    "L30:FAIL_EARLY": 0.064,
+    "L30:NO_INFORMATION_YET": 0.142,
+    "L60:CONTINUE": 0.384,
+    "L60:FAIL_EARLY": 0.543,
+    "L60:NO_INFORMATION_YET": 0.009,
+    "L90:DEFENSIVE_ONLY_PASS": 0.008,
+    "L90:FAIL": 0.332,
+    "L90:NOT_INFORMATIVE": 0.053,
+    "L90_PASS_THEN_FAIL": 0.006,
+    "L90_PASS_THEN_PASS": 0.002
+   },
+   "allPaths": {
+    "medianDrawdownRatio": 0.3607332157866615,
+    "meanNetReturnGap": 0.31152977478564386,
+    "filterEarnedMore": 0.863
+   }
+  },
+  {
+   "world": "WEAK_60",
+   "drift": 0.003,
+   "phase": "60",
+   "paths": 1000,
+   "outcomes": {
+    "ENDED:L183": 0.16,
+    "ENDED:L30": 0.135,
+    "ENDED:L60": 0.339,
+    "ENDED:L90": 0.366,
+    "FINAL:FAIL": 0.959,
+    "FINAL:NOT_INFORMATIVE": 0.029,
+    "FINAL:PASS": 0.012,
+    "L183:DEFENSIVE_ONLY_PASS": 0.005,
+    "L183:FAIL": 0.119,
+    "L183:NOT_INFORMATIVE": 0.029,
+    "L183:PASS": 0.007,
+    "L30:CONTINUE": 0.62,
+    "L30:FAIL_EARLY": 0.135,
+    "L30:NO_INFORMATION_YET": 0.245,
+    "L60:CONTINUE": 0.472,
+    "L60:FAIL_EARLY": 0.339,
+    "L60:NO_INFORMATION_YET": 0.054,
+    "L90:DEFENSIVE_ONLY_PASS": 0.009,
+    "L90:FAIL": 0.366,
+    "L90:NOT_INFORMATIVE": 0.148,
+    "L90:PASS": 0.003,
+    "L90_PASS_THEN_FAIL": 0.01,
+    "L90_PASS_THEN_PASS": 0.002
+   },
+   "allPaths": {
+    "medianDrawdownRatio": 0.5830564069822602,
+    "meanNetReturnGap": 0.0445856029910428,
+    "filterEarnedMore": 0.572
+   }
+  },
+  {
+   "world": "STRONG_60",
+   "drift": 0.006,
+   "phase": "60",
+   "paths": 1000,
+   "outcomes": {
+    "ENDED:L183": 0.169,
+    "ENDED:L30": 0.142,
+    "ENDED:L60": 0.351,
+    "ENDED:L90": 0.338,
+    "FINAL:FAIL": 0.933,
+    "FINAL:NOT_INFORMATIVE": 0.044,
+    "FINAL:PASS": 0.023,
+    "L183:DEFENSIVE_ONLY_PASS": 0.017,
+    "L183:FAIL": 0.102,
+    "L183:NOT_INFORMATIVE": 0.044,
+    "L183:PASS": 0.006,
+    "L30:CONTINUE": 0.583,
+    "L30:FAIL_EARLY": 0.142,
+    "L30:NO_INFORMATION_YET": 0.275,
+    "L60:CONTINUE": 0.418,
+    "L60:FAIL_EARLY": 0.351,
+    "L60:NO_INFORMATION_YET": 0.089,
+    "L90:DEFENSIVE_ONLY_PASS": 0.02,
+    "L90:FAIL": 0.338,
+    "L90:NOT_INFORMATIVE": 0.145,
+    "L90:PASS": 0.004,
+    "L90_PASS_THEN_FAIL": 0.016,
+    "L90_PASS_THEN_PASS": 0.008
+   },
+   "allPaths": {
+    "medianDrawdownRatio": 0.4683393694580215,
+    "meanNetReturnGap": 0.16566852007063226,
+    "filterEarnedMore": 0.681
+   }
+  },
+  {
+   "world": "STRONG_120",
+   "drift": 0.006,
+   "phase": "120",
+   "paths": 1000,
+   "outcomes": {
+    "ENDED:L183": 0.19,
+    "ENDED:L30": 0.148,
+    "ENDED:L60": 0.402,
+    "ENDED:L90": 0.26,
+    "FINAL:FAIL": 0.921,
+    "FINAL:NOT_INFORMATIVE": 0.064,
+    "FINAL:PASS": 0.015,
+    "L183:DEFENSIVE_ONLY_PASS": 0.006,
+    "L183:FAIL": 0.111,
+    "L183:NOT_INFORMATIVE": 0.064,
+    "L183:PASS": 0.009,
+    "L30:CONTINUE": 0.571,
+    "L30:FAIL_EARLY": 0.148,
+    "L30:NO_INFORMATION_YET": 0.281,
+    "L60:CONTINUE": 0.341,
+    "L60:FAIL_EARLY": 0.402,
+    "L60:NO_INFORMATION_YET": 0.109,
+    "L90:DEFENSIVE_ONLY_PASS": 0.013,
+    "L90:FAIL": 0.26,
+    "L90:NOT_INFORMATIVE": 0.17,
+    "L90:PASS": 0.007,
+    "L90_PASS_THEN_FAIL": 0.015,
+    "L90_PASS_THEN_PASS": 0.005
+   },
+   "allPaths": {
+    "medianDrawdownRatio": 0.4518222767638322,
+    "meanNetReturnGap": 0.17443174305572112,
+    "filterEarnedMore": 0.658
+   }
+  },
+  {
+   "world": "EXTREME_90",
+   "drift": 0.01,
+   "phase": "90",
+   "paths": 1000,
+   "outcomes": {
+    "ENDED:L183": 0.217,
+    "ENDED:L30": 0.125,
+    "ENDED:L60": 0.42,
+    "ENDED:L90": 0.238,
+    "FINAL:FAIL": 0.893,
+    "FINAL:NOT_INFORMATIVE": 0.063,
+    "FINAL:PASS": 0.044,
+    "L183:DEFENSIVE_ONLY_PASS": 0.018,
+    "L183:FAIL": 0.11,
+    "L183:NOT_INFORMATIVE": 0.063,
+    "L183:PASS": 0.026,
+    "L30:CONTINUE": 0.564,
+    "L30:FAIL_EARLY": 0.125,
+    "L30:NO_INFORMATION_YET": 0.311,
+    "L60:CONTINUE": 0.305,
+    "L60:FAIL_EARLY": 0.42,
+    "L60:NO_INFORMATION_YET": 0.15,
+    "L90:DEFENSIVE_ONLY_PASS": 0.031,
+    "L90:FAIL": 0.238,
+    "L90:NOT_INFORMATIVE": 0.183,
+    "L90:PASS": 0.003,
+    "L90_PASS_THEN_FAIL": 0.023,
+    "L90_PASS_THEN_PASS": 0.011
+   },
+   "allPaths": {
+    "medianDrawdownRatio": 0.34749723074122174,
+    "meanNetReturnGap": 0.44818878829011966,
+    "filterEarnedMore": 0.783
+   }
+  }
+ ],
+ "conditionsOverAllPaths": [
+  {
+   "world": "NO_TREND",
+   "paths": 100,
+   "holds": {
+    "L183_ALONE:DEFENSIVE_ONLY_PASS": 0.01,
+    "L183_ALONE:FAIL": 0.95,
+    "L183_ALONE:NOT_INFORMATIVE": 0.03,
+    "L183_ALONE:PASS": 0.01,
+    "condition1": 0.57,
+    "condition2": 0.5,
+    "condition3": 0.46,
+    "condition4": 0.4,
+    "condition5": 0.04,
+    "condition6": 0.86,
+    "condition7": 0.68
+   }
+  },
+  {
+   "world": "STRONG_60",
+   "paths": 100,
+   "holds": {
+    "L183_ALONE:DEFENSIVE_ONLY_PASS": 0.05,
+    "L183_ALONE:FAIL": 0.86,
+    "L183_ALONE:NOT_INFORMATIVE": 0.07,
+    "L183_ALONE:PASS": 0.02,
+    "condition1": 0.72,
+    "condition2": 0.88,
+    "condition3": 0.77,
+    "condition4": 0.71,
+    "condition5": 0.07,
+    "condition6": 0.72,
+    "condition7": 0.93
+   }
+  },
+  {
+   "world": "EXTREME_90",
+   "paths": 100,
+   "holds": {
+    "L183_ALONE:DEFENSIVE_ONLY_PASS": 0.09,
+    "L183_ALONE:FAIL": 0.77,
+    "L183_ALONE:NOT_INFORMATIVE": 0.08,
+    "L183_ALONE:PASS": 0.06,
+    "condition1": 0.78,
+    "condition2": 0.98,
+    "condition3": 0.83,
+    "condition4": 0.78,
+    "condition5": 0.18,
+    "condition6": 0.7,
+    "condition7": 1
+   }
+  }
+ ]
+}
