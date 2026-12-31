@@ -51,6 +51,7 @@ export * from "./researchHypothesisContract";
 export * from "./referenceIntelligence";
 export * from "./researchIntelligence";
 export * from "./researchFactoryOutcome";
+export * from "./shadowLedger";
 export * from "./researchFactoryEvidenceReport";
 export * from "./researchFactoryPromotionBridge";
 export * from "./researchFactoryDecisionHistory";
