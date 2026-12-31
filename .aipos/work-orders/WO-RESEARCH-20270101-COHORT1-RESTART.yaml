@@ -1,0 +1,30 @@
+id: WO-RESEARCH-20270101-COHORT1-RESTART
+title: "Plan after S2-S5 written before the results, and a one-time restart rule for the Alpha Lab cohort 1 recorder"
+status: READY_FOR_REVIEW
+created: 2027-01-01
+implementation_branch: claude/alpha-cohort1-restart
+assignee: claude
+reviewer: owner
+owner_request: "2027-01-01: continue without waiting for a date. The recorders stay stopped until the owner decides otherwise (decision of 2026-12-17)."
+objective: "Fix the next research direction before any S2-S5 result is seen, and remove the deadlock that keeps the registered cohort 1 recorder from ever starting once the S2-S4 receipt exists."
+change:
+  - "docs/RESEARCH_AFTER_S2_S5_PLAN_2027-01-01.md (new)."
+  - ".github/workflows/research-alpha-lab-cohort1.yml: run 6 (47784473014, empty checkpoint, fixed hash) may be the predecessor although it is further back than N-1, only when every later run is still listed and failed; a first observation that lacks a market fails without a checkpoint."
+  - "scripts/offline-cohort1-evalue-power.js (new): synthetic pass rates of the registered test."
+  - "tests/alpha-lab-cohort1-restart.test.js (new): runs the real step scripts with stubs and invented prices."
+not_changed:
+  - "scripts/alpha-lab/cohort1.js, the registration, the universe, thresholds, costs, the receipt check, permissions, triggers, action pins, host, limits, capital. No receipt is created, no workflow was started, no price of the 56 markets was read."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+deadline: "2027-01-10: the last safe scheduled run before KRW-WAVES stops trading (2027-01-11 15:00 KST)."
+validation:
+  - "node --test tests/alpha-lab-cohort1*.test.js tests/alpha-lab-status-publisher-workflow.test.js; pnpm run preflight; tsc; type-safety audit."
+acceptance:
+  - "Independent non-author review of the exact head and the owner's explicit yes to the restart."
+unverified: "The restart has run only with stubs and invented prices. The real run is possible only after the S2-S4 receipt is on main."

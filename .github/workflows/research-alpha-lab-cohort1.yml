@@ -65,9 +65,28 @@ jobs:
             echo "Initializing the first checkpoint before outcomes are available."
             exit 0
           fi
+          # One-time restart (docs/RESEARCH_AFTER_S2_S5_PLAN_2027-01-01.md, section 3). Run 6 is the only predecessor that may be further
+          # back than N-1: its checkpoint holds no observation, so no history can be lost. Every run after it must still be listed and
+          # must have failed; a deleted, cancelled or successful one is refused. After the first observation this branch is unreachable.
+          restart=false
+          empty_run_id=47784473014
+          empty_run_number=6
+          empty_anchor=54187eaa23fefc2416e427fdca35fb432d14bed6c1b707bcfcc6106cc4918b27
           if [[ "$(jq -r '.run_number' <<< "$previous")" != "$((GITHUB_RUN_NUMBER - 1))" ]]; then
-            echo "::error::Recorder continuity requires review: previous scheduled run is missing or failed."
-            exit 1
+            if [[ "$(jq -r '"\(.id) \(.run_number)"' <<< "$previous")" == "$empty_run_id $empty_run_number" ]]; then
+              listed="$(gh_read gh api "repos/$GITHUB_REPOSITORY/actions/workflows/research-alpha-lab-cohort1.yml/runs?event=schedule&branch=main&per_page=100")"
+              if jq -e --argjson first "$empty_run_number" --argjson current "$GITHUB_RUN_NUMBER" '
+                  [.workflow_runs[] | select(.run_number > $first and .run_number < $current)]
+                  | length == ($current - $first - 1)
+                    and ([.[].run_number] | unique | length) == ($current - $first - 1)
+                    and all(.[]; .status == "completed" and .conclusion == "failure")' <<< "$listed" > /dev/null; then
+                restart=true
+              fi
+            fi
+            if [ "$restart" != true ]; then
+              echo "::error::Recorder continuity requires review: previous scheduled run is missing or failed."
+              exit 1
+            fi
           fi
           run_id="$(jq -r '.id' <<< "$previous")"
           artifacts="$(gh_read gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100")"
@@ -79,6 +98,11 @@ jobs:
           logs="$(gh_read gh run view "$run_id" --repo "$GITHUB_REPOSITORY" --attempt "$(jq -r '.run_attempt' <<< "$previous")" --log)"
           anchor="$(sed -nE 's/.*[[:space:]]COHORT1_CHECKPOINT ([a-f0-9]{64})$/\1/p' <<< "$logs")"
           [[ "$anchor" =~ ^[a-f0-9]{64}$ ]]
+          if [ "$restart" = true ] && [ "$anchor" != "$empty_anchor" ]; then
+            echo "::error::Recorder continuity requires review: the empty checkpoint is not the reviewed one."
+            exit 1
+          fi
+          echo "restart=$restart" >> "$GITHUB_OUTPUT"
           echo "anchor=$anchor" >> "$GITHUB_OUTPUT"
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
           jq -r '"head_sha=" + .head_sha' <<< "$previous" >> "$GITHUB_OUTPUT"
@@ -123,6 +147,26 @@ jobs:
         env:
           DATA_DIR: ${{ runner.temp }}/alpha-lab-cohort1-data
         run: node scripts/alpha-lab/cohort1.js record "$DATA_DIR"
+
+      # The first observation run reads the whole past at once. A market that Upbit does not answer for would silently leave the
+      # universe, and its later return would change past rows. Such a run fails here, keeps no checkpoint and is tried again.
+      - name: Refuse an incomplete first observation
+        if: steps.previous.outputs.restart == 'true'
+        shell: bash
+        env:
+          DATA_DIR: ${{ runner.temp }}/alpha-lab-cohort1-data
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const status = JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR, 'status.json'), 'utf8'));
+          const pools = JSON.parse(fs.readFileSync('docs/research-data/broad-universe-filter-count-20bp-2026-11-24.json', 'utf8'));
+          const stored = new Set(fs.readFileSync(path.join(process.env.DATA_DIR, 'closes.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line).m));
+          const absent = [...new Set([...pools.discoveryPool, ...pools.forwardPool, 'KRW-BTC'])].filter((market) => !stored.has(market)).sort();
+          if (status.fetchErrorsThisRun !== 0 || absent.length > 0) {
+            throw new Error('FIRST_OBSERVATION_INCOMPLETE errors=' + status.fetchErrorsThisRun + ' absent=' + absent.join(','));
+          }
+          NODE
 
       - name: Write the run checkpoint manifest
         shell: bash
