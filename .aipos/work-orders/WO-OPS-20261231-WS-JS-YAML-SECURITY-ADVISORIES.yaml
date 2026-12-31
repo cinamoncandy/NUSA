@@ -1,0 +1,30 @@
+id: WO-OPS-20261231-WS-JS-YAML-SECURITY-ADVISORIES
+title: "Update ws and js-yaml past newly published high advisories without changing the security gate"
+status: READY_FOR_REVIEW
+priority: P1
+owner: nusa-development
+base_branch: main
+base_sha: 38fb0a6878a478e5284d3d300f276ee02e2c8ec6
+authority_impact: none
+parent_work_order: WO-OPS-20261202-SECURITY-GATE-NEW-ADVISORY-NO-RELAXATION
+owner_approval: "None yet for opening a PR, merging or releasing. Prepared because every new CI run fails without it."
+trigger: "PR 3771 head b8b1bccd, a docs-only change, CI run 52895868799, job validation: 13 unmitigated high advisories. main has the same lockfile and is affected too."
+scope:
+  - package.json
+  - pnpm-workspace.yaml
+  - pnpm-lock.yaml
+  - scripts/validate-windows-package.js
+  - tests/windows-packaging.test.js
+changes:
+  - "ws 8.23.0 to 8.23.4, 7.5.14 to 7.5.16, 6.2.7 to 6.2.9; js-yaml 4.3.2 to 4.3.3. No other package changes in the lockfile."
+  - "The Windows package check and its test name the exact ws version, so the literal follows. What they check is unchanged."
+  - "No change to the security gate, thresholds, exceptions, compensations, licenses or workflows."
+effect_on_the_server: "ws 8 is the runtime socket of the Upbit feed (packages/core/src/upbitWebSocket.ts, default options). The server gets it only with the next PAPER host release. The advisories are denial of service by a hostile peer; the feed connects only to api.upbit.com."
+verification:
+  - "pnpm audit: high 13 to 0, critical 0"
+  - "security gate PASS after a full install, type check, preflight and the Windows package check PASS"
+  - "Loopback socket smoke, 20,000 compressed messages, ping, pong and close: same counts with 8.23.0 and 8.23.4"
+  - "Full test set, 1516 files, all PASS: four shards on Node 22.24.0 and 24.24.0. Two files that stopped a Node 22 run need Node 24, the CI version, and pass there; the 473 files left at that point ran on Node 24."
+  - "Not checked: a live connection to Upbit with the new version, a Windows package build"
+independent_review: PENDING
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY."
