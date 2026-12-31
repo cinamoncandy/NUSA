@@ -24,6 +24,7 @@ verification:
   - "pnpm audit: high 13 to 0, critical 0"
   - "security gate PASS after a full install, type check, preflight and the Windows package check PASS"
   - "Loopback socket smoke, 20,000 compressed messages, ping, pong and close: same counts with 8.23.0 and 8.23.4"
+  - "Full test set, 1516 files, all PASS: four shards on Node 22.24.0 and 24.24.0. Two files that stopped a Node 22 run need Node 24, the CI version, and pass there; the 473 files left at that point ran on Node 24."
   - "Not checked: a live connection to Upbit with the new version, a Windows package build"
 independent_review: PENDING
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY."
