@@ -1,0 +1,20 @@
+schema_version: 1
+id: WO-RESEARCH-20261228-RET48-PUBLIC
+title: "RET48: read the 15.7 months from public candles, because the host keeps 69 days"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-28 owner asked for autonomous quant work; the check of the registered studies found that this one could not finish. 2026-12-28 19:47 KST owner accepted: leave out a market over the 10 percent bar and judge the others; treat the weekly trend registration as void."
+evidence:
+  measured: "researchCandleStore.ts keeps the newest 100,000 one-minute candles per market; the host report of 2026-12-28 shows 100,000 rows for BTC, ETH, SOL, NEAR and XRP; the study needs 2026-12-11 to 2028-03-31. Upbit still serves one-minute candles of 2023."
+  hypothesis: "With the same candles from the public endpoint the registered decision can be made without a host release."
+scope:
+  - scripts/run-forward-ret48-public.js
+  - .github/workflows/research-ret48-forward.yml
+  - docs/RESEARCH_PREREG_AMENDMENT_2026-12-28_RET48_PUBLIC_CANDLES.md
+  - tests/run-forward-ret48-public.test.js
+  - docs/RESEARCH_THREE_DIRECTIONS_2026-11-25.md, docs/RESEARCH_PREREG_AMENDMENT_2026-11-26_WEEKLY_TREND_TWO_LOOKS.md (status lines)
+change: "A fetch layer fills an in-memory table and calls the pinned evaluation unchanged; a dispatch-only workflow runs the four hash records and the one decision. A market missing more than 10 percent of its hours is left out by count. The weekly trend study, whose universe list was never committed, is marked void."
+verification: "On synthetic candles the four records and the decision equal those of a complete host store; date guards, pins, malformed answers, 404 and changed rows are tested. One live fetch of 72 hours in January 2025, outside the span, counts only."
+prediction: "The record of 2027-03-31 holds about 10,000 hourly rows and the decision of 2028-03-31 is PASS, FAIL or INCONCLUSIVE, not DATA_INTEGRITY_FAIL."
+not_done: "No record or decision was run; the first is due 2027-03-31."
+host_release: "Not needed; the host phase stays off."
+safety: "PAPER_ONLY, public candles, read-only workflow permissions, no order path, no strategy, Risk, authority or server change. No span value was read."

@@ -1,5 +1,7 @@
 # Pre-registration amendment: weekly trend gets a strict look at 13 weeks and the confirmation at 26 (2026-11-26)
 
+> **Status 2026-12-28: not registered, void (owner decision).** Section 2.1 and 2.6 of `docs/RESEARCH_THREE_DIRECTIONS_2026-11-25.md` require the frozen universe list in the registering commit by 2026-12-07. No list, fetch workflow or evaluator is in the repository, so the looks of 2027-03-08 and 2027-06-07 will not run. No result was read or computed. This says nothing about the idea; a new attempt needs a new pre-registration.
+
 Korean summary (한 줄): 주간 추세 판정을 "2027-06-07 한 번"에서 "13주째(2027-03-08 12:00 KST)에 엄격한 기준(0.01)으로 한 번, 못 통과하면 26주째(2027-06-07 12:00 KST)에 0.04 기준으로 한 번"으로 바꾼다. 규칙과 종목은 그대로이고, 둘 중 어느 쪽이든 통과하면 통과이며 거짓 통과 확률은 0.05를 넘지 않는다.
 
 Amends section 2 of `docs/RESEARCH_THREE_DIRECTIONS_2026-11-25.md` (the "original"; PR #3308). Owner decision 2026-11-26: the 26-week wait is too long; chose "a strict single look at 13 weeks plus the 26-week confirmation". Registers on merge before 2026-12-07T00:00Z, before any cohort exists; if it merges later it does not apply and the original stays in force. No data value was read for this amendment.
