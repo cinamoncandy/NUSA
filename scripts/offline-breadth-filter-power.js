@@ -16,13 +16,15 @@
  *
  * The 10,000 placebo schedules are drawn by the registered evaluator, and only when every other condition already holds and the look is informative;
  * otherwise they cannot change the outcome. The evaluator refuses to run before a look's date, so the clock is set forward inside this script only.
- * Usage: node scripts/offline-breadth-filter-power.js [paths, default 1000] [world]
+ * Added after the first run of the six worlds above showed almost no passes, and committed before it was run: an extreme world (EXTREME_90, 1 percent a day,
+ * phases of 90 days) and the mode `conditions`, which says over ALL paths how often each registered condition holds on the full 183 days, without the looks.
+ * Usage: node scripts/offline-breadth-filter-power.js [paths, default 1000] [world, or all] [conditions]
  */
 const look = require("./alpha-lab/breadth-look.js");
 const { mulberry32 } = require("./lib/preregisteredStudyStats.js");
 const MARKETS = look.MARKETS.length, HELD = 183, HISTORY = 150, FACTOR_SD = 0.03, OWN_SD = 0.04, COST = 0.0015, STRESS = 0.003;
 const WORLDS = { NO_TREND: { drift: 0, phase: Infinity }, ALWAYS_UP: { drift: 0.003, phase: Infinity }, ALWAYS_DOWN: { drift: -0.003, phase: Infinity },
-  WEAK_60: { drift: 0.003, phase: 60 }, STRONG_60: { drift: 0.006, phase: 60 }, STRONG_120: { drift: 0.006, phase: 120 } };
+  WEAK_60: { drift: 0.003, phase: 60 }, STRONG_60: { drift: 0.006, phase: 60 }, STRONG_120: { drift: 0.006, phase: 120 }, EXTREME_90: { drift: 0.01, phase: 90 } };
 
 function normal(rand) { return Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand()); }
 /** Student t with 4 degrees of freedom, scaled to standard deviation 1. */
@@ -97,8 +99,18 @@ function runWorld(name, paths) {
     allPaths: { medianDrawdownRatio: cuts[paths >> 1], meanNetReturnGap: returnGap / paths, filterEarnedMore: better / paths } };
 }
 
+/** Every registered condition on the full 183 days of every path, whatever the early looks said. */
+function runConditions(name, paths) {
+  const rand = mulberry32(20261231 + Object.keys(WORLDS).indexOf(name)), tally = {}; const add = (key) => { tally[key] = (tally[key] ?? 0) + 1; };
+  for (let p = 0; p < paths; p += 1) {
+    const result = look.evaluateLook(dayRows(simulate(rand, WORLDS[name])), "L183"); add(`L183_ALONE:${result.outcome}`);
+    for (const [k, v] of Object.entries(result.conditions)) if (v) add(k);
+  }
+  return { world: name, paths, holds: Object.fromEntries(Object.entries(tally).sort().map(([k, v]) => [k, v / paths])) };
+}
+
 module.exports = { WORLDS, HISTORY, HELD, simulate, dayRows, curve, cheapPass, always, filtered, study, withClockAt };
 if (require.main === module) {
-  const [paths = "1000", world] = process.argv.slice(2);
-  for (const name of world ? [world] : Object.keys(WORLDS)) console.log(JSON.stringify(withClockAt("2027-06-08T00:00:00.000Z", () => runWorld(name, Number(paths)))));
+  const [paths = "1000", world = "all", mode] = process.argv.slice(2), run = mode === "conditions" ? runConditions : runWorld;
+  for (const name of world === "all" ? Object.keys(WORLDS) : [world]) console.log(JSON.stringify(withClockAt("2027-06-08T00:00:00.000Z", () => run(name, Number(paths)))));
 }
