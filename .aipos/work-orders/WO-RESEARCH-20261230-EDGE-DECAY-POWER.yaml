@@ -1,0 +1,29 @@
+id: WO-RESEARCH-20261230-EDGE-DECAY-POWER
+title: "How many trades it takes to notice that a strategy has stopped working (simulation)"
+status: READY_FOR_REVIEW
+priority: P2
+owner: nusa-development
+base_branch: main
+base_sha: 38fb0a6878a478e5284d3d300f276ee02e2c8ec6
+authority_impact: none
+owner_approval: "2026-12-30: OWNER directive for live-trading preparation, detection of a strategy's decay. Research only."
+scope:
+  - scripts/offline-edge-decay-power.js
+  - tests/offline-edge-decay-power.test.js
+  - docs/research-data/edge-decay-power-2026-12-30.json
+method: "Simulated returns, no market data. The comparison was committed and pushed at 3d72c8b9f526d176e3601957d996e169dbe04dee before its first run. Four rules with an equal false alarm rate (10 percent within 1000 trades) and the two proposed live limits as they are; 24 failure cases, all reported."
+result:
+  - "Promised edge 0.2 of a trade's deviation, independent trades: a dead edge is noticed after about 165 to 185 trades (CUSUM, median). Edge 0.1: about 420 to 455. Edge 0.05: about 870 to 960."
+  - "Five correlated trades a day roughly double that: 354 to 413, 740 to 812, and for 0.05 mostly not within 1000 trades."
+  - "An edge that turns negative is noticed two to three times sooner than one that disappears."
+  - "A plain drawdown limit, set for the same false alarm rate, is nearly as good as CUSUM. The mean of the last 50 trades is the worst rule in almost every case."
+  - "The proposed 8 percent drawdown halt stops a WORKING strategy within 1000 trades in 54 percent (edge 0.2), 93 percent (0.1) and 99 percent (0.05) of paths, when a quarter of the capital is in each trade and one trade varies by 3 percent. It limits a loss; it does not tell a bad strategy from a good one."
+  - "The proposed 15 percent cumulative loss stop alone notices a strategy that dies after 200 good trades late or never: 9 percent within 1000 trades at edge 0.2."
+limits:
+  - "Synthetic returns with fixed tails and correlation. Real trades change regime and size. The 3 percent deviation and the quarter position are the assumptions behind the two fixed limits."
+  - "No threshold is proposed for use. evolutionDriftDetection.ts takes a decay number and its thresholds as inputs; this shows what such a number can and cannot tell."
+verification:
+  - 3 tests on the noise, the statistics and the false alarm rate
+  - type-safety audit, preflight, eslint
+independent_review: PENDING
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY."
