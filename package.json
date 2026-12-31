@@ -105,7 +105,7 @@
     "electron": "42.11.18",
     "electron-builder": "26.16.0",
     "eslint": "9.39.5",
-    "js-yaml": "4.3.2",
+    "js-yaml": "4.3.3",
     "jsdom": "31.3.0",
     "storybook": "8.6.19",
     "typescript": "5.9.3",
@@ -116,7 +116,7 @@
     "@sigstore/verify": "4.1.2"
   },
   "dependencies": {
-    "ws": "8.23.0"
+    "ws": "8.23.4"
   },
   "build": {
     "appId": "com.nusa.trader",
