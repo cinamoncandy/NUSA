@@ -33,6 +33,21 @@ test("a blocked market keeps its reason, and its money is not given to the other
   assert.ok(p.orders[0].feasible.totalRaw <= krw(20_000));
 });
 
+test("money of a blocked market is kept back from the markets after it, even when the cash is short", () => {
+  const next = leg("KRW-B", 100, 20_000), stale = { quote: { observedAtMs: NOW - 5_001 } };
+  for (const first of [leg("KRW-A", 100, 20_000, 0, stale), leg("KRW-A", 100, 20_000, 0, { leg: { context: null } }), leg("KRW-A", 100, 20_000, 0, { state: { warning: true } }), leg("KRW-A", 100, 20_000, 0, { leg: { stopPriceRaw: null } }), leg("KRW-A", 100, 20_000, 0, { leg: { stopPriceRaw: raw(100) } })]) {
+    const short1 = plan([first, next], 39_999); assert.equal(short1.legs[0].status, "BLOCKED"); assert.equal(short(short1)[1], "KRW-B WAITING BUY FREE_CASH"); assert.equal(short1.cashLeftRaw, krw(39_999), "kept back, not spent");
+    assert.equal(short(plan([first, next], 40_000))[1], "KRW-B ORDER BUY"); assert.equal(short(plan([next, first], 20_000))[0], "KRW-B ORDER BUY", "a market before it is not held up");
+  }
+  assert.equal(short(plan([leg("KRW-A", 100, 20_000, 150, { state: { warning: true } }), next], 25_000))[1], "KRW-B ORDER BUY", "only the missing part is kept back when the holding has a value");
+  assert.equal(short(plan([leg("KRW-A", 100, 0, 300, stale), next], 20_000))[1], "KRW-B ORDER BUY", "a blocked sell keeps nothing back");
+});
+
+test("facts of two different times are not mixed in one round", () => {
+  const old = leg("KRW-A", 100, 20_000), was = NOW - DAY; old.context = { rules: { ...old.context.rules, observedAtMs: was }, state: { ...old.context.state, observedAtMs: was }, quote: { ...old.context.quote, observedAtMs: was }, policy, nowMs: was };
+  assert.equal(plan([old], 20_000).orders.length, 1, "one alone cannot be told apart"); assert.throws(() => plan([old, leg("KRW-B", 100, 20_000)], 50_000), /TIMES_DIFFER/);
+});
+
 test("priority is kept when the cash or the number of orders runs out", () => {
   const legs = [leg("KRW-A", 100, 20_000), leg("KRW-B", 100, 50_000), leg("KRW-C", 100, 6_000)];
   assert.deepEqual(short(plan(legs, 40_000)), ["KRW-A ORDER BUY", "KRW-B WAITING BUY FREE_CASH", "KRW-C WAITING BUY FREE_CASH"], "a smaller buy does not jump the queue");

@@ -102,9 +102,23 @@ test("a partial sell may not strand a remainder, and a crash can leave nothing s
 });
 
 test("malformed requests are refused", () => {
-  for (const change of [{ budgetRaw: 0n }, { budgetRaw: 20_000 }, { limitPriceRaw: undefined }, { stopPriceRaw: raw(1000) }, { latestExitAtMs: NOW }, { type: "BEST" }, { maxSlippageBps: 1n }]) assert.equal(reason(x.evaluateSpotEntry(limitBuy(change), context())), "INVALID_INPUT");
+  for (const change of [{ budgetRaw: 0n }, { budgetRaw: 20_000 }, { limitPriceRaw: undefined }, { stopPriceRaw: raw(990), limitPriceRaw: raw(980) }, { heldRaw: null }, { latestExitAtMs: NOW }, { type: "BEST" }, { maxSlippageBps: 1n }]) assert.equal(reason(x.evaluateSpotEntry(limitBuy(change), context())), "INVALID_INPUT");
   assert.equal(reason(x.evaluateSpotEntry(limitBuy({ budgetRaw: krw(2_000_000_000) }), context())), "ABOVE_MAXIMUM_TOTAL");
   assert.equal(reason(x.evaluateSpotExit(sell({ limitPriceRaw: raw(1000) }), context())), "INVALID_INPUT");
+});
+
+test("a buy whose stop the bid has already reached is refused: it would have to be sold at once, and may be unsellable", () => {
+  const wide = context({ quote: { bidRaw: raw(50), askRaw: raw(100) } }), fallen = context({ quote: { bidRaw: raw(60), askRaw: raw(61) } }), small = krw(6_000);
+  assert.equal(reason(x.evaluateSpotEntry(marketBuy({ budgetRaw: small, maxSlippageBps: 0n, stopPriceRaw: raw(99) }), wide)), "STOP_ALREADY_REACHED", "a wide spread");
+  assert.equal(reason(x.evaluateSpotExit(sell({ positionRaw: raw(59), quantityRaw: raw(59) }), wide)), "BELOW_MINIMUM_TOTAL", "what that buy would have left behind");
+  assert.equal(reason(x.evaluateSpotEntry(limitBuy({ budgetRaw: small, limitPriceRaw: raw(110), stopPriceRaw: raw(100) }), fallen)), "STOP_ALREADY_REACHED", "a limit left over from before a fall");
+  for (const buy of [limitBuy, marketBuy]) { assert.equal(reason(x.evaluateSpotEntry(buy({ stopPriceRaw: raw(999) }), context())), "STOP_ALREADY_REACHED", "at the bid"); assert.equal(reason(x.evaluateSpotEntry(buy({ stopPriceRaw: raw(998) }), context())), "FEASIBLE"); }
+  assert.equal(reason(x.evaluateSpotEntry(limitBuy({ limitPriceRaw: raw(900), stopPriceRaw: raw(860) }), context())), "FEASIBLE", "a limit waiting below the market");
+});
+
+test("facts of the wrong shape are refused, not thrown", () => {
+  for (const c of [{}, { ...context(), quote: null }, context({ rules: { tickBands: undefined } }), context({ rules: { tickBands: {} } })]) { assert.equal(reason(x.evaluateSpotEntry(limitBuy(), c)), "INVALID_INPUT"); assert.equal(reason(x.evaluateSpotExit(sell(), c)), "INVALID_INPUT"); }
+  assert.equal(reason(x.evaluateSpotExit(sell({ market: undefined }), context())), "INVALID_INPUT");
 });
 
 test("every feasible limit order of 4,000 random cases passes the existing constraint check and stays sellable at its stop", () => {

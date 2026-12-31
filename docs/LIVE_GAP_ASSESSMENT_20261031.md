@@ -60,7 +60,7 @@ Safety stays: PAPER_ONLY, liveAuthority=NONE, productionMutationAllowed=false. �
 ## 실행 쪽 빈틈
 | 번호 | 빈틈 | 근거 | 담당 | 상태 |
 |---|---|---|---|---|
-| E1 | 전략의 결정을 업비트가 받는 주문으로 바꾸고, 산 것을 다시 팔 수 있는지 보는 기능이 없었다 | 호가 단위는 연구 코드(`researchVenueSpec.ts`)에만, 유의 종목과 거래 종료일은 실행 코드에 없음 | Claude | **만듦**: `apps/execution/src/spot-order-feasibility.ts`. 아직 어디에도 연결하지 않음 |
+| E1 | 전략의 결정을 업비트가 받는 주문으로 바꾸고, 산 것을 다시 팔 수 있는지 보는 기능이 없었다 | 호가 단위는 연구 코드(`researchVenueSpec.ts`)에만, 유의 종목과 거래 종료일은 실행 코드에 없음 | Claude | **만듦**: `apps/execution/src/spot-order-feasibility.ts`. 아직 어디에도 연결하지 않음. 2026-12-31 대량 시험에서 결함 하나를 찾아 고침: 매수 호가가 이미 손절 가격 이하인데도 매수를 허용했다(지금은 `STOP_ALREADY_REACHED`로 막음) |
 | E2 | 클라우드 실거래 요청에는 달러 금액(`requestedNotionalUsd`)만 있고 원화 금액, 수량, 주문 종류, 가격이 없다. 데스크톱 업비트 연결은 매도에 수량이 필요하다 | `liveTransportContract.ts`, `upbitExecutionRestClient.ts` | CORE | 어느 쪽이 정본인지 결정 필요 |
 | E3 | 금액 검사가 정상 금액을 거절한다. `x * 100`이 정수인지 부동소수로 보기 때문에 0.01~1000.00 가운데 9,175개(9.2%)가 거절된다(예: 1.1, 0.29) | `liveBrokerTransportAdapter.ts`의 `validateLiveTransportRequest` | CORE | 안전한 쪽(거절)의 오류. 원화 정수는 영향 없음 |
 | E4 | 첫 실거래 형태(한 종목, 한 포지션, 하루 주문 6번)와 맞는 후보가 없다 | 위의 전략 표 | 소유자, CORE | 아래 계산 참고 |
@@ -69,7 +69,7 @@ Safety stays: PAPER_ONLY, liveAuthority=NONE, productionMutationAllowed=false. �
 | E7 | 비정상 시장 시나리오를 시험한 것이 없었다 | E1의 테스트 | Claude | **E1 범위는 시험함**(아래 표). 주문 상태, 호가 깊이, 거래소 오류까지 이은 시험은 연결된 뒤 CORE와 |
 | E8 | 전략 결정과 결과를 한 줄씩 남기는 SHADOW 기록의 구조가 없었다 | `NUSA_PASS_TO_PERMIT_2026-11-25.md` 5절, `ALPHA_LAB_PAPER_FOLD_IN_PLAN_2026-11-26.md` S4 | Claude | **형식과 검사기를 만듦**(PR #3773). 저장과 기록은 통과한 전략이 생긴 뒤 |
 | E9 | 호가 한 칸이 비용의 바닥이다. 100원~1,000원 종목은 한 칸이 1원이라 가격의 0.1~1%다 | 공식 호가표, `RESEARCH_BROAD_UNIVERSE_METADATA_2026-11-24.md` | Claude | **확인함**(아래). 시장 폭 필터와 주간 추세는 종목을 고를 때 한 칸 20bp 이하만 받아 이미 반영했다 |
-| E10 | 후보 셋(4, 5, 56종목)이 모두 여러 종목을 함께 사는데, 목표 비중을 낼 수 있는 주문 목록으로 바꾸는 기능이 없다. `positionRotationEngine.ts`는 교체만 다룬다 | 위의 전략 표, E4 | Claude(계산), CORE(연결) | **계산을 만듦**(`apps/execution/src/spot-rebalance-plan.ts`). 여러 종목 후보가 시험을 통과할 때만 쓴다. 연결하지 않음 |
+| E10 | 후보 셋(4, 5, 56종목)이 모두 여러 종목을 함께 사는데, 목표 비중을 낼 수 있는 주문 목록으로 바꾸는 기능이 없다. `positionRotationEngine.ts`는 교체만 다룬다 | 위의 전략 표, E4 | Claude(계산), CORE(연결) | **계산을 만듦**(`apps/execution/src/spot-rebalance-plan.ts`). 여러 종목 후보가 시험을 통과할 때만 쓴다. 연결하지 않음. 2026-12-31에 결함 둘을 찾아 고침: 현금이 모자랄 때 막힌 종목의 돈이 뒤 종목으로 넘어갔고, 서로 다른 시각의 시세를 한 계획에 섞을 수 있었다 |
 
 ### E4 계산 (가격 자료를 쓰지 않은 산수)
 최소 주문은 5,000원이고 수수료는 한쪽 0.05%다. 5,000원어치를 사면 값이 조금만 내려도 최소 금액에 못 미쳐 **팔 수 없다.** 손절 폭이 4%면 한 종목에 적어도 5,210원이 필요하다(호가 단위를 맞추면 조금 달라진다).

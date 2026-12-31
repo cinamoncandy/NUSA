@@ -14,7 +14,7 @@ export type SpotOrderBlock =
   | "RULES_STALE" | "MARKET_STATE_STALE" | "QUOTE_STALE"
   | "QUANTITY_STEP_UNKNOWN" | "TICK_UNKNOWN" | "TICK_RULE_CONFLICT"
   | "MARKET_WARNING" | "MARKET_CAUTION" | "TRADING_ENDS_BEFORE_EXIT" | "TRADING_ENDED"
-  | "BELOW_MINIMUM_TOTAL" | "ABOVE_MAXIMUM_TOTAL"
+  | "BELOW_MINIMUM_TOTAL" | "ABOVE_MAXIMUM_TOTAL" | "STOP_ALREADY_REACHED"
   | "UNSELLABLE_AT_STOP" | "EXCEEDS_POSITION" | "REMAINDER_UNSELLABLE";
 
 /** `tickRaw` applies from `minPriceRaw` upwards. Order of the list does not matter. */
@@ -144,6 +144,7 @@ function fresh(observedAtMs: number, maxAgeMs: number, nowMs: number): boolean {
 
 /** What must hold before any order, buy or sell. */
 export function spotContextBlock(market: string, { rules, state, quote, policy, nowMs }: SpotContext): SpotOrderBlock | null {
+  if (!rules || !state || !quote || !policy || !Array.isArray(rules.tickBands) || typeof market !== "string") return "INVALID_INPUT";
   if (!time(nowMs) || market.trim() === "" || !positive(rules.minTotalRaw) || !positive(rules.maxTotalRaw) || rules.maxTotalRaw < rules.minTotalRaw
     || typeof rules.feePpm !== "bigint" || rules.feePpm < 0n || rules.feePpm >= PPM
     || typeof state.warning !== "boolean" || !Array.isArray(state.cautions) || !Array.isArray(policy.blockingCautions)
@@ -169,11 +170,14 @@ export function evaluateSpotEntry(request: SpotEntryRequest, context: SpotContex
   if (reason !== null) return blocked(reason);
   const { rules, state, quote, policy, nowMs } = context, step = rules.quantityStepRaw!;
   if (!positive(request.budgetRaw) || !positive(request.stopPriceRaw) || !time(request.latestExitAtMs) || request.latestExitAtMs <= nowMs) return blocked("INVALID_INPUT");
-  const heldRaw = request.heldRaw ?? 0n;
+  const heldRaw = request.heldRaw === undefined ? 0n : request.heldRaw;
   if (typeof heldRaw !== "bigint" || heldRaw < 0n) return blocked("INVALID_INPUT");
   if (state.warning) return blocked("MARKET_WARNING");
   if (state.cautions.some((flag) => policy.blockingCautions.includes(flag))) return blocked("MARKET_CAUTION");
   if (state.tradingEndsAtMs !== null && request.latestExitAtMs >= state.tradingEndsAtMs) return blocked("TRADING_ENDS_BEFORE_EXIT");
+
+  // A sell meets the bid. With the bid already at the stop, the position would have to be given up as soon as it is bought, below the price it was checked at.
+  if (request.stopPriceRaw >= quote.bidRaw) return blocked("STOP_ALREADY_REACHED");
 
   let priceRaw: bigint | null = null, amountRaw: bigint | null = null, quantityRaw: bigint, totalRaw: bigint;
   if (request.type === "LIMIT") {
@@ -187,7 +191,6 @@ export function evaluateSpotEntry(request: SpotEntryRequest, context: SpotContex
     if (request.stopPriceRaw >= priceRaw) return blocked("INVALID_INPUT");
   } else if (request.type === "MARKET") {
     if (request.limitPriceRaw !== undefined || typeof request.maxSlippageBps !== "bigint" || request.maxSlippageBps < 0n || request.maxSlippageBps >= BPS) return blocked("INVALID_INPUT");
-    if (request.stopPriceRaw >= quote.askRaw) return blocked("INVALID_INPUT");
     amountRaw = floorTo((request.budgetRaw * PPM) / (PPM + rules.feePpm), SPOT_SCALE); // whole KRW
     const worstPriceRaw = ceilDiv(quote.askRaw * (BPS + request.maxSlippageBps), BPS);
     quantityRaw = floorTo((amountRaw * SPOT_SCALE) / worstPriceRaw, step);

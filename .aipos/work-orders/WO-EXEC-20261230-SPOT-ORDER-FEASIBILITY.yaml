@@ -24,6 +24,7 @@ verification:
   - 16 tests, including 5 abnormal-market sequences and 4000 random orders cross-checked with the existing validateExchangeConstraints and sold again at their stop
   - 16 of 16 deliberate faults in the compiled function are caught by the tests
   - full tsc, type-safety audit, preflight
-independent_review: PENDING
+  - "2026-12-31: about 20 million random valid requests, and hostile values put into one field at a time. Amounts, sizes, ticks and holdings were never exceeded, but a buy was allowed when the bid had already reached the stop (about 9 percent of the accepted random buys and sells). It is now blocked as STOP_ALREADY_REACHED. Facts of the wrong shape now give INVALID_INPUT instead of an exception. Two tests added; the same runs find nothing after the change."
+independent_review: "Codex PASS_WITH_NOTES on eb13c11f, read only. It does not cover the change of 2026-12-31: PENDING for that part"
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function, no network, no clock, no order."
 next: "Independent review with the owner's yes. Then CORE decides where it is called (LIVE_GAP_ASSESSMENT, needs of CORE)."
