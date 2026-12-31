@@ -1,0 +1,30 @@
+id: WO-RESEARCH-20261231-BREADTH-FILTER-POWER
+title: "What the registered breadth-filter study can and cannot show (simulation)"
+status: READY_FOR_REVIEW
+priority: P2
+owner: nusa-development
+base_branch: main
+base_sha: 38fb0a6878a478e5284d3d300f276ee02e2c8ec6
+authority_impact: none
+owner_approval: "2026-12-30: OWNER directive for live-trading preparation, evidence for the readiness assessment. Research only."
+scope:
+  - scripts/offline-breadth-filter-power.js
+  - tests/offline-breadth-filter-power.test.js
+  - docs/research-data/breadth-filter-power-2026-12-31.json
+method: "Synthetic prices only, no market data. The registered evaluator, dates and numbers are used unchanged. The six worlds were committed and pushed at ac7e33124aedf9514af2abc3fcc4518b45a4a5b3 before their first full run (only one path was run earlier, as a speed check, output discarded). The extreme world and the per-condition rates were added after seeing the first result and committed before their run."
+result:
+  - "The study almost never passes, whether the filter helps or not: final pass 0.6 percent when it knows nothing, 1.2 to 2.3 percent in worlds where it cuts the median drawdown to 45 to 58 percent of the basket and earns more on average, 4.4 percent in an extreme world (1 percent drift a day, drawdown cut to 35 percent)."
+  - "The placebo condition is the bottleneck. On the full 183 days it holds in 4, 7 and 18 of 100 paths (no trend, strong, extreme), while the other conditions hold in 70 to 100 of 100 in the extreme world."
+  - "Dropping the early looks does not change this much: 2, 7 and 15 of 100 paths pass on L183 alone."
+  - "L30 cannot tell a useful filter from a useless one: it rejects 12 to 22 percent of paths in every world that is not always falling, 6 percent in that one."
+  - "L60 rejects 31 to 54 percent of the paths. A filter that stays in cash through a long fall has under 10 percent activity and fails there by the registered rule."
+meaning:
+  - "A FAIL is not evidence that the filter is useless. A PASS would still be weak evidence, because passes are rare in both kinds of world."
+  - "The registered rules stay as they are and every look is still run and recorded. Nothing here allows retuning or reading a failed look as a pass."
+limits:
+  - "The deviations (3 percent common, 4 percent own, per day), beta 1 for every market, complete data and symmetric phases are assumptions, not measurements. With less noise relative to the drift the study would see more."
+  - "1,000 paths a world and 100 for the per-condition rates: a rate near 2 percent has a standard error of 0.4 points, one near 7 of 100 has 2.6 points."
+verification:
+  - 3 tests against the registered buildSeries and evaluateLook
+independent_review: PENDING
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY."
