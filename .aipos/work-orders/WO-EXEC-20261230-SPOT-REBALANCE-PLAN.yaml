@@ -1,0 +1,28 @@
+id: WO-EXEC-20261230-SPOT-REBALANCE-PLAN
+title: "Turn target amounts for several spot markets into the orders of one round"
+status: READY_FOR_REVIEW
+priority: P2
+owner: nusa-development
+base_branch: main
+base_sha: 38fb0a6878a478e5284d3d300f276ee02e2c8ec6
+depends_on: WO-EXEC-20261230-SPOT-ORDER-FEASIBILITY (PR 3771); this branch contains its commits
+authority_impact: none
+owner_approval: "2026-12-30: OWNER directive for live-trading preparation. Development and tests only."
+scope:
+  - apps/execution/src/spot-rebalance-plan.ts
+  - apps/execution/src/index.ts (one export)
+  - tests/spot-rebalance-plan.test.js
+exclusions:
+  - No caller, no target, no weight, no limit chosen. buildPortfolioPlan decides amounts; this only shapes orders.
+  - The proposed first live profile (one market, one position, six orders a day) is not changed. An owner decision is needed before several markets are held.
+change: "Sells first, then buys in the given priority from the cash that is free now; sale proceeds wait for the next round. A buy that the cash cannot cover stops the ones after it. A blocked market is reported with its reason, never resized or replaced. Small differences are left alone by a stated tolerance."
+verification:
+  - 7 tests with 4, 5 and 56 markets, and 300 simulated sequences with partial fills that never overspend or oversell and always come to rest
+  - 12 of 12 deliberate faults are caught (one survived first; a test for the order limit on sells was added)
+  - full tsc, type-safety audit, preflight, architecture check
+known_limits:
+  - "Between a sell round and the buy round the basket is not on target. How long that may last, and what a fall in between costs, is not studied."
+  - "Order book depth is not looked at. The stated slippage is an assumption of the caller."
+independent_review: PENDING
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function."
+next: "Review after PR 3771. Used only if a multi-market candidate passes its registered study."

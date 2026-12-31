@@ -1,0 +1,74 @@
+"use strict";
+const test = require("node:test"), assert = require("node:assert/strict");
+const x = require("../dist/apps/execution/src/index.js");
+const { UPBIT_KRW_SPOT_SPEC: spec } = require("../dist/apps/cloud/src/researchVenueSpec.js");
+const { mulberry32 } = require("../scripts/lib/preregisteredStudyStats.js");
+const NOW = 1_800_000_000_000, DAY = 86_400_000, raw = (n) => x.spotRaw(n.toFixed(8)), krw = (n) => BigInt(n) * x.SPOT_SCALE;
+const bands = spec.tickBands.value.map(({ minPrice, tick }) => ({ minPriceRaw: raw(minPrice), tickRaw: raw(tick) })), policy = { maxRulesAgeMs: DAY, maxMarketStateAgeMs: DAY, maxQuoteAgeMs: 5_000, blockingCautions: [] };
+const context = (market, price, state = {}, quote = {}) => ({
+  rules: { market, tickBands: bands, quantityStepRaw: 1n, minTotalRaw: krw(5_000), maxTotalRaw: krw(1_000_000_000), feePpm: 500n, observedAtMs: NOW }, state: { market, warning: false, cautions: [], tradingEndsAtMs: null, observedAtMs: NOW, ...state },
+  quote: { market, bidRaw: raw(price), askRaw: raw(price) + x.tickAt(bands, raw(price)), observedAtMs: NOW, ...quote }, policy, nowMs: NOW });
+const leg = (market, price, target, position = 0, o = {}) => ({ market, targetRaw: krw(target), positionRaw: raw(position), stopPriceRaw: raw(price * 0.9), latestExitAtMs: NOW + DAY, context: context(market, price, o.state, o.quote), ...o.leg });
+const plan = (legs, cash, o = {}) => x.planSpotRebalance({ freeCashRaw: krw(cash), legs, toleranceRaw: krw(1_000), maxSlippageBps: 50n, maxOrders: 100, ...o });
+const short = (p) => p.legs.map((l) => [l.market, l.status, l.side, l.reason].filter(Boolean).join(" "));
+
+test("four, five and fifty-six markets are bought from cash, each once, within the cash", () => {
+  for (const [count, each] of [[4, 20_000], [5, 20_000], [56, 6_000]]) {
+    const legs = Array.from({ length: count }, (_, i) => leg(`KRW-M${i}`, 10 ** (i % 5) * 3, each)), p = plan(legs, count * each);
+    assert.equal(p.orders.length, count); assert.ok(p.orders.every((o) => o.side === "BUY")); assert.ok(p.cashLeftRaw >= 0n && p.cashLeftRaw < krw(count)); assert.equal(p.complete, false);
+  }
+});
+
+test("sells come first, and their money waits for the next round", () => {
+  const legs = [leg("KRW-NEW", 100, 20_000), leg("KRW-OLD", 100, 0, 300), leg("KRW-BIG", 100, 20_000, 500)], p = plan(legs, 5_000);
+  assert.deepEqual(p.orders.map((o) => `${o.side} ${o.market}`), ["SELL KRW-OLD", "SELL KRW-BIG"]); assert.equal(p.orders[0].feasible.quantityRaw, raw(300)); assert.equal(p.orders[1].feasible.quantityRaw, raw(300));
+  assert.deepEqual(short(p), ["KRW-NEW WAITING BUY FREE_CASH", "KRW-OLD ORDER SELL", "KRW-BIG ORDER SELL"]); assert.equal(p.cashLeftRaw, krw(5_000));
+});
+
+test("a blocked market keeps its reason, and its money is not given to the others", () => {
+  const legs = [leg("KRW-WARN", 100, 20_000, 0, { state: { warning: true } }), leg("KRW-GONE", 100, 0, 200, { state: { tradingEndsAtMs: NOW } }), leg("KRW-LOST", 100, 20_000, 200, { leg: { context: null } }), leg("KRW-OLDQ", 100, 20_000, 0, { quote: { observedAtMs: NOW - 5_001 } }),
+    leg("KRW-DUST", 100, 0, 20), leg("KRW-TINY", 100, 3_000, 200), leg("KRW-SMALL", 100, 4_000), leg("KRW-NOSTOP", 100, 20_000, 0, { leg: { stopPriceRaw: null } }), leg("KRW-OK", 100, 20_000)], p = plan(legs, 500_000);
+  assert.deepEqual(short(p), ["KRW-WARN BLOCKED BUY MARKET_WARNING", "KRW-GONE BLOCKED SELL TRADING_ENDED", "KRW-LOST BLOCKED MARKET_FACTS_MISSING", "KRW-OLDQ BLOCKED BUY QUOTE_STALE", "KRW-DUST BLOCKED SELL BELOW_MINIMUM_TOTAL",
+    "KRW-TINY BLOCKED SELL REMAINDER_UNSELLABLE", "KRW-SMALL BLOCKED BUY BELOW_MINIMUM_TOTAL", "KRW-NOSTOP BLOCKED BUY INVALID_INPUT", "KRW-OK ORDER BUY"]);
+  assert.ok(p.orders[0].feasible.totalRaw <= krw(20_000));
+});
+
+test("priority is kept when the cash or the number of orders runs out", () => {
+  const legs = [leg("KRW-A", 100, 20_000), leg("KRW-B", 100, 50_000), leg("KRW-C", 100, 6_000)];
+  assert.deepEqual(short(plan(legs, 40_000)), ["KRW-A ORDER BUY", "KRW-B WAITING BUY FREE_CASH", "KRW-C WAITING BUY FREE_CASH"], "a smaller buy does not jump the queue");
+  assert.deepEqual(short(plan([...legs, leg("KRW-D", 100, 0, 300)], 100_000, { maxOrders: 2 })), ["KRW-A ORDER BUY", "KRW-B WAITING BUY ORDER_LIMIT", "KRW-C WAITING BUY ORDER_LIMIT", "KRW-D ORDER SELL"]);
+  assert.deepEqual(short(plan([leg("KRW-E", 100, 0, 300), leg("KRW-F", 100, 0, 300)], 0, { maxOrders: 1 })), ["KRW-E ORDER SELL", "KRW-F WAITING SELL ORDER_LIMIT"]);
+  assert.equal(plan(legs, 100_000, { maxOrders: 0 }).orders.length, 0);
+});
+
+test("small differences are left alone, and nothing to do is complete", () => {
+  const p = plan([leg("KRW-A", 100, 20_000, 209), leg("KRW-B", 100, 20_000, 191), leg("KRW-C", 100, 0)], 0); assert.deepEqual(short(p), ["KRW-A ON_TARGET", "KRW-B ON_TARGET", "KRW-C ON_TARGET"]); assert.equal(p.complete, true);
+  assert.deepEqual(short(plan([leg("KRW-A", 100, 20_000, 260)], 0)), ["KRW-A ORDER SELL"]); assert.equal(plan([leg("KRW-A", 100, 0, 51)], 0, { toleranceRaw: krw(10_000) }).orders.length, 1, "selling everything ignores the tolerance");
+});
+
+test("bad input is refused", () => {
+  assert.throws(() => plan([leg("KRW-A", 100, 1), leg("KRW-A", 100, 1)], 0), /MARKET_REPEATED/); assert.throws(() => plan([], 0, { maxOrders: -1 }), /INPUT_INVALID/); assert.throws(() => plan([], 0, { toleranceRaw: 5 }), /INPUT_INVALID/);
+  assert.throws(() => plan([leg("KRW-A", 100, 1, 0, { leg: { positionRaw: -1n } })], 0), /LEG_INVALID/);
+});
+
+test("replanning after partial fills never overspends, never oversells and reaches the targets that can be reached", () => {
+  const rand = mulberry32(20261230); let reached = 0;
+  for (let run = 0; run < 300; run += 1) {
+    const count = [4, 5, 56][run % 3], prices = Array.from({ length: count }, () => 10 ** (rand() * 5)), held = prices.map((p) => (rand() < 0.5 ? raw((rand() * 60_000) / p) : 0n)), targets = prices.map(() => (rand() < 0.2 ? 0 : 20_000 + Math.floor(rand() * 40_000)));
+    let cash = krw(Math.floor(targets.reduce((a, b) => a + b, 0) * 1.02)), last = null;
+    for (let round = 0; round < 40; round += 1) {
+      const legs = prices.map((p, i) => ({ ...leg(`KRW-M${i}`, p, targets[i]), positionRaw: held[i] })); last = plan(legs, 0, { freeCashRaw: cash, maxOrders: 10 });
+      let spent = 0n;
+      for (const o of last.orders) {
+        const i = Number(o.market.slice(5)), share = rand() < 0.3 ? BigInt(Math.floor(rand() * 100)) : 100n, q = legs[i].context.quote;
+        if (o.side === "SELL") { const sold = (o.feasible.quantityRaw * share) / 100n; assert.ok(sold <= held[i]); held[i] -= sold; const got = (sold * q.bidRaw) / x.SPOT_SCALE; cash += got - got / 2_000n; }
+        else { const paid = (o.feasible.order.amountRaw * share) / 100n, cost = paid + (paid * 500n + 999_999n) / 1_000_000n; held[i] += (paid * x.SPOT_SCALE) / q.askRaw; spent += cost; }
+      }
+      cash -= spent; assert.ok(cash >= 0n, "never more than the free cash");
+      if (last.orders.length === 0) break;
+    }
+    assert.ok(last.orders.length === 0, "it comes to rest"); if (last.complete) reached += 1;
+    for (const o of last.legs) if (o.status === "BLOCKED") assert.ok(["BELOW_MINIMUM_TOTAL", "REMAINDER_UNSELLABLE"].includes(o.reason), o.reason); else assert.notEqual(o.reason, "ORDER_LIMIT");
+  }
+  assert.ok(reached > 100 && reached < 300, `${reached} of 300 ended with every target reached; the rest stopped at differences too small to trade`);
+});
