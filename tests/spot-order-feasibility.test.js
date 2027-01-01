@@ -292,3 +292,30 @@ test("the exact edges: the oldest allowed fact, the largest order, a remainder w
   assert.equal(reason(x.evaluateSpotEntry(limitBuy({ limitPriceRaw: raw(900), stopPriceRaw: raw(900) }), context())), reason(x.evaluateSpotEntry(limitBuy({ limitPriceRaw: raw(900), stopPriceRaw: raw(901) }), context())), "a stop at the waiting limit itself"); assert.notEqual(reason(x.evaluateSpotEntry(limitBuy({ limitPriceRaw: raw(900), stopPriceRaw: raw(900) }), context())), "FEASIBLE");
   assert.equal(x.tickAt([{ minPriceRaw: -raw(10), tickRaw: raw(1) }], raw(5)), null);
 });
+
+// Found by changing every operator of the compiled file one at a time: the code was right here, but no test would have noticed the check going missing.
+test("a check that can go missing unnoticed: warning flags, order kinds, prices and ages of the wrong kind", () => {
+  const entry = (o, c = {}) => reason(x.evaluateSpotEntry(o, context(c))), exit = (o, c = {}) => reason(x.evaluateSpotExit(sell(o), context(c)));
+  for (const warning of [undefined, null, 0, "", "no"]) { assert.equal(entry(limitBuy(), { state: { warning } }), "INVALID_INPUT", `warning ${String(warning)}`); assert.equal(exit({}, { state: { warning } }), "INVALID_INPUT"); }
+  for (const cautions of [undefined, null, "PRICE_FLUCTUATIONS", [1]]) { assert.equal(entry(limitBuy(), { state: { cautions } }), "INVALID_INPUT"); assert.equal(entry(limitBuy(), { policy: { ...policy, blockingCautions: cautions } }), "INVALID_INPUT"); }
+  for (const market of ["", " "]) assert.equal(reason(x.evaluateSpotEntry(limitBuy({ market }), context({ rules: { market }, state: { market }, quote: { market } }))), "INVALID_INPUT", "a market without a name");
+  for (const type of ["STOP", undefined, null]) assert.equal(exit({ type }), "INVALID_INPUT", `sell of kind ${type}`);
+  for (const limitPriceRaw of [undefined, 0n, -1n, 999]) assert.equal(exit({ type: "LIMIT", limitPriceRaw }), "INVALID_INPUT"); assert.equal(exit({ limitPriceRaw: raw(999) }), "INVALID_INPUT", "a market sell has no limit");
+  assert.equal(entry(marketBuy({ limitPriceRaw: raw(1000) })), "INVALID_INPUT", "a market buy has no limit"); for (const maxSlippageBps of [undefined, 100, "100"]) assert.equal(entry(marketBuy({ maxSlippageBps })), "INVALID_INPUT");
+  for (const key of ["maxRulesAgeMs", "maxMarketStateAgeMs", "maxQuoteAgeMs"]) assert.notEqual(exit({}, { policy: { ...policy, [key]: 0 }, rules: { observedAtMs: NOW }, state: { observedAtMs: NOW }, quote: { observedAtMs: NOW } }), "FEASIBLE", `${key} of zero allows nothing`);
+  for (const observedAtMs of [NOW - 0.5, -1, null]) assert.notEqual(exit({}, { quote: { observedAtMs } }), "FEASIBLE"); assert.equal(exit({}, { nowMs: NOW + 0.5 }), "INVALID_INPUT");
+  const high = { rules: { tickBands: [{ minPriceRaw: raw(100), tickRaw: raw(1) }] } }; assert.equal(exit({ type: "LIMIT", limitPriceRaw: raw(50) }, high), "TICK_UNKNOWN"); assert.equal(entry(limitBuy({ limitPriceRaw: raw(50), stopPriceRaw: raw(150) }), high), "TICK_UNKNOWN");
+  assert.equal(entry(limitBuy({ limitPriceRaw: raw(100), stopPriceRaw: raw(95) }), { rules: { currentTickRaw: raw(1) }, quote: { bidRaw: raw(99.9), askRaw: raw(100) } }), "FEASIBLE", "the published tick of the ask side");
+  for (const price of [5, "100", null, undefined]) assert.equal(x.tickAt(bands, price), null);
+});
+
+test("the exact edges of a remainder, a free market, one allowed amount and the smallest budget", () => {
+  const part = (positionRaw, quantityRaw, price) => x.evaluateSpotExit(sell({ positionRaw, quantityRaw }), context({ rules: { quantityStepRaw: raw(1) }, quote: { bidRaw: raw(price), askRaw: raw(price) } }));
+  assert.equal(reason(part(raw(15), raw(10), 1000)), "FEASIBLE", "5 left are worth exactly the minimum"); const one = part(raw(3), raw(2), 5000); assert.equal(one.status, "FEASIBLE", "one step left is a position"); assert.equal(one.dustRaw, 0n);
+  assert.equal(reason(part(raw(3), raw(2), 4995)), "REMAINDER_UNSELLABLE", "one step left that is too small to sell");
+  const free = x.evaluateSpotEntry(limitBuy(), context({ rules: { feePpm: 0n } })); assert.equal(free.feeRaw, 0n); assert.equal(free.quantityRaw, raw(20));
+  assert.equal(reason(x.evaluateSpotExit(sell(), context({ rules: { minTotalRaw: krw(19_980), maxTotalRaw: krw(19_980) } }))), "FEASIBLE", "one single amount is allowed");
+  const least = (rules, price, stop) => x.smallestSellableBudget(context({ rules }).rules, price, stop);
+  for (const quantityStepRaw of [0n, -1n, 1, undefined]) assert.equal(least({ quantityStepRaw }, raw(1000), raw(960)), null); for (const stop of [raw(1000), raw(1001), 0n, -raw(1), undefined]) assert.equal(least({}, raw(1000), stop), null, String(stop)); assert.equal(least({}, undefined, raw(960)), null);
+  const whole = { quantityStepRaw: raw(1) }; assert.equal(least({ ...whole, maxTotalRaw: krw(6_000) }, raw(1000), raw(960)), krw(6_003), "6 pieces at 1,000 and the fee, exactly the largest order"); assert.equal(least({ ...whole, maxTotalRaw: krw(5_999) }, raw(1000), raw(960)), null);
+});
