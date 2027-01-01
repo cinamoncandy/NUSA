@@ -142,7 +142,10 @@ jobs:
           recorder.verifyCheckpointContents(process.env.DATA_DIR, registration, manifest.contents);
           NODE
 
+      # The step has its own limit below the job's: a step that runs out of time fails, a job that does would be cancelled, and the restart
+      # above accepts only failed runs.
       - name: Record the closed cohort outcomes and recompute status
+        timeout-minutes: 16
         shell: bash
         env:
           DATA_DIR: ${{ runner.temp }}/alpha-lab-cohort1-data
@@ -155,7 +158,7 @@ jobs:
           restored="$RUNNER_TEMP/cohort1-restored"
           cp -a "$DATA_DIR" "$restored"
           for attempt in 1 2; do
-            timeout 480 node scripts/alpha-lab/cohort1.js record "$DATA_DIR"
+            node scripts/alpha-lab/cohort1.js record "$DATA_DIR"
             if node - "$restored" "$DATA_DIR" <<'NODE'
           const fs = require('node:fs');
           const path = require('node:path');

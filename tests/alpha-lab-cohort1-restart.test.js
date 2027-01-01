@@ -196,7 +196,9 @@ test("a fetch error keeps nothing of that attempt; a market that left Upbit does
   const broken = [{ m: "KRW-AAA", error: "HTTP_500" }], gone = [{ m: "KRW-WAVES", error: "HTTP_404" }];
   const clean = recordStep([null]);
   assert.deepEqual([clean.status, clean.calls, clean.written], [0, 1, "attempt1\n"]);
-  assert.deepEqual([recordStep([gone]).status, recordStep([gone]).calls], [0, 1]);
+  const left = recordStep([gone]);
+  assert.deepEqual([left.status, left.calls], [0, 1]);
+  assert.ok(stepNamed("Record the closed cohort outcomes and recompute status")["timeout-minutes"] < 20, "the step ends before the job limit");
   const second = recordStep([[...gone, ...broken], gone]);
   assert.deepEqual([second.status, second.calls, second.written, second.kept], [0, 2, "attempt2\n", "restored"]);
   const never = recordStep([broken, [{ m: "KRW-AAA", error: "HTTP_429" }]]);

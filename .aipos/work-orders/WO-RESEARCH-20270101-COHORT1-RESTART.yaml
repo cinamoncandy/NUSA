@@ -29,6 +29,7 @@ validation:
   - "2027-01-01: the Codex review of 3e16655f gave FAIL (P2): a market with only some of its closes passed the first-observation check. Confirmed and fixed: every market needs every day. The case of the review and five other gaps are tests."
   - "2027-01-01: the Codex review of 43579654 gave PASS_WITH_NOTES. Its P3 was right: the plan document said cohort1.js always stops on a day without a close. It does only when the response is filled up with older days; a shorter response is accepted, and the new first-observation check is what refuses it. Document corrected, no code changed."
   - "2027-01-01: a second calculation of the rows, the e-process and the status (Python, from the registration text, by the same author) agreed with cohort1.js on 80 invented data sets, 240 hypothesis results. It is not an independent review."
+  - "2027-01-01: CI of a3c3c586 failed on Windows: the new record-step test passed the 120 second limit of the fast gate, most likely because the timeout command does not return there (not reproduced). The command is gone; the step has its own limit of 16 minutes."
 acceptance:
   - "Independent non-author review of the exact head and the owner's explicit yes to the restart."
 unverified: "The restart has run only with stubs and invented prices. The real run is possible only after the S2-S4 receipt is on main."
