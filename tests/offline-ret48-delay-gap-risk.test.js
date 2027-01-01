@@ -6,9 +6,11 @@ const flat = (n, f = () => 100) => new Map(Array.from({ length: n }, (_, k) => [
 const walk = (seed, n = 3_000) => { const r = mulberry32(seed); let p = 100; return flat(n, () => (p *= 1 + (r() + r() + r() - 1.5) * 0.02)); };
 const all = (f) => new Map(s.MARKETS.map((m, i) => [m, f(i)]));
 
-test("a row belongs to the full hour after its last trade; repeated, empty and later rows stop the run", () => {
-  assert.deepEqual([...s.closesOf([[T + H - 500, 5], [T + H, 6], [T + H + 1, 7]].slice(0, 1))], [[T + H, 5]]);
-  assert.throws(() => s.closesOf([[T + 1, 5], [T + H, 6]]), /HOUR_REPEATED/); assert.throws(() => s.closesOf([[T, 0]]), /CLOSE_INVALID/); assert.throws(() => s.closesOf([[Date.parse("2026-12-11T00:00:00Z"), 5]]), /AFTER_ALLOWED_SPAN/);
+const row = (start, close) => [start, 1, 1, 1, close, 1];
+test("a row closes one hour after its start; uneven, repeated, empty and later rows stop the run, and the real file reads", () => {
+  assert.deepEqual([...s.closesOf([row(T, 5)])], [[T + H, 5]]); assert.throws(() => s.closesOf([row(T + 1, 5)]), /NOT_A_FULL_HOUR/);
+  assert.throws(() => s.closesOf([row(T, 5), row(T, 6)]), /HOUR_REPEATED/); assert.throws(() => s.closesOf([row(T, 0)]), /CLOSE_INVALID/); assert.throws(() => s.closesOf([row(Date.parse("2026-12-11T00:00:00Z"), 5)]), /AFTER_ALLOWED_SPAN/);
+  assert.deepEqual([...s.load()].map(([m, c]) => [m, c.size]), [["KRW-BTC", 15_217], ["KRW-ETH", 15_216], ["KRW-SOL", 15_215]]);
 });
 
 test("delay: a known path gives the known change, and a trade without the later price is counted", () => {

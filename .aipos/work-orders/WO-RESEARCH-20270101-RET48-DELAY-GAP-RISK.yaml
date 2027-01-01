@@ -15,7 +15,7 @@ exclusions:
   - No mean return, excess, p-value or verdict of a rule is computed for output. The registered decision of 2028-03-31 is not anticipated.
   - No price after 2026-10-12. No rule, threshold, stop or limit is changed or proposed. The pinned study scripts are imported unchanged.
 verification:
-  - 6 tests on invented prices, committed before the calculation
+  - 6 tests on invented prices, committed before the calculation. The first run stopped while reading the data and gave no number; the reading was corrected and committed before the second run
 independent_review: PENDING
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Offline calculation on committed public data."
 next: "Calculate once, write section 5 of the document, then one PR together with the SHADOW path test after PR 3779 is merged."

@@ -11,7 +11,7 @@ const { mulberry32 } = require("./lib/preregisteredStudyStats.js");
 
 const H = 3_600_000, WEEK = 168 * H, HOLD = 24, LOOKBACK = 72, SEED = 20270101, MASKS = 200;
 const MARKETS = ["KRW-BTC", "KRW-ETH", "KRW-SOL"], DATA = path.join(__dirname, "..", "docs", "research-data");
-const FILES = ["2026-10-13-upbit-60m-closes-prior-383d.json", "2026-10-12-upbit-60m-closes-250d.json"], LAST_ALLOWED = Date.parse("2026-10-13T00:00:00Z");
+const FILE = "2026-10-13-upbit-60m-ohlcv.json", LAST_ALLOWED = Date.parse("2026-10-13T00:00:00Z");
 const RULES = [forward.PRIMARY, forward.SECONDARY].map((id) => mining.RULES.find((r) => r.id === id));
 const THRESHOLDS = { RET48: { q90: { high: forward.RULE_LIMITS[forward.PRIMARY] }, q80: { high: forward.RULE_LIMITS[forward.SECONDARY] } } };
 const GAPS = [{ id: "RANDOM_1", share: 0.01, run: 1 }, { id: "RANDOM_3", share: 0.03, run: 1 }, { id: "RANDOM_10", share: 0.10, run: 1 }, { id: "OUTAGE_6H_3", share: 0.03, run: 6 }];
@@ -20,19 +20,19 @@ const mean = (xs) => xs.reduce((s, v) => s + v, 0) / xs.length, sd = (xs) => { c
 const bp = (v) => Math.round(v * 1e5) / 10, pct = (v) => Math.round(v * 1e4) / 100;
 const quantile = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s[Math.max(0, Math.ceil(q * s.length) - 1)]; };
 
-/** Close time -> close. A row is stamped with the last trade of its hour, so its close time is the next full hour. */
+/** Close time -> close. A row is [start of the hour, open, high, low, close, volume]; its close time is one hour after its start. */
 function closesOf(rows) {
   const out = new Map();
-  for (const [stamp, close] of rows) {
-    const t = Math.ceil(stamp / H) * H;
+  for (const [start, , , , close] of rows) {
+    const t = start + H; if (!Number.isSafeInteger(start) || start % H !== 0) throw new Error(`NOT_A_FULL_HOUR ${start}`);
     if (out.has(t)) throw new Error(`HOUR_REPEATED ${t}`); if (!(close > 0)) throw new Error(`CLOSE_INVALID ${t}`); if (t > LAST_ALLOWED) throw new Error("AFTER_ALLOWED_SPAN");
     out.set(t, close);
   }
   return out;
 }
 function load() {
-  const [early, late] = FILES.map((f) => JSON.parse(fs.readFileSync(path.join(DATA, f), "utf8")));
-  return new Map(MARKETS.map((m) => [m, closesOf([...early[m], ...[...late[m]].sort((a, b) => a[0] - b[0]).slice(0, -1)].sort((a, b) => a[0] - b[0]))]));
+  const rows = JSON.parse(fs.readFileSync(path.join(DATA, FILE), "utf8"));
+  return new Map(MARKETS.map((m) => [m, closesOf([...rows[m]].sort((a, b) => a[0] - b[0]))]));
 }
 const bounds = (series) => { const times = [...series.values()].map((c) => [...c.keys()]); return [Math.max(...times.map((t) => t[0])) + LOOKBACK * H, Math.min(...times.map((t) => t.at(-1)))]; };
 function tradesOf(series, rule, from, to) {
@@ -108,4 +108,4 @@ function study(series, masks = MASKS) {
   return out;
 }
 if (require.main === module) { const text = `${JSON.stringify(study(load()), null, 1)}\n`; if (process.argv[2]) fs.writeFileSync(process.argv[2], text); else process.stdout.write(text); }
-module.exports = { closesOf, tradesOf, clusterSe, delay, mask, gaps, concentration, cost, adverse, study, RULES, MARKETS };
+module.exports = { load, closesOf, tradesOf, clusterSe, delay, mask, gaps, concentration, cost, adverse, study, RULES, MARKETS };
