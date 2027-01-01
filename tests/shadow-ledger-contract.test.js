@@ -49,7 +49,7 @@ test("the future and the past cannot be written in", () => {
   const chain = new ShadowLedgerChain(policy);
   assert.throws(() => chain.sealDecision(decision({ inputsAsOfMs: T + 1 }), T + 1), code("LOOKAHEAD"));
   assert.throws(() => chain.sealDecision(decision(), T + 5 * MIN + 1), code("BACKFILLED_DECISION")); assert.throws(() => chain.sealDecision(decision(), T - 1), code("WRITTEN_AT"));
-  const d = chain.sealDecision(decision(), T + 5 * MIN);
+  const d = chain.sealDecision(decision(), T + 5 * MIN), last = new ShadowLedgerChain(policy); last.sealOutcome(outcome(last.sealDecision(decision(), T).rowId, { exitAtMs: T + 1500 * MIN }), T + 1500 * MIN);
   for (const [result, writtenAt, expected] of [
     [{ entryAtMs: T }, T + 1441 * MIN, "ENTRY_NOT_AFTER_DECISION"], [{ exitAtMs: T + MIN }, T + 1441 * MIN, "EXIT_NOT_AFTER_ENTRY"],
     [{ exitAtMs: T + 1501 * MIN }, T + 1600 * MIN, "EXIT_AFTER_DUE"], [{}, T + 1439 * MIN, "WRITTEN_AT"], [{ exitPrice: 0 }, T + 1441 * MIN, "OUTCOME_PRICE"],
@@ -110,8 +110,38 @@ test("an order check cannot be written late, twice, after the result, for an unk
   const late = fresh(); late.chain.sealOutcome(outcome(late.a.rowId, {}, { result: { status: "VOID", voidReason: "NO_ENTRY_PRICE" } }), T + 1); assert.throws(() => late.chain.sealOrderCheck(check(late.a.rowId), T + 2), code("ORDER_CHECK_AFTER_OUTCOME"));
 });
 
+/** A row whose hashes are right for content nobody checked: what a faulty or dishonest writer could store. */
+const { createHash } = require("node:crypto"), { canonicalResearchJson } = require("../dist/packages/contracts/src/researchRuntime.js"), digest = (v) => createHash("sha256").update(canonicalResearchJson(v), "utf8").digest("hex");
+function forge(row, change, rowId) { const { rowSha256, ...rest } = JSON.parse(JSON.stringify(row)), content = change(rest.content), made = { ...rest, content, rowId: rowId ?? digest({ kind: rest.kind, content }) }; return { ...made, rowSha256: digest(made) }; }
+
+test("a stored row with correct hashes is still judged by its content", () => {
+  const { a, none, out } = ledger(), decided = (o) => () => verifyShadowLedger([forge(a, (c) => ({ ...c, ...o }))], policy), resulted = (o) => () => verifyShadowLedger([a, none, forge(out, (c) => ({ ...c, ...o }))], policy);
+  decided({})(); resulted({})();
+  for (const o of [{ netReturn: 0.5 }, { grossReturn: 0.5 }, { netReturn: null }]) assert.throws(resulted(o), code("RETURN_MISMATCH")); assert.throws(resulted({ orderId: "1" }), code("SHAPE"));
+  assert.throws(() => verifyShadowLedger([forge(a, (c) => c, sha("f"))], policy), code("ROW_CHANGED"), "a row id that is not the hash of the content");
+  for (const key of ["hypothesisSha256", "inputSha256", "sourceCommitSha"]) assert.throws(decided({ [key]: [decision()[key]] }), code("HASH"), `${key} in a list`); assert.throws(decided({ market: ["KRW-BTC"] }), code("MARKET_OR_SIDE"));
+  for (const key of ["inputSha256", "sourceCommitSha"]) assert.throws(resulted({ [key]: [outcome("x")[key]] }), code("HASH"), `${key} in a list`);
+  for (const key of ["candidateId", "reason", "regime", "outcomeDefinitionId", "runId"]) for (const bad of ["", " ", "x".repeat(257), 1]) assert.throws(decided({ [key]: bad }), code("TEXT"), key);
+});
+
+test("costs are bounded one by one and together", () => {
+  const cost = (o) => () => new ShadowLedgerChain(policy).sealDecision(decision({ costModel: { ...costModel, ...o } }), T);
+  for (const key of ["feeRatePerSide", "slippageRatePerSide", "spreadRate"]) { cost({ [key]: 0.49 })(); for (const bad of [0.5, 1, -0.1, NaN]) assert.throws(cost({ [key]: bad }), code("COST_MODEL"), `${key} ${bad}`); }
+  assert.throws(cost({ feeRatePerSide: 0.4, slippageRatePerSide: 0.4, spreadRate: 0.49 }), code("COST_MODEL"), "a loss of more than everything");
+});
+
+test("a decision recorded when its result could already be known gets no result", () => {
+  const chain = new ShadowLedgerChain(policy), d = chain.sealDecision(decision(), T + 4 * MIN), result = (exitAtMs) => () => chain.sealOutcome(outcome(d.rowId, { entryAtMs: T + 1, exitAtMs }), T + 1441 * MIN);
+  for (const exitAtMs of [T + 2 * MIN, T + 4 * MIN]) assert.throws(result(exitAtMs), code("DECISION_WRITTEN_AFTER_EXIT")); result(T + 4 * MIN + 1)();
+});
+
+test("a caller that changes its rows after they were accepted changes nothing in the ledger", () => {
+  const rows = JSON.parse(JSON.stringify(ledger().rows)), chain = verifyShadowLedger(rows, policy), before = [chain.headSha256(), chain.summary(T + 1441 * MIN)];
+  rows[0].content.side = "NONE"; rows[1].content.outcomeDueAtMs = T; rows[2].content.result.status = "VOID"; rows[2].rowSha256 = sha("0"); assert.deepEqual([chain.headSha256(), chain.summary(T + 1441 * MIN)], before);
+});
+
 test("a wrong value anywhere is a named refusal, and a list holding one matching text is not that text", () => {
-  const WRONG = [undefined, null, true, 0, -1, 1.5, NaN, "", "x", 0n, [], {}, [null], [, 1], () => 1, Symbol("s")]; let refused = 0;
+  const WRONG = [undefined, null, true, 0, -1, 1.5, NaN, "", "x", 0n, [], {}, [null], [, 1], [,], () => 1, Symbol("s")]; let refused = 0;
   function* spoiled(value, rebuild = (v) => v) {
     for (const wrong of WRONG) yield rebuild(wrong);
     if (Array.isArray(value)) for (let i = 0; i < value.length; i += 1) yield* spoiled(value[i], (v) => rebuild(value.with(i, v)));
@@ -124,11 +154,11 @@ test("a wrong value anywhere is a named refusal, and a list holding one matching
   for (const bad of spoiled(check(a.rowId))) attempt(() => start()[0].sealOrderCheck(bad, T + 1)); for (const bad of spoiled(outcome(a.rowId))) attempt(() => start()[0].sealOutcome(bad, T + 1441 * MIN));
   for (const bad of spoiled(rows)) attempt(() => verifyShadowLedger(bad, policy)); assert.ok(refused > 2_000, String(refused));
   for (const [key, expected] of [["hypothesisSha256", "HASH"], ["inputSha256", "HASH"], ["sourceCommitSha", "HASH"], ["market", "MARKET_OR_SIDE"]]) assert.throws(() => new ShadowLedgerChain(policy).sealDecision(decision({ [key]: [decision()[key]] }), T), code(expected), key);
+  for (const gapFlags of [[,], [, "STALE_QUOTE"]]) assert.throws(() => new ShadowLedgerChain(policy).sealDecision(decision({ gapFlags }), T), code("GAP_FLAGS"));
+  attempt(() => start()[0].sealOutcome(outcome(a.rowId, { entryPrice: 5e-324, exitPrice: 1e308 }), T + 1441 * MIN));
 });
 
 test("a row with correct hashes but a made up answer is refused when a ledger is read", () => {
-  const { createHash } = require("node:crypto"), { canonicalResearchJson } = require("../dist/packages/contracts/src/researchRuntime.js"), digest = (v) => createHash("sha256").update(canonicalResearchJson(v), "utf8").digest("hex");
   const chain = new ShadowLedgerChain(policy), a = chain.sealDecision(decision(), T), good = chain.sealOrderCheck(check(a.rowId), T + 1);
-  const forge = (o) => { const { rowSha256, ...rest } = JSON.parse(JSON.stringify(good)), content = { ...rest.content, ...o }, row = { ...rest, content, rowId: digest({ kind: rest.kind, content }) }; return { ...row, rowSha256: digest(row) }; };
-  verifyShadowLedger([a, forge({})], policy); for (const [o, expected] of [[{ status: "FILLED" }, "ORDER_CHECK_STATUS"], [{ reason: "FREE_CASH" }, "ORDER_CHECK_REASON"], [{ side: null }, "ORDER_CHECK_SIDE"], [{ orderId: "1" }, "SHAPE"]]) assert.throws(() => verifyShadowLedger([a, forge(o)], policy), code(expected));
+  verifyShadowLedger([a, forge(good, (c) => c)], policy); for (const [o, expected] of [[{ status: "FILLED" }, "ORDER_CHECK_STATUS"], [{ reason: "FREE_CASH" }, "ORDER_CHECK_REASON"], [{ side: null }, "ORDER_CHECK_SIDE"], [{ orderId: "1" }, "SHAPE"]]) assert.throws(() => verifyShadowLedger([a, forge(good, (c) => ({ ...c, ...o }))], policy), code(expected));
 });

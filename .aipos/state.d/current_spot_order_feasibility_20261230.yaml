@@ -4,6 +4,6 @@ current_spot_order_feasibility_20261230:
   base_sha: 38fb0a6878a478e5284d3d300f276ee02e2c8ec6
   branch: claude/spot-order-feasibility
   finding: "No code turned a strategy decision into an order Upbit accepts, and none checked that the position can be sold again at its stop. The live gap list was two months old."
-  validation: "11 tests, 16 of 16 deliberate faults caught, full tsc, type-safety and preflight pass. Exact-head CI and independent review pending."
+  validation: "28 tests, deliberate faults checked again on 2027-01-01, full tsc, type-safety and preflight pass. Exact-head CI and independent review pending."
   next: "Independent review with the owner's yes, then CORE decides the call site. Backlog: docs/LIVE_GAP_ASSESSMENT_20261031.md."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

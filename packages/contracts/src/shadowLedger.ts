@@ -159,7 +159,7 @@ function keys(value: unknown, expected: readonly string[], where: string): void 
   need(found.length === expected.length && found.every((key, i) => key === expected[i]), "SHAPE", `${where}: ${found.filter((key) => !expected.includes(key)).join(",") || "missing field"}`);
 }
 function flags(value: readonly ShadowGapFlag[]): void {
-  need(Array.isArray(value) && new Set(value).size === value.length && value.every((flag) => SHADOW_GAP_FLAGS.includes(flag)), "GAP_FLAGS");
+  need(Array.isArray(value) && new Set(value).size === value.length && Array.from(value).every((flag) => SHADOW_GAP_FLAGS.includes(flag)), "GAP_FLAGS");
 }
 function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === "object" && !Object.isFrozen(value)) { Object.values(value).forEach(deepFreeze); Object.freeze(value); }
@@ -176,6 +176,7 @@ function checkDecision(d: ShadowDecision): void {
   need(d.probability === null || (typeof d.probability === "number" && d.probability >= 0 && d.probability <= 1), "PROBABILITY");
   need(["NOTIONAL_KRW", "FRACTION_OF_EQUITY", "UNIT_NOTIONAL"].includes(d.sizeBasis.kind) && Number.isFinite(d.sizeBasis.value) && d.sizeBasis.value >= 0, "SIZE");
   need(rate(d.costModel.feeRatePerSide) && rate(d.costModel.slippageRatePerSide) && rate(d.costModel.spreadRate) && ["OBSERVED", "CONSERVATIVE_MODEL"].includes(d.costModel.evidence), "COST_MODEL");
+  need(sideCost(d.costModel) < 1, "COST_MODEL", "one side may not cost everything");
 }
 
 function checkOrderCheck(c: ShadowOrderCheck): void {
@@ -187,9 +188,10 @@ function checkOrderCheck(c: ShadowOrderCheck): void {
   need(c.status === "ON_TARGET" ? c.side === null : c.side === "BUY" || c.side === "SELL" || (c.side === null && c.status === "BLOCKED"), "ORDER_CHECK_SIDE");
 }
 
+const sideCost = (cost: ShadowCostModel): number => cost.feeRatePerSide + cost.slippageRatePerSide + cost.spreadRate / 2;
 /** Gross and net return of a spot buy: each side pays the fee, the slippage and half the spread. */
 export function shadowReturns(entryPrice: number, exitPrice: number, cost: ShadowCostModel): { readonly gross: number; readonly net: number } {
-  const side = cost.feeRatePerSide + cost.slippageRatePerSide + cost.spreadRate / 2;
+  const side = sideCost(cost);
   return { gross: exitPrice / entryPrice - 1, net: (exitPrice * (1 - side)) / (entryPrice * (1 + side)) - 1 };
 }
 
@@ -219,6 +221,7 @@ export class ShadowLedgerChain {
   private readonly decisions = new Map<string, ShadowDecision>();
   private readonly outcomes = new Map<string, ShadowOutcome>();
   private readonly checks = new Map<string, ShadowOrderCheck>();
+  private readonly decisionWrittenAt = new Map<string, number>();
   private readonly late: string[] = [];
 
   public constructor(private readonly policy: ShadowLedgerPolicy) {
@@ -255,7 +258,10 @@ export class ShadowLedgerChain {
       need(!this.outcomes.has(row.content.decisionRowId), "DUPLICATE_OUTCOME");
       const { grossReturn, netReturn, ...input } = row.content, expected = completeOutcome(input, decision);
       need(grossReturn === expected.grossReturn && netReturn === expected.netReturn, "RETURN_MISMATCH");
-      if (row.content.result.status === "LABELLED") need(row.writtenAtMs >= row.content.result.exitAtMs, "WRITTEN_AT", "written before the exit");
+      if (row.content.result.status === "LABELLED") {
+        need(row.writtenAtMs >= row.content.result.exitAtMs, "WRITTEN_AT", "written before the exit");
+        need(row.content.result.exitAtMs > this.decisionWrittenAt.get(row.content.decisionRowId)!, "DECISION_WRITTEN_AFTER_EXIT", "the decision was recorded when its result could be known");
+      }
     } else if (row.kind === "ORDER_CHECK") {
       checkOrderCheck(row.content);
       const { decisionRowId, checkedAtMs } = row.content, decision = this.decisions.get(decisionRowId) ?? fail("DECISION_UNKNOWN");
@@ -264,13 +270,14 @@ export class ShadowLedgerChain {
       need(checkedAtMs >= decision.decisionAtMs && row.writtenAtMs >= checkedAtMs, "WRITTEN_AT", "checked before the decision or written before the check");
       need(row.writtenAtMs - decision.decisionAtMs <= this.policy.maximumDecisionDelayMs, "BACKFILLED_ORDER_CHECK");
     } else fail("SHAPE", "kind");
-    if (row.kind === "DECISION") this.decisions.set(row.rowId, row.content);
-    else if (row.kind === "ORDER_CHECK") this.checks.set(row.content.decisionRowId, row.content);
+    const kept = deepFreeze(JSON.parse(canonical(row)) as ShadowLedgerRow); // a caller that changes its row later changes nothing here
+    if (kept.kind === "DECISION") { this.decisions.set(kept.rowId, kept.content); this.decisionWrittenAt.set(kept.rowId, kept.writtenAtMs); }
+    else if (kept.kind === "ORDER_CHECK") this.checks.set(kept.content.decisionRowId, kept.content);
     else {
-      this.outcomes.set(row.content.decisionRowId, row.content);
-      if (row.writtenAtMs > this.decisions.get(row.content.decisionRowId)!.outcomeDueAtMs + this.policy.maximumOutcomeDelayMs) this.late.push(row.content.decisionRowId);
+      this.outcomes.set(kept.content.decisionRowId, kept.content);
+      if (kept.writtenAtMs > this.decisions.get(kept.content.decisionRowId)!.outcomeDueAtMs + this.policy.maximumOutcomeDelayMs) this.late.push(kept.content.decisionRowId);
     }
-    this.head = row; this.count += 1;
+    this.head = kept; this.count += 1;
   }
 
   /**

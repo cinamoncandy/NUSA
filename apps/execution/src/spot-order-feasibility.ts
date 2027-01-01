@@ -73,7 +73,7 @@ export interface SpotEntryRequest {
   readonly limitPriceRaw?: bigint;
   /** MARKET only: how much worse than the ask a fill may be, in basis points. The position must stay sellable even then. */
   readonly maxSlippageBps?: bigint;
-  /** The price at which the strategy gives up. The position must still be sellable there. */
+  /** The price at which the strategy gives up. The position must still be sellable at the highest valid price not above it: a bid is never between two ticks. */
   readonly stopPriceRaw: bigint;
   /** The latest time the strategy may still hold the position. */
   readonly latestExitAtMs: number;
@@ -153,6 +153,12 @@ export function tickAt(bands: readonly SpotTickBand[], priceRaw: bigint): bigint
   return best === null ? null : best.tickRaw;
 }
 
+/** The highest price a bid can have at or below `priceRaw`; null when no band covers it. */
+function validPriceBelow(bands: readonly SpotTickBand[], priceRaw: bigint): bigint | null {
+  const tick = tickAt(bands, priceRaw);
+  return tick === null ? null : floorTo(priceRaw, tick); // the band starts on a multiple of its own tick, so the result stays in it
+}
+
 /** Reads a decimal text such as "0.0001" exactly; null when it is not a plain non-negative decimal with at most eight places. */
 export function spotRaw(text: string): bigint | null {
   const match = /^(\d{1,20})(?:\.(\d{1,8}))?$/.exec(text);
@@ -202,6 +208,9 @@ export function evaluateSpotEntry(request: SpotEntryRequest, context: SpotContex
   // A sell meets the bid. With the bid already at the stop, the position would have to be given up as soon as it is bought, below the price it was checked at.
   if (request.stopPriceRaw >= quote.bidRaw) return blocked("STOP_ALREADY_REACHED");
 
+  const stopBidRaw = validPriceBelow(rules.tickBands, request.stopPriceRaw);
+  if (stopBidRaw === null) return blocked("TICK_UNKNOWN");
+
   let priceRaw: bigint | null = null, amountRaw: bigint | null = null, quantityRaw: bigint, totalRaw: bigint;
   if (request.type === "LIMIT") {
     if (!positive(request.limitPriceRaw) || request.maxSlippageBps !== undefined) return blocked("INVALID_INPUT");
@@ -222,7 +231,8 @@ export function evaluateSpotEntry(request: SpotEntryRequest, context: SpotContex
 
   if (totalRaw < rules.minTotalRaw) return blocked("BELOW_MINIMUM_TOTAL");
   if (totalRaw > rules.maxTotalRaw) return blocked("ABOVE_MAXIMUM_TOTAL");
-  if (total(floorTo(heldRaw + quantityRaw, step), request.stopPriceRaw) < rules.minTotalRaw) return blocked("UNSELLABLE_AT_STOP");
+  const atStopRaw = total(floorTo(heldRaw + quantityRaw, step), stopBidRaw); // all of it has to fit in one sell
+  if (atStopRaw < rules.minTotalRaw || atStopRaw > rules.maxTotalRaw) return blocked("UNSELLABLE_AT_STOP");
   return Object.freeze({
     status: "FEASIBLE" as const,
     order: Object.freeze({ market: request.market, side: "BUY" as const, type: request.type, priceRaw, quantityRaw: request.type === "LIMIT" ? quantityRaw : null, amountRaw }),
@@ -267,9 +277,9 @@ export function smallestSellableBudget(rules: SpotVenueRules, priceRaw: bigint, 
   if (!rulesValid(rules)) return null;
   const step = rules.quantityStepRaw, tick = positive(priceRaw) ? tickAt(rules.tickBands, priceRaw) : null;
   if (step === null || !positive(step) || tick === null || !positive(stopPriceRaw)) return null;
-  const price = floorTo(priceRaw, tick);
-  if (stopPriceRaw >= price) return null;
-  const quantityRaw = ceilTo(ceilDiv(rules.minTotalRaw * SPOT_SCALE, stopPriceRaw), step);
+  const price = floorTo(priceRaw, tick), stopBidRaw = validPriceBelow(rules.tickBands, stopPriceRaw);
+  if (stopPriceRaw >= price || stopBidRaw === null || stopBidRaw === 0n) return null;
+  const quantityRaw = ceilTo(ceilDiv(rules.minTotalRaw * SPOT_SCALE, stopBidRaw), step);
   if (total(quantityRaw, price) > rules.maxTotalRaw) return null;
   return ceilDiv(quantityRaw * price * (PPM + rules.feePpm), SPOT_SCALE * PPM);
 }

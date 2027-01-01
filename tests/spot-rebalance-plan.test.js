@@ -59,6 +59,7 @@ test("priority is kept when the cash or the number of orders runs out", () => {
 test("small differences are left alone, and nothing to do is complete", () => {
   const p = plan([leg("KRW-A", 100, 20_000, 209), leg("KRW-B", 100, 20_000, 191), leg("KRW-C", 100, 0)], 0); assert.deepEqual(short(p), ["KRW-A ON_TARGET", "KRW-B ON_TARGET", "KRW-C ON_TARGET"]); assert.equal(p.complete, true);
   assert.deepEqual(short(plan([leg("KRW-A", 100, 20_000, 260)], 0)), ["KRW-A ORDER SELL"]); assert.equal(plan([leg("KRW-A", 100, 0, 51)], 0, { toleranceRaw: krw(10_000) }).orders.length, 1, "selling everything ignores the tolerance");
+  assert.deepEqual(short(plan([leg("KRW-A", 100, 20_000, 210), leg("KRW-B", 100, 20_000, 190)], 0)), ["KRW-A ON_TARGET", "KRW-B ON_TARGET"], "a difference of exactly the tolerance");
 });
 
 test("bad input is refused", () => {
