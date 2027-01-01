@@ -319,3 +319,21 @@ test("the exact edges of a remainder, a free market, one allowed amount and the 
   for (const quantityStepRaw of [0n, -1n, 1, undefined]) assert.equal(least({ quantityStepRaw }, raw(1000), raw(960)), null); for (const stop of [raw(1000), raw(1001), 0n, -raw(1), undefined]) assert.equal(least({}, raw(1000), stop), null, String(stop)); assert.equal(least({}, undefined, raw(960)), null);
   const whole = { quantityStepRaw: raw(1) }; assert.equal(least({ ...whole, maxTotalRaw: krw(6_000) }, raw(1000), raw(960)), krw(6_003), "6 pieces at 1,000 and the fee, exactly the largest order"); assert.equal(least({ ...whole, maxTotalRaw: krw(5_999) }, raw(1000), raw(960)), null);
 });
+
+test("a market buy may fill better than its worst price, and even then one sell at the stop has to take all of it", () => {
+  const buy = (held, won, slip, o = {}) => x.evaluateSpotEntry(marketBuy({ heldRaw: raw(held), budgetRaw: krw(won), maxSlippageBps: slip, ...o }), context());
+  assert.equal(reason(buy(1_041_648, 20_000, 1000n)), "UNSELLABLE_AT_STOP"); assert.equal(reason(buy(600_000, 450_000_000, 500n)), "UNSELLABLE_AT_STOP"); assert.equal(reason(buy(1_041_600, 20_000, 1000n)), "FEASIBLE");
+  const rand = mulberry32(3), seen = { FEASIBLE: 0, UNSELLABLE_AT_STOP: 0 };
+  for (let i = 0; i < 4_000; i += 1) {
+    const held = 1_041_666 - Math.floor(rand() * 120), r = buy(held, 6_000 + Math.floor(rand() * 90_000), BigInt(Math.floor(rand() * 1_500))), why = reason(r); seen[why] += 1; if (why !== "FEASIBLE") continue;
+    for (const fill of [961, 980, 1000]) { const all = raw(held) + (r.order.amountRaw * x.SPOT_SCALE) / krw(fill), out = x.evaluateSpotExit(sell({ positionRaw: all, quantityRaw: all }), context({ quote: { bidRaw: raw(960), askRaw: raw(961) } })); assert.equal(out.status, "FEASIBLE", `${held} filled at ${fill}`); }
+  }
+  assert.ok(seen.FEASIBLE > 500 && seen.UNSELLABLE_AT_STOP > 500, JSON.stringify(seen));
+});
+
+test("whole pieces only, KRW markets only, and a price text is a text", () => {
+  const whole = context({ rules: { quantityStepRaw: raw(1) } }); assert.equal(x.evaluateSpotEntry(marketBuy(), whole).quantityRaw, raw(19), "19.79 pieces at the worst price");
+  const dear = context({ rules: { quantityStepRaw: raw(1) }, quote: { bidRaw: raw(9_990), askRaw: raw(10_000) } }); assert.equal(reason(x.evaluateSpotEntry(marketBuy({ budgetRaw: krw(6_000), stopPriceRaw: raw(9_000), heldRaw: raw(1) }), dear)), "UNSELLABLE_AT_STOP", "buys not one piece");
+  for (const market of ["BTC-ETH", "USDT-BTC", "KRW-", "krw-btc", "KRW-BTC "]) { const facts = context({ rules: { market }, state: { market }, quote: { market } }); assert.equal(reason(x.evaluateSpotEntry(limitBuy({ market }), facts)), "INVALID_INPUT", market); assert.equal(reason(x.evaluateSpotExit(sell({ market }), facts)), "INVALID_INPUT"); }
+  for (const text of [["5000"], 5000, 5000n, { toString: () => "7" }, Symbol("s"), null, undefined]) assert.equal(x.spotRaw(text), null);
+});

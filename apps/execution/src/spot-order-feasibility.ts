@@ -161,7 +161,7 @@ function validPriceBelow(bands: readonly SpotTickBand[], priceRaw: bigint): bigi
 
 /** Reads a decimal text such as "0.0001" exactly; null when it is not a plain non-negative decimal with at most eight places. */
 export function spotRaw(text: string): bigint | null {
-  const match = /^(\d{1,20})(?:\.(\d{1,8}))?$/.exec(text);
+  const match = typeof text === "string" ? /^(\d{1,20})(?:\.(\d{1,8}))?$/.exec(text) : null;
   return match === null ? null : BigInt(match[1]!) * SPOT_SCALE + BigInt((match[2] ?? "").padEnd(8, "0"));
 }
 
@@ -174,7 +174,7 @@ export function spotContextBlock(market: string, context: SpotContext): SpotOrde
   if (!object(context)) return "INVALID_INPUT";
   const { rules, state, quote, policy, nowMs } = context;
   if (!rulesValid(rules) || !object(state) || !object(quote) || !object(policy) || typeof market !== "string") return "INVALID_INPUT";
-  if (!time(nowMs) || market.trim() === ""
+  if (!time(nowMs) || !/^KRW-[A-Z0-9]+$/.test(market)
     || typeof state.warning !== "boolean" || !texts(state.cautions) || !texts(policy.blockingCautions)
     || (state.tradingEndsAtMs !== null && !time(state.tradingEndsAtMs))) return "INVALID_INPUT";
   if (rules.market !== market || state.market !== market || quote.market !== market) return "MARKET_MISMATCH";
@@ -231,8 +231,11 @@ export function evaluateSpotEntry(request: SpotEntryRequest, context: SpotContex
 
   if (totalRaw < rules.minTotalRaw) return blocked("BELOW_MINIMUM_TOTAL");
   if (totalRaw > rules.maxTotalRaw) return blocked("ABOVE_MAXIMUM_TOTAL");
-  const atStopRaw = total(floorTo(heldRaw + quantityRaw, step), stopBidRaw); // all of it has to fit in one sell
-  if (atStopRaw < rules.minTotalRaw || atStopRaw > rules.maxTotalRaw) return blocked("UNSELLABLE_AT_STOP");
+  // All of it has to fit in one sell at the stop: the least that can be bought must not be too small, the most must not be too large.
+  const atStop = (boughtRaw: bigint): bigint => total(floorTo(heldRaw + boughtRaw, step), stopBidRaw);
+  if (quantityRaw === 0n || atStop(quantityRaw) < rules.minTotalRaw) return blocked("UNSELLABLE_AT_STOP");
+  // A market buy may fill better than quoted, but above the stop it cannot buy more than its amount is worth there.
+  if (atStop(amountRaw === null ? quantityRaw : (amountRaw * SPOT_SCALE) / stopBidRaw) > rules.maxTotalRaw) return blocked("UNSELLABLE_AT_STOP");
   return Object.freeze({
     status: "FEASIBLE" as const,
     order: Object.freeze({ market: request.market, side: "BUY" as const, type: request.type, priceRaw, quantityRaw: request.type === "LIMIT" ? quantityRaw : null, amountRaw }),
