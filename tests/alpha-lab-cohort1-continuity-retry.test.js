@@ -56,10 +56,9 @@ if [ "$limit" = inf ] || [ "$count" -le "$limit" ]; then
 fi
 cat "$dir/$file"
 `, { mode: 0o755 });
-    fs.writeFileSync(path.join(bin, "sleep"), "#!/usr/bin/env bash\nexit 0\n", { mode: 0o755 });
     for (const [kind, count] of Object.entries(failFirst)) fs.writeFileSync(path.join(dir, `fail-${kind}`), count === Infinity ? "inf" : String(count));
     fs.writeFileSync(path.join(dir, "output.txt"), "");
-    const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script], {
+    const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", "sleep() { :; }\n" + script], {
       encoding: "utf8",
       env: {
         PATH: `${bin}:${process.env.PATH}`,
@@ -68,6 +67,7 @@ cat "$dir/$file"
         GITHUB_REPOSITORY: "owner/repo",
         GITHUB_RUN_ID: "999",
         GITHUB_RUN_NUMBER: String(runNumber),
+        GITHUB_RUN_ATTEMPT: "1",
         GITHUB_OUTPUT: path.join(dir, "output.txt"),
         GH_TOKEN: "test",
         DATA_DIR: path.join(dir, "data"),

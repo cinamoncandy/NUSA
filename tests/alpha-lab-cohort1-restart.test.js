@@ -84,7 +84,8 @@ test("an earlier attempt that succeeded may hold observations, so the restart is
   assert.equal(failedBefore.status, 0, failedBefore.stdout);
   assert.match(failedBefore.output, /^restart=true$/m, "a re-run after failures only is the registered recovery");
   refused({ later: again(20, 3), earlier: { [`${id}-1`]: "success", [`${id}-2`]: "failure" } });
-  refused({ later: again(30, 2), earlier: { "1030-1": "cancelled" } });
+  assert.match(find({ later: again(30, 2), earlier: { "1030-1": "cancelled" } }).output, /^restart=true$/m, "a cancelled attempt is no successful one; a re-run repairs it");
+  refused({ later: again(30, 2), earlier: { "1030-1": "null" } });
   refused({ runAttempt: 2, earlier: { "999-1": "success" } });
   assert.match(find({ runAttempt: 2, earlier: { "999-1": "failure" } }).output, /^restart=true$/m, "this run may be repeated after a failure");
   for (const attempts of [null, 0, "3x"]) refused({ later: again(20, attempts) });
@@ -92,6 +93,13 @@ test("an earlier attempt that succeeded may hold observations, so the restart is
   const unknown = find({ later: again(20, 2) });
   assert.notEqual(unknown.status, 0, "an attempt that cannot be read stops the run");
   assert.equal(unknown.output, "");
+});
+
+test("a run that succeeded once is never repeated, also long after the first observation", () => {
+  const ordinary = { previous: { id: 5, run_number: 31 }, runNumber: 32, anchor: "c".repeat(64) };
+  refused({ ...ordinary, runAttempt: 2, earlier: { "999-1": "success" } }, /an earlier attempt of this run succeeded/);
+  refused({ ...ordinary, runAttempt: 3, earlier: { "999-1": "success", "999-2": "failure" } }, /an earlier attempt of this run succeeded/);
+  assert.match(find({ ...ordinary, runAttempt: 3, earlier: { "999-1": "failure", "999-2": "cancelled" } }).output, /^restart=false$/m);
 });
 
 test("no other predecessor and no other checkpoint may be further back than one run", () => {
@@ -205,6 +213,7 @@ node() {
   echo x >> "$STUB_DIR/calls"
   local n; n="$(grep -c x "$STUB_DIR/calls")"
   echo "attempt$n" >> "$3/written.txt"
+  echo "RESULT of attempt$n"
   if [ -e "$STUB_DIR/line$n" ]; then cat "$STUB_DIR/line$n" >> "$3/revisions.jsonl"; fi
   if [ -e "$STUB_DIR/crash$n" ]; then return 1; fi
 }
@@ -213,7 +222,7 @@ node() {
       encoding: "utf8", timeout: 20_000, env: { PATH: process.env.PATH, HOME: dir, RUNNER_TEMP: dir, DATA_DIR: data, STUB_DIR: dir, REAL_NODE: process.execPath },
     });
     const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "");
-    return { status: result.status, stdout: result.stdout, written: read(path.join(data, "written.txt")), kept: read(path.join(data, "kept.txt")), calls: read(path.join(dir, "calls")).split("x").length - 1, slept: read(path.join(dir, "slept")).trim() };
+    return { status: result.status, stdout: result.stdout, written: read(path.join(data, "written.txt")), kept: read(path.join(data, "kept.txt")), calls: read(path.join(dir, "calls")).split("x").length - 1, slept: read(path.join(dir, "slept")).trim(), shown: read(path.join(dir, "cohort1-output.txt")).trim() };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -223,18 +232,34 @@ test("a fetch error keeps nothing of that attempt; a market that left Upbit does
   assert.deepEqual([clean.status, clean.calls, clean.written, clean.slept], [0, 1, "attempt1\n", ""]);
   const left = recordStep([gone, gone]);
   assert.deepEqual([left.status, left.calls, left.written, left.slept], [0, 2, "attempt2\n", "60"], "only a 404 that stays is a market that left");
+  const other = recordStep([gone, [...gone, { m: "KRW-ADA", error: "HTTP_404" }]]);
+  assert.equal(other.status, 1, "a market that answers 404 only once has not left");
+  assert.match(other.stdout, /FETCH_INCOMPLETE KRW-ADA:HTTP_404\n/);
+  const all = Array.from({ length: 56 }, (_, i) => ({ m: `KRW-M${i}`, error: "HTTP_404" }));
+  assert.equal(recordStep([all, all]).status, 1, "not every market left");
   const passing = recordStep([gone, null]);
   assert.deepEqual([passing.status, passing.written], [0, "attempt2\n"], "a 404 that passes leaves no gap");
   const second = recordStep([[...gone, ...broken], gone]);
   assert.deepEqual([second.status, second.calls, second.written, second.kept], [0, 2, "attempt2\n", "restored"]);
-  const never = recordStep([broken, [...gone, { m: "KRW-AAA", error: "HTTP_429" }]]);
+  const never = recordStep([[...gone, ...broken], [...gone, { m: "KRW-AAA", error: "HTTP_429" }]]);
   assert.deepEqual([never.status, never.calls], [1, 2]);
-  assert.match(never.stdout, /FETCH_INCOMPLETE KRW-AAA:HTTP_500[\s\S]*FETCH_INCOMPLETE KRW-AAA:HTTP_429[\s\S]*::error::/);
+  for (const run of [never, second, clean]) assert.doesNotMatch(run.stdout, /RESULT/, "the step itself shows no result");
+  assert.equal(second.shown, "RESULT of attempt2");
+  assert.match(never.stdout, /FETCH_INCOMPLETE KRW-WAVES:HTTP_404,KRW-AAA:HTTP_500[\s\S]*FETCH_INCOMPLETE KRW-AAA:HTTP_429[\s\S]*::error::/);
   const old = recordStep([null], [broken]);
   assert.deepEqual([old.status, old.calls], [0, 1], "an error of an earlier run is not counted again");
   const crash = recordStep(["crash"]);
   assert.deepEqual([crash.status === 0, crash.calls], [false, 1], "the recorder's own refusal is not retried");
   assert.ok(stepNamed("Record the closed cohort outcomes and recompute status")["timeout-minutes"] < 20, "the step ends before the job limit");
+});
+
+test("results are shown only after the checkpoint is kept, and a refused run leaves none", () => {
+  const names = steps().map((step) => step.name), show = stepNamed("Show the recorded status");
+  assert.ok(names.indexOf("Show the recorded status") > names.indexOf("Persist the cumulative data as a run-scoped artifact"));
+  assert.equal(show.if, undefined, "the default: only when every step before it succeeded");
+  const evidence = stepNamed("Preserve failed-run diagnostic evidence");
+  assert.equal(evidence.if, "failure()");
+  assert.match(evidence.with.path, /\/revisions\.jsonl$/);
 });
 
 test("why: a close that arrives a day late stops every later run", async (t) => {
