@@ -121,6 +121,34 @@ test("facts of the wrong shape are refused, not thrown", () => {
   assert.equal(reason(x.evaluateSpotExit(sell({ market: undefined }), context())), "INVALID_INPUT");
 });
 
+// Every field, every list element and every object of a request and its facts, replaced by every wrong value in turn.
+const WRONG = [undefined, null, true, 0, -1, 1.5, NaN, Infinity, "", "x", 0n, -1n, [], {}, [null], [undefined], [{}], [, 1], () => 1, Symbol("s")];
+function* spoiled(value, rebuild = (v) => v) {
+  for (const wrong of WRONG) yield rebuild(wrong);
+  if (Array.isArray(value)) for (let i = 0; i < value.length; i += 1) yield* spoiled(value[i], (v) => rebuild(value.with(i, v)));
+  else if (value !== null && typeof value === "object") for (const key of Object.keys(value)) yield* spoiled(value[key], (v) => rebuild({ ...value, [key]: v }));
+}
+
+test("no wrong value anywhere in the request or the facts throws, and none of them makes an order the unspoiled facts would not", () => {
+  const full = context({ rules: { currentTickRaw: raw(1) }, state: { cautions: ["GLOBAL_PRICE_DIFFERENCES"] } }), seen = { FEASIBLE: 0, BLOCKED: 0 };
+  for (const [check, request] of [[x.evaluateSpotEntry, limitBuy({ heldRaw: 0n })], [x.evaluateSpotEntry, marketBuy()], [x.evaluateSpotExit, sell()], [x.evaluateSpotExit, sell({ type: "LIMIT", limitPriceRaw: raw(1000) })]]) {
+    const good = check(request, full); assert.equal(good.status, "FEASIBLE");
+    for (const facts of spoiled(full)) { const r = check(request, facts); seen[r.status] += 1; if (r.status === "FEASIBLE" && facts.rules.feePpm !== 0n) assert.deepEqual(r.order, good.order); } // a fee of zero is a valid value
+    for (const bad of spoiled(request)) { const r = check(bad, full); seen[r.status] += 1; if (r.status === "FEASIBLE") assert.equal(typeof r.totalRaw, "bigint"); }
+  }
+  assert.ok(seen.BLOCKED > 2_000, JSON.stringify(seen));
+});
+
+test("a broken tick band blocks with INVALID_INPUT, also in the helpers", () => {
+  const good = bands[0];
+  for (const tickBands of [[null], [undefined], [, good], [good, null], [{}], [{ ...good, minPriceRaw: 0 }], [{ ...good, minPriceRaw: -1n }], [{ ...good, tickRaw: 1 }], [{ ...good, tickRaw: undefined }], [good, { ...good, tickRaw: good.tickRaw * 2n }]]) {
+    for (const [check, request] of [[x.evaluateSpotEntry, limitBuy()], [x.evaluateSpotEntry, marketBuy()], [x.evaluateSpotExit, sell()]]) assert.equal(reason(check(request, context({ rules: { tickBands } }))), "INVALID_INPUT");
+    assert.equal(x.tickAt(tickBands, raw(1000)), null); assert.equal(x.smallestSellableBudget(context({ rules: { tickBands } }).rules, raw(1000), raw(960)), null);
+  }
+  for (const flags of [[null], [1], [, "x"]]) for (const c of [context({ state: { cautions: flags } }), context({ policy: { ...policy, blockingCautions: flags } })]) assert.equal(reason(x.evaluateSpotEntry(limitBuy(), c)), "INVALID_INPUT", "a flag that cannot be read");
+  for (const wrong of [undefined, null, 500, -1n]) assert.equal(x.smallestSellableBudget(context({ rules: { feePpm: wrong } }).rules, raw(1000), raw(960)), null);
+});
+
 test("every feasible limit order of 4,000 random cases passes the existing constraint check and stays sellable at its stop", () => {
   const rand = mulberry32(20261230), seen = { FEASIBLE: 0, BLOCKED: 0 };
   for (let i = 0; i < 4_000; i += 1) {

@@ -25,6 +25,7 @@ verification:
   - 16 of 16 deliberate faults in the compiled function are caught by the tests
   - full tsc, type-safety audit, preflight
   - "2026-12-31: about 20 million random valid requests, and hostile values put into one field at a time. Amounts, sizes, ticks and holdings were never exceeded, but a buy was allowed when the bid had already reached the stop (about 9 percent of the accepted random buys and sells). It is now blocked as STOP_ALREADY_REACHED. Facts of the wrong shape now give INVALID_INPUT instead of an exception. Two tests added; the same runs find nothing after the change."
-independent_review: "Codex PASS_WITH_NOTES on eb13c11f, read only. It does not cover the change of 2026-12-31: PENDING for that part"
+  - "2027-01-01: the Codex review of 14810191 gave FAIL (P2): a null tick band threw a TypeError instead of INVALID_INPUT. Confirmed. The earlier hostile run changed fields but never the elements inside a list, nor the request or the facts as a whole. Every band and flag is now checked, and two bands that start at the same price are refused because the tick would be a guess. A new test puts every wrong value into every field, list element and object in turn."
+independent_review: "Codex PASS_WITH_NOTES on eb13c11f, read only. It does not cover the change of 2026-12-31: PENDING for that part. Codex FAIL on 14810191 (one P2, fixed on 2027-01-01); the fix needs a new review"
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function, no network, no clock, no order."
 next: "Independent review with the owner's yes. Then CORE decides where it is called (LIVE_GAP_ASSESSMENT, needs of CORE)."

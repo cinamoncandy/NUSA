@@ -125,11 +125,22 @@ const ceilDiv = (value: bigint, by: bigint): bigint => (value + by - 1n) / by;
 const total = (quantityRaw: bigint, priceRaw: bigint): bigint => (quantityRaw * priceRaw) / SPOT_SCALE;
 const fee = (amountRaw: bigint, feePpm: bigint): bigint => ceilDiv(amountRaw * feePpm, PPM);
 
-/** The tick that applies at a price, or null when no band covers it. */
+const object = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+const texts = (value: unknown): boolean => Array.isArray(value) && Array.from(value).every((item) => typeof item === "string");
+/** Every band is complete, and no two start at the same price: which one applies there would be a guess. */
+function bandsValid(bands: unknown): bands is readonly SpotTickBand[] {
+  if (!Array.isArray(bands)) return false;
+  const all: unknown[] = Array.from(bands); // a hole in the list becomes undefined and is refused
+  return all.every((band) => object(band) && typeof band["minPriceRaw"] === "bigint" && band["minPriceRaw"] >= 0n && positive(band["tickRaw"]))
+    && new Set(all.map((band) => (band as SpotTickBand).minPriceRaw)).size === all.length;
+}
+
+/** The tick that applies at a price, or null when no band covers it or a band is broken. */
 export function tickAt(bands: readonly SpotTickBand[], priceRaw: bigint): bigint | null {
+  if (!bandsValid(bands) || typeof priceRaw !== "bigint") return null;
   let best: SpotTickBand | null = null;
   for (const band of bands) if (band.minPriceRaw <= priceRaw && (best === null || band.minPriceRaw > best.minPriceRaw)) best = band;
-  return best === null || !positive(best.tickRaw) ? null : best.tickRaw;
+  return best === null ? null : best.tickRaw;
 }
 
 /** Reads a decimal text such as "0.0001" exactly; null when it is not a plain non-negative decimal with at most eight places. */
@@ -143,11 +154,13 @@ function fresh(observedAtMs: number, maxAgeMs: number, nowMs: number): boolean {
 }
 
 /** What must hold before any order, buy or sell. */
-export function spotContextBlock(market: string, { rules, state, quote, policy, nowMs }: SpotContext): SpotOrderBlock | null {
-  if (!rules || !state || !quote || !policy || !Array.isArray(rules.tickBands) || typeof market !== "string") return "INVALID_INPUT";
+export function spotContextBlock(market: string, context: SpotContext): SpotOrderBlock | null {
+  if (!object(context)) return "INVALID_INPUT";
+  const { rules, state, quote, policy, nowMs } = context;
+  if (!object(rules) || !object(state) || !object(quote) || !object(policy) || !bandsValid(rules.tickBands) || typeof market !== "string") return "INVALID_INPUT";
   if (!time(nowMs) || market.trim() === "" || !positive(rules.minTotalRaw) || !positive(rules.maxTotalRaw) || rules.maxTotalRaw < rules.minTotalRaw
     || typeof rules.feePpm !== "bigint" || rules.feePpm < 0n || rules.feePpm >= PPM
-    || typeof state.warning !== "boolean" || !Array.isArray(state.cautions) || !Array.isArray(policy.blockingCautions)
+    || typeof state.warning !== "boolean" || !texts(state.cautions) || !texts(policy.blockingCautions)
     || (state.tradingEndsAtMs !== null && !time(state.tradingEndsAtMs))) return "INVALID_INPUT";
   if (rules.market !== market || state.market !== market || quote.market !== market) return "MARKET_MISMATCH";
   if (!fresh(rules.observedAtMs, policy.maxRulesAgeMs, nowMs)) return "RULES_STALE";
@@ -166,6 +179,7 @@ export function spotContextBlock(market: string, { rules, state, quote, policy, 
 
 /** A new buy. The limit price is rounded down, the size is what the budget pays for with the fee, and the position must be sellable at the stop. */
 export function evaluateSpotEntry(request: SpotEntryRequest, context: SpotContext): SpotFeasibility {
+  if (!object(request)) return blocked("INVALID_INPUT");
   const reason = spotContextBlock(request.market, context);
   if (reason !== null) return blocked(reason);
   const { rules, state, quote, policy, nowMs } = context, step = rules.quantityStepRaw!;
@@ -212,6 +226,7 @@ export function evaluateSpotEntry(request: SpotEntryRequest, context: SpotContex
  * to sell is blocked: the caller must sell all or less, it is never resized here.
  */
 export function evaluateSpotExit(request: SpotExitRequest, context: SpotContext): SpotFeasibility {
+  if (!object(request)) return blocked("INVALID_INPUT");
   const reason = spotContextBlock(request.market, context);
   if (reason !== null) return blocked(reason);
   const { rules, quote } = context, step = rules.quantityStepRaw!;
@@ -240,6 +255,7 @@ export function evaluateSpotExit(request: SpotExitRequest, context: SpotContext)
 
 /** The least cash a limit buy at `priceRaw` needs so that the position can still be sold at `stopPriceRaw`; null when the inputs cannot give one. */
 export function smallestSellableBudget(rules: SpotVenueRules, priceRaw: bigint, stopPriceRaw: bigint): bigint | null {
+  if (!object(rules) || typeof rules.feePpm !== "bigint" || rules.feePpm < 0n) return null;
   const step = rules.quantityStepRaw, tick = positive(priceRaw) ? tickAt(rules.tickBands, priceRaw) : null;
   if (step === null || !positive(step) || tick === null || !positive(stopPriceRaw) || !positive(rules.minTotalRaw)) return null;
   const price = floorTo(priceRaw, tick);

@@ -21,9 +21,10 @@ verification:
   - 12 of 12 deliberate faults are caught (one survived first; a test for the order limit on sells was added)
   - full tsc, type-safety audit, preflight, architecture check
   - "2026-12-31: two defects found by running it with short cash and blocked markets. The money of a blocked market went to the markets after it, against the stated rule (the old test had cash to spare); it is now kept back. Contexts of different times could be mixed, so an old quote looked fresh; this is now refused. Two tests added, and about 9 million random plans keep the cash, the priority and the holdings."
+  - "2027-01-01: after the Codex FAIL on 14810191 the same class was searched here: a missing leg, context or input threw a TypeError. Each is now a named SPOT_REBALANCE error, and a test puts every wrong value into every place of the input."
 known_limits:
   - "Between a sell round and the buy round the basket is not on target. How long that may last, and what a fall in between costs, is not studied."
   - "Order book depth is not looked at. The stated slippage is an assumption of the caller."
-independent_review: "Codex PASS_WITH_NOTES on eb13c11f, read only. It does not cover the change of 2026-12-31: PENDING for that part"
+independent_review: "Codex PASS_WITH_NOTES on eb13c11f, read only. It does not cover the change of 2026-12-31: PENDING for that part. Codex FAIL on 14810191 was for the order check, its 5,000 random plans passed; the fix needs a new review"
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function."
 next: "Review after PR 3771. Used only if a multi-market candidate passes its registered study."

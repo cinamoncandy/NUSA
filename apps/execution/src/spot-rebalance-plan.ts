@@ -49,12 +49,13 @@ export interface SpotRebalancePlan {
   readonly complete: boolean;
 }
 
+const object = (value: unknown): boolean => typeof value === "object" && value !== null;
 const nonNegative = (value: unknown): value is bigint => typeof value === "bigint" && value >= 0n;
 
 export function planSpotRebalance(input: SpotRebalanceInput): SpotRebalancePlan {
-  if (!nonNegative(input.freeCashRaw) || !nonNegative(input.toleranceRaw) || !nonNegative(input.maxSlippageBps) || !Number.isSafeInteger(input.maxOrders) || input.maxOrders < 0) throw new Error("SPOT_REBALANCE_INPUT_INVALID");
+  if (!object(input) || !Array.isArray(input.legs as unknown) || !nonNegative(input.freeCashRaw) || !nonNegative(input.toleranceRaw) || !nonNegative(input.maxSlippageBps) || !Number.isSafeInteger(input.maxOrders) || input.maxOrders < 0) throw new Error("SPOT_REBALANCE_INPUT_INVALID");
+  if (Array.from(input.legs).some((leg) => !object(leg) || typeof leg.market !== "string" || !nonNegative(leg.targetRaw) || !nonNegative(leg.positionRaw) || (leg.context !== null && !object(leg.context)))) throw new Error("SPOT_REBALANCE_LEG_INVALID");
   if (new Set(input.legs.map((leg) => leg.market)).size !== input.legs.length) throw new Error("SPOT_REBALANCE_MARKET_REPEATED");
-  if (input.legs.some((leg) => !nonNegative(leg.targetRaw) || !nonNegative(leg.positionRaw))) throw new Error("SPOT_REBALANCE_LEG_INVALID");
   // Each check trusts the time in its own context, so one left over from an earlier round would make old quotes look fresh.
   if (new Set(input.legs.flatMap((leg) => (leg.context === null ? [] : [leg.context.nowMs]))).size > 1) throw new Error("SPOT_REBALANCE_TIMES_DIFFER");
 

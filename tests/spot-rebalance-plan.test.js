@@ -66,6 +66,23 @@ test("bad input is refused", () => {
   assert.throws(() => plan([leg("KRW-A", 100, 1, 0, { leg: { positionRaw: -1n } })], 0), /LEG_INVALID/);
 });
 
+test("a wrong value anywhere in the plan's input is a named refusal or a blocked leg, never an accident", () => {
+  const WRONG = [undefined, null, true, 0, -1, 1.5, NaN, "", "x", 0n, -1n, [], {}, [null], [, 1], () => 1, Symbol("s")];
+  function* spoiled(value, rebuild = (v) => v) {
+    for (const wrong of WRONG) yield rebuild(wrong);
+    if (Array.isArray(value)) for (let i = 0; i < value.length; i += 1) yield* spoiled(value[i], (v) => rebuild(value.with(i, v)));
+    else if (value !== null && typeof value === "object") for (const key of Object.keys(value)) yield* spoiled(value[key], (v) => rebuild({ ...value, [key]: v }));
+  }
+  const input = { freeCashRaw: krw(40_000), legs: [leg("KRW-BUY", 100, 20_000), leg("KRW-SELL", 100, 0, 300), leg("KRW-TRIM", 100, 20_000, 500)], toleranceRaw: krw(1_000), maxSlippageBps: 50n, maxOrders: 100 };
+  for (const market of [undefined, 0, null]) assert.throws(() => plan([{ ...leg("KRW-X", 100, 0), market }], 0), /SPOT_REBALANCE_LEG_INVALID/);
+  let refused = 0, planned = 0;
+  for (const bad of spoiled(input)) {
+    let p; try { p = x.planSpotRebalance(bad); } catch (error) { assert.match(error.message, /^SPOT_REBALANCE_[A-Z_]+$/, error.stack); refused += 1; continue; }
+    planned += 1; assert.equal(p.legs.length, bad.legs.length); assert.ok(p.cashLeftRaw >= 0n && p.cashLeftRaw <= bad.freeCashRaw);
+  }
+  assert.ok(refused > 100 && planned > 500, `${refused} refused, ${planned} planned`);
+});
+
 test("replanning after partial fills never overspends, never oversells and reaches the targets that can be reached", () => {
   const rand = mulberry32(20261230); let reached = 0;
   for (let run = 0; run < 300; run += 1) {
