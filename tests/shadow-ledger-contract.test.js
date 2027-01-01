@@ -138,7 +138,7 @@ test("costs are bounded one by one and together", () => {
 test("a decision recorded when its result could already be known gets no result", () => {
   const chain = new ShadowLedgerChain(policy), d = chain.sealDecision(decision(), T + 4 * MIN), result = (exitAtMs) => () => chain.sealOutcome(outcome(d.rowId, { entryAtMs: T + 1, exitAtMs }), T + 1441 * MIN);
   for (const exitAtMs of [T + 2 * MIN, T + 4 * MIN]) assert.throws(result(exitAtMs), code("DECISION_WRITTEN_AFTER_EXIT"));
-  const seen = chain.summary(T + 1441 * MIN); assert.deepEqual([seen.labelled, seen.voided, seen.overdue], [0, 0, [d.rowId]], "it stays listed, because it is missing from the returns"); result(T + 4 * MIN + 1)();
+  const seen = chain.summary(T + 9000 * MIN); assert.deepEqual([seen.labelled, seen.voided, seen.overdue], [0, 0, [d.rowId]], "it stays listed, because it is missing from the returns"); result(T + 4 * MIN + 1)();
 });
 
 test("a caller that changes its rows after they were accepted changes nothing in the ledger", () => {
