@@ -19,10 +19,12 @@ differences_from_the_proposal:
   - "Dataset id and dataset hash are left out: a forward record has no fixed dataset, the hash of the exact inputs stays."
   - "Added: time of the newest input, regime, the model's probability, due time of the outcome. TradePermission needs the first three later."
 known_limits:
+  - "The same decision written again under another runId counts twice, and a VOID may be written before the outcome is due. A writer has to prevent both."
   - "A chain cannot show that rows were cut off its end or that it was rewritten as a whole. The newest hash must be noted elsewhere; verifyShadowLedger compares it."
 verification:
-  - 7 tests; deliberate faults in the compiled contract are caught
+  - 12 tests
+  - "2027-01-01: independent review by a separate agent on c4eea377 (allowed by the owner on 2027-01-01): FAIL, two P2, one here, confirmed: a list holding one valid text passed as a hash, commit or market, so the same decision could be written twice. Fixed. Also fixed: bad input is always refused with a named error, costs of one side may not reach 100 percent, a decision recorded when its exit was already known gets no result, and a caller cannot change accepted rows. The reviewer removed checks that no test protected, among them the one for supplied returns; forged rows with correct hashes now test them."
   - full tsc, type-safety audit, preflight
-independent_review: PENDING
+independent_review: "Codex reviews covered this file with the bundle. FAIL of the separate agent on c4eea377 fixed on 2027-01-01; the fix needs a new review"
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Data contract only."
 next: "Independent review. A store and writer need their own work order once a candidate passes a registered study."
