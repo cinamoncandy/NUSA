@@ -184,3 +184,19 @@ test("known gaps: a strategy without a stop gets no order, and the record has no
   assert.equal(plan({}).reason, "INVALID_INPUT"); assert.equal(plan({ stopPriceRaw: raw(45_000) }).status, "ORDER");
   const { rows, chain } = record(prices(1), FROM, FROM); assert.throws(() => chain.sealDecision({ ...rows.at(-1).content, orderStatus: "BLOCKED" }, t + 2_000), /SHAPE/);
 });
+
+test("with the order side's answers in the ledger, a signal no order could follow is named, and no return changes", () => {
+  const series = prices(6, (_m, _t, rand) => rand() < 0.03), { rows, chain } = record(series, FROM, END - H), old = (market, t) => (t / H + market.charCodeAt(8)) % 7 === 0, { log } = trade(series, rows, { stale: old, cash: krw(250_000) });
+  const answers = new Map(log.map((l) => [`${l.market}|${l.t}`, l])), both = verifyShadowLedger([], POLICY), written = []; let waiting = [];
+  const flush = () => { for (const r of waiting) { const { market, decisionAtMs: t } = r.content, l = answers.get(`${market}|${t}`); if (l !== undefined) written.push(both.sealOrderCheck({ decisionRowId: r.rowId, checkedAtMs: t + 2_000, status: l.status === "ORDER" ? "ORDER_POSSIBLE" : l.status, side: l.side ?? null, reason: l.reason ?? null, inputSha256: sha([market, t]), sourceCommitSha: "0".repeat(40), runId: "synthetic-replay" }, t + 3_000)); } waiting = []; };
+  for (const r of rows) {
+    if (waiting.length > 0 && r.writtenAtMs > waiting[0].writtenAtMs) flush();
+    if (r.kind === "DECISION") { const again = both.sealDecision(r.content, r.writtenAtMs); assert.equal(again.rowId, r.rowId); written.push(again); waiting.push(again); }
+    else { const { grossReturn, netReturn, ...input } = r.content; written.push(both.sealOutcome(input, r.writtenAtMs)); }
+  }
+  flush(); verifyShadowLedger(JSON.parse(JSON.stringify(written)), POLICY, both.headSha256());
+  const signals = log.filter((l) => l.signal === "BUY"), of = (f) => signals.filter(f).length;
+  assert.deepEqual(both.buyChecks(), { possible: of((l) => l.status === "ORDER" && l.side === "BUY"), onTarget: of((l) => l.status === "ON_TARGET"), waiting: of((l) => l.status === "WAITING" && l.side === "BUY"), blocked: of((l) => l.status === "BLOCKED" && l.side !== "SELL"), sellInstead: of((l) => l.side === "SELL"), unchecked: [] });
+  assert.ok(both.buyChecks().possible > 20 && both.buyChecks().blocked > 3 && both.buyChecks().waiting > 3, JSON.stringify(both.buyChecks()));
+  const returns = (list) => results(list).map((d) => d.outcome?.netReturn ?? null); assert.deepEqual(returns(written), returns(rows)); assert.deepEqual(both.summary(END + H), chain.summary(END + H));
+});
