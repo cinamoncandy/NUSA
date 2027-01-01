@@ -98,7 +98,7 @@ test("the reviewed checkpoint really is empty and carries today's registration",
   finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-async function firstObservation({ drop = () => false, error = null } = {}) {
+async function firstObservation({ drop = () => false, error = null, lastClosedDay = null } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cohort1-first-"));
   const receiptFile = path.join(dir, "receipt.json"), data = path.join(dir, "data");
   fs.writeFileSync(receiptFile, JSON.stringify({ schemaVersion: 1, evaluation: "S2-S4", firstDayUtc: "2026-11-05", lastDayUtc: "2026-12-05", status: "FINALIZED_AND_RELEASED", resultSha256: "a".repeat(64), reviewSha256: "b".repeat(64), releasedAtUtc: "2027-01-02T00:00:00.000Z" }));
@@ -106,12 +106,13 @@ async function firstObservation({ drop = () => false, error = null } = {}) {
     const out = new Map(); out.errors = error ? [error] : [];
     universe.forEach((market, index) => {
       const closes = new Map();
-      if (!drop(market)) for (let day = recorder.FIRST_SIGNAL_DAY - 30 * DAY; day <= lastDay; day += DAY) closes.set(day, 1000 + index + 50 * Math.sin(day / DAY + index));
+      for (let day = recorder.FIRST_SIGNAL_DAY - 30 * DAY; day <= lastDay; day += DAY) if (!drop(market, day)) closes.set(day, 1000 + index + 50 * Math.sin(day / DAY + index));
       out.set(market, closes);
     });
     return out;
   };
   await recorder.record(data, { now: Date.UTC(2027, 0, 3, 7), receiptFile, fetchMarkets });
+  if (lastClosedDay !== null) { const file = path.join(data, "status.json"); fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), lastClosedDay })); }
   const step = stepNamed("Refuse an incomplete first observation");
   assert.equal(step.if, "steps.previous.outputs.restart == 'true'");
   const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", step.run], { encoding: "utf8", env: { PATH: process.env.PATH, DATA_DIR: data } });
@@ -131,7 +132,7 @@ test("a first observation without one market, or with a failed fetch, keeps no c
   t.mock.method(console, "log", () => {});
   const absent = await firstObservation({ drop: (market) => market === "KRW-WAVES" });
   assert.notEqual(absent.status, 0);
-  assert.match(absent.stderr, /FIRST_OBSERVATION_INCOMPLETE errors=0 absent=KRW-WAVES/);
+  assert.match(absent.stderr, /FIRST_OBSERVATION_INCOMPLETE errors=0 missingDays=KRW-WAVES:58/);
   const failed = await firstObservation({ error: { m: "KRW-AHT", error: "HTTP_404" } });
   assert.match(failed.stderr, /FIRST_OBSERVATION_INCOMPLETE errors=1/);
   const names = steps().map((step) => step.name);
@@ -144,4 +145,23 @@ test("the power table: no edge almost never passes, and an annual net Sharpe of 
   const good = passShare(0.015, 2, 400);
   assert.ok(good.year1 > 0.05 && good.year1 < 0.25, String(good.year1));
   assert.ok(good.year2 > good.year1);
+});
+
+test("a first observation with a market's closes only partly there keeps no checkpoint", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const first = recorder.FIRST_SIGNAL_DAY, last = Date.UTC(2027, 0, 2);
+  const gaps = {
+    "only days before the signal day (the case of the independent review)": [(day) => day >= first, 28],
+    "the signal day": [(day) => day === first, 1],
+    "one day of the lookback": [(day) => day === first - 13 * DAY, 1],
+    "the first lookback day": [(day) => day === first - 30 * DAY, 1],
+    "a day between two rows": [(day) => day === first + 9 * DAY, 1],
+    "the last closed day": [(day) => day === last, 1],
+  };
+  for (const [name, [gone, days]] of Object.entries(gaps)) {
+    const result = await firstObservation({ drop: (market, day) => market === "KRW-AHT" && gone(day) });
+    assert.notEqual(result.status, 0, name);
+    assert.match(result.stderr, new RegExp(`FIRST_OBSERVATION_INCOMPLETE errors=0 missingDays=KRW-AHT:${days}\\b`), name);
+  }
+  for (const bad of ["", "2026-12-06", "nonsense"]) assert.match((await firstObservation({ lastClosedDay: bad })).stderr, /FIRST_OBSERVATION_RANGE_INVALID/, bad);
 });

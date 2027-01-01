@@ -148,8 +148,9 @@ jobs:
           DATA_DIR: ${{ runner.temp }}/alpha-lab-cohort1-data
         run: node scripts/alpha-lab/cohort1.js record "$DATA_DIR"
 
-      # The first observation run reads the whole past at once. A market that Upbit does not answer for would silently leave the
-      # universe, and its later return would change past rows. Such a run fails here, keeps no checkpoint and is tried again.
+      # The first observation run reads the whole past at once. A market with a missing close would silently leave a selection, and a close
+      # that came back later would change past rows. So all 56 markets need a close for every day, from the first lookback day to the last
+      # closed day. Anything else fails here, keeps no checkpoint and is tried again.
       - name: Refuse an incomplete first observation
         if: steps.previous.outputs.restart == 'true'
         shell: bash
@@ -159,12 +160,22 @@ jobs:
           node <<'NODE'
           const fs = require('node:fs');
           const path = require('node:path');
+          const { FIRST_SIGNAL_DAY, readStore } = require('./scripts/alpha-lab/cohort1.js');
+          const DAY = 86400000, LOOKBACK_DAYS = 30, MARKETS = 56;
           const status = JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR, 'status.json'), 'utf8'));
           const pools = JSON.parse(fs.readFileSync('docs/research-data/broad-universe-filter-count-20bp-2026-11-24.json', 'utf8'));
-          const stored = new Set(fs.readFileSync(path.join(process.env.DATA_DIR, 'closes.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line).m));
-          const absent = [...new Set([...pools.discoveryPool, ...pools.forwardPool, 'KRW-BTC'])].filter((market) => !stored.has(market)).sort();
-          if (status.fetchErrorsThisRun !== 0 || absent.length > 0) {
-            throw new Error('FIRST_OBSERVATION_INCOMPLETE errors=' + status.fetchErrorsThisRun + ' absent=' + absent.join(','));
+          const universe = [...new Set([...pools.discoveryPool, ...pools.forwardPool, 'KRW-BTC'])].sort();
+          const lastDay = Date.parse(status.lastClosedDay + 'T00:00:00Z');
+          if (universe.length !== MARKETS || !(lastDay > FIRST_SIGNAL_DAY) || lastDay % DAY !== 0) throw new Error('FIRST_OBSERVATION_RANGE_INVALID');
+          const store = readStore(path.join(process.env.DATA_DIR, 'closes.jsonl'));
+          const missing = [];
+          for (const market of universe) {
+            let days = 0;
+            for (let day = FIRST_SIGNAL_DAY - LOOKBACK_DAYS * DAY; day <= lastDay; day += DAY) if (!(store.get(market)?.get(day) > 0)) days += 1;
+            if (days > 0) missing.push(market + ':' + days);
+          }
+          if (status.fetchErrorsThisRun !== 0 || missing.length > 0) {
+            throw new Error('FIRST_OBSERVATION_INCOMPLETE errors=' + status.fetchErrorsThisRun + ' missingDays=' + missing.join(','));
           }
           NODE
 
