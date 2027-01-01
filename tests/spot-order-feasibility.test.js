@@ -259,7 +259,7 @@ test("a stop between two ticks counts as the tick below it, because no bid lies 
     const facts = context({ quote: { bidRaw: raw(price), askRaw: raw(price) } }), request = (budgetRaw) => limitBuy({ limitPriceRaw: raw(price), stopPriceRaw: raw(stop), budgetRaw }), least = x.smallestSellableBudget(facts.rules, raw(price), raw(stop));
     assert.equal(bidAtStop(raw(stop)), raw(bid)); assert.equal(least, x.smallestSellableBudget(facts.rules, raw(price), raw(bid)));
     const bought = x.evaluateSpotEntry(request(least), facts); assert.equal(bought.status, "FEASIBLE"); assert.equal(all(bought.quantityRaw, raw(bid)), "FEASIBLE", `${price} at ${bid}`);
-    assert.equal(reason(x.evaluateSpotEntry(request(least - krw(1)), facts)), "UNSELLABLE_AT_STOP");
+    assert.equal(reason(x.evaluateSpotEntry(request(least - 1n), facts)), "UNSELLABLE_AT_STOP", "not one unit more than needed");
     const market = marketBuy({ maxSlippageBps: 0n, stopPriceRaw: raw(stop), budgetRaw: least - krw(2) }); assert.equal(reason(x.evaluateSpotEntry(market, facts)), "UNSELLABLE_AT_STOP");
   }
 });
@@ -274,6 +274,7 @@ test("a stop no tick band covers, or below the first tick, cannot be promised", 
 test("a buy that would make the whole position too large for one sell at the stop is refused", () => {
   const near = (held) => reason(x.evaluateSpotEntry(limitBuy({ heldRaw: raw(held) }), context())); // one sell holds 1,000,000,000 won, 1,041,666.66 pieces at 960
   assert.equal(near(1_041_600), "FEASIBLE"); assert.equal(near(1_041_660), "UNSELLABLE_AT_STOP");
+  const exact = (won) => reason(x.evaluateSpotEntry(limitBuy({ budgetRaw: krw(20_010), heldRaw: raw(980) }), context({ rules: { maxTotalRaw: krw(won) } }))); assert.equal(exact(960_000), "FEASIBLE", "1,000 pieces at 960"); assert.equal(exact(959_999), "UNSELLABLE_AT_STOP");
 });
 
 test("limits a mutation run found unprotected: slippage of everything, a remainder worth less at the bid, a fraction below one step", () => {
@@ -288,5 +289,6 @@ test("the exact edges: the oldest allowed fact, the largest order, a remainder w
   const most = { rules: { maxTotalRaw: krw(19_980) } }; assert.equal(reason(x.evaluateSpotExit(sell(), context(most))), "FEASIBLE", "20 at 999"); assert.equal(reason(x.evaluateSpotExit(sell({ positionRaw: raw(20.1), quantityRaw: raw(20.1) }), context(most))), "ABOVE_MAXIMUM_TOTAL");
   const buyMost = (won) => reason(x.evaluateSpotEntry(marketBuy({ budgetRaw: krw(20_010) }), context({ rules: { maxTotalRaw: krw(won) } }))); assert.equal(buyMost(20_000), "FEASIBLE", "20,000 won and the fee"); assert.equal(buyMost(19_999), "ABOVE_MAXIMUM_TOTAL");
   const whole = { rules: { quantityStepRaw: raw(1) } }; assert.equal(reason(x.evaluateSpotExit(sell({ positionRaw: raw(15.9), quantityRaw: raw(10) }), context(whole))), "REMAINDER_UNSELLABLE", "5.9 left sell as 5, worth 4,995"); assert.equal(reason(x.evaluateSpotExit(sell({ positionRaw: raw(16), quantityRaw: raw(10) }), context(whole))), "FEASIBLE");
+  assert.equal(reason(x.evaluateSpotEntry(limitBuy({ limitPriceRaw: raw(900), stopPriceRaw: raw(900) }), context())), reason(x.evaluateSpotEntry(limitBuy({ limitPriceRaw: raw(900), stopPriceRaw: raw(901) }), context())), "a stop at the waiting limit itself"); assert.notEqual(reason(x.evaluateSpotEntry(limitBuy({ limitPriceRaw: raw(900), stopPriceRaw: raw(900) }), context())), "FEASIBLE");
   assert.equal(x.tickAt([{ minPriceRaw: -raw(10), tickRaw: raw(1) }], raw(5)), null);
 });
