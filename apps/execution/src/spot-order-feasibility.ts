@@ -127,12 +127,22 @@ const fee = (amountRaw: bigint, feePpm: bigint): bigint => ceilDiv(amountRaw * f
 
 const object = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 const texts = (value: unknown): boolean => Array.isArray(value) && Array.from(value).every((item) => typeof item === "string");
-/** Every band is complete, and no two start at the same price: which one applies there would be a guess. */
+/**
+ * Every band is complete, and the bands fit together: each starts at a multiple of its own tick and of the tick below it. Otherwise a price rounded to the
+ * tick could land in another band, where it is not valid. Two bands that start at the same price are refused: which one applies there would be a guess.
+ */
 function bandsValid(bands: unknown): bands is readonly SpotTickBand[] {
   if (!Array.isArray(bands)) return false;
   const all: unknown[] = Array.from(bands); // a hole in the list becomes undefined and is refused
-  return all.every((band) => object(band) && typeof band["minPriceRaw"] === "bigint" && band["minPriceRaw"] >= 0n && positive(band["tickRaw"]))
-    && new Set(all.map((band) => (band as SpotTickBand).minPriceRaw)).size === all.length;
+  if (!all.every((band) => object(band) && typeof band["minPriceRaw"] === "bigint" && band["minPriceRaw"] >= 0n && positive(band["tickRaw"]))) return false;
+  const sorted = (all as SpotTickBand[]).sort((a, b) => (a.minPriceRaw < b.minPriceRaw ? -1 : a.minPriceRaw > b.minPriceRaw ? 1 : 0));
+  return sorted.every((band, i) => band.minPriceRaw % band.tickRaw === 0n
+    && (i === 0 || (band.minPriceRaw > sorted[i - 1]!.minPriceRaw && band.minPriceRaw % sorted[i - 1]!.tickRaw === 0n)));
+}
+/** What the venue's rules must satisfy wherever they are used. An unknown quantity step is reported separately. */
+function rulesValid(rules: unknown): rules is SpotVenueRules {
+  return object(rules) && bandsValid(rules["tickBands"]) && positive(rules["minTotalRaw"]) && positive(rules["maxTotalRaw"]) && rules["maxTotalRaw"] >= rules["minTotalRaw"]
+    && typeof rules["feePpm"] === "bigint" && rules["feePpm"] >= 0n && rules["feePpm"] < PPM;
 }
 
 /** The tick that applies at a price, or null when no band covers it or a band is broken. */
@@ -157,9 +167,8 @@ function fresh(observedAtMs: number, maxAgeMs: number, nowMs: number): boolean {
 export function spotContextBlock(market: string, context: SpotContext): SpotOrderBlock | null {
   if (!object(context)) return "INVALID_INPUT";
   const { rules, state, quote, policy, nowMs } = context;
-  if (!object(rules) || !object(state) || !object(quote) || !object(policy) || !bandsValid(rules.tickBands) || typeof market !== "string") return "INVALID_INPUT";
-  if (!time(nowMs) || market.trim() === "" || !positive(rules.minTotalRaw) || !positive(rules.maxTotalRaw) || rules.maxTotalRaw < rules.minTotalRaw
-    || typeof rules.feePpm !== "bigint" || rules.feePpm < 0n || rules.feePpm >= PPM
+  if (!rulesValid(rules) || !object(state) || !object(quote) || !object(policy) || typeof market !== "string") return "INVALID_INPUT";
+  if (!time(nowMs) || market.trim() === ""
     || typeof state.warning !== "boolean" || !texts(state.cautions) || !texts(policy.blockingCautions)
     || (state.tradingEndsAtMs !== null && !time(state.tradingEndsAtMs))) return "INVALID_INPUT";
   if (rules.market !== market || state.market !== market || quote.market !== market) return "MARKET_MISMATCH";
@@ -253,13 +262,14 @@ export function evaluateSpotExit(request: SpotExitRequest, context: SpotContext)
   });
 }
 
-/** The least cash a limit buy at `priceRaw` needs so that the position can still be sold at `stopPriceRaw`; null when the inputs cannot give one. */
+/** The least cash a limit buy at `priceRaw` needs so that the position can still be sold at `stopPriceRaw`; null when the inputs cannot give one or the order would be too large. */
 export function smallestSellableBudget(rules: SpotVenueRules, priceRaw: bigint, stopPriceRaw: bigint): bigint | null {
-  if (!object(rules) || typeof rules.feePpm !== "bigint" || rules.feePpm < 0n) return null;
+  if (!rulesValid(rules)) return null;
   const step = rules.quantityStepRaw, tick = positive(priceRaw) ? tickAt(rules.tickBands, priceRaw) : null;
-  if (step === null || !positive(step) || tick === null || !positive(stopPriceRaw) || !positive(rules.minTotalRaw)) return null;
+  if (step === null || !positive(step) || tick === null || !positive(stopPriceRaw)) return null;
   const price = floorTo(priceRaw, tick);
   if (stopPriceRaw >= price) return null;
   const quantityRaw = ceilTo(ceilDiv(rules.minTotalRaw * SPOT_SCALE, stopPriceRaw), step);
+  if (total(quantityRaw, price) > rules.maxTotalRaw) return null;
   return ceilDiv(quantityRaw * price * (PPM + rules.feePpm), SPOT_SCALE * PPM);
 }

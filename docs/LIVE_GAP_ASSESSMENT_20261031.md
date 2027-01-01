@@ -60,7 +60,7 @@ Safety stays: PAPER_ONLY, liveAuthority=NONE, productionMutationAllowed=false. �
 ## 실행 쪽 빈틈
 | 번호 | 빈틈 | 근거 | 담당 | 상태 |
 |---|---|---|---|---|
-| E1 | 전략의 결정을 업비트가 받는 주문으로 바꾸고, 산 것을 다시 팔 수 있는지 보는 기능이 없었다 | 호가 단위는 연구 코드(`researchVenueSpec.ts`)에만, 유의 종목과 거래 종료일은 실행 코드에 없음 | Claude | **만듦**: `apps/execution/src/spot-order-feasibility.ts`. 아직 어디에도 연결하지 않음. 2026-12-31 대량 시험에서 결함 하나를 찾아 고침: 매수 호가가 이미 손절 가격 이하인데도 매수를 허용했다(지금은 `STOP_ALREADY_REACHED`로 막음). 2027-01-01 독립 리뷰가 찾은 결함을 고침: 호가 규칙 목록 안의 깨진 값이 막히지 않고 오류를 냈다(지금은 `INVALID_INPUT`) |
+| E1 | 전략의 결정을 업비트가 받는 주문으로 바꾸고, 산 것을 다시 팔 수 있는지 보는 기능이 없었다 | 호가 단위는 연구 코드(`researchVenueSpec.ts`)에만, 유의 종목과 거래 종료일은 실행 코드에 없음 | Claude | **만듦**: `apps/execution/src/spot-order-feasibility.ts`. 아직 어디에도 연결하지 않음. 2026-12-31 대량 시험에서 결함 하나를 찾아 고침: 매수 호가가 이미 손절 가격 이하인데도 매수를 허용했다(지금은 `STOP_ALREADY_REACHED`로 막음). 2027-01-01 독립 리뷰가 찾은 결함을 고침: 호가 규칙 목록 안의 깨진 값이 막히지 않고 오류를 냈고, 서로 맞지 않는 호가 구간에서 쓸 수 없는 가격이 나왔다(지금은 둘 다 `INVALID_INPUT`) |
 | E2 | 클라우드 실거래 요청에는 달러 금액(`requestedNotionalUsd`)만 있고 원화 금액, 수량, 주문 종류, 가격이 없다. 데스크톱 업비트 연결은 매도에 수량이 필요하다 | `liveTransportContract.ts`, `upbitExecutionRestClient.ts` | CORE | 어느 쪽이 정본인지 결정 필요 |
 | E3 | 금액 검사가 정상 금액을 거절한다. `x * 100`이 정수인지 부동소수로 보기 때문에 0.01~1000.00 가운데 9,175개(9.2%)가 거절된다(예: 1.1, 0.29) | `liveBrokerTransportAdapter.ts`의 `validateLiveTransportRequest` | CORE | 안전한 쪽(거절)의 오류. 원화 정수는 영향 없음 |
 | E4 | 첫 실거래 형태(한 종목, 한 포지션, 하루 주문 6번)와 맞는 후보가 없다 | 위의 전략 표 | 소유자, CORE | 아래 계산 참고 |

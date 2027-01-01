@@ -149,6 +149,38 @@ test("a broken tick band blocks with INVALID_INPUT, also in the helpers", () => 
   for (const wrong of [undefined, null, 500, -1n]) assert.equal(x.smallestSellableBudget(context({ rules: { feePpm: wrong } }).rules, raw(1000), raw(960)), null);
 });
 
+test("bands that do not fit together are refused: a rounded price could be invalid in the band it lands in", () => {
+  const list = (...b) => b.map(([from, tick]) => ({ minPriceRaw: krw(from), tickRaw: krw(tick) })), at110 = { quote: { bidRaw: raw(110), askRaw: raw(110) } };
+  // A buy at 110 came out at 90, and a sell at 90 at 140. Neither price fits the tick that applies there.
+  for (const tickBands of [list([0, 60], [100, 30]), list([0, 70], [100, 100]), list([100, 100], [0, 70]), list([7, 2])]) {
+    for (const [check, request] of [[x.evaluateSpotEntry, limitBuy({ limitPriceRaw: raw(110), stopPriceRaw: raw(50) })], [x.evaluateSpotExit, sell({ type: "LIMIT", positionRaw: raw(200), quantityRaw: raw(200), limitPriceRaw: raw(90) })]]) assert.equal(reason(check(request, context({ rules: { tickBands }, ...at110 }))), "INVALID_INPUT");
+    assert.equal(x.tickAt(tickBands, raw(110)), null);
+  }
+});
+
+test("10,000 random band lists: every price a limit order gets fits the tick that applies at that price, and the smallest budget is always accepted", () => {
+  const rand = mulberry32(20270101), pick = (n) => Math.floor(rand() * n), seen = { buy: 0, sell: 0, budget: 0, invalid: 0 };
+  const fits = (rules, price) => price % x.tickAt(rules.tickBands, price) === 0n;
+  for (let i = 0; i < 10_000; i += 1) {
+    const unit = [1, 5, 10][pick(3)], tickBands = Array.from({ length: 1 + pick(4) }, (_, k) => ({ minPriceRaw: k === 0 ? 0n : krw(unit * (1 + pick(12)) * 10 * k), tickRaw: krw(unit * [1, 2, 3, 5][pick(4)]) }));
+    const spoil = [{}, {}, {}, { feePpm: 1_000_000n }, { feePpm: 2_000_000n }, { maxTotalRaw: 1n }, { maxTotalRaw: krw(5_500) }, { minTotalRaw: 0n }][pick(8)];
+    const price = raw((20 + rand() * 900).toFixed(4)), stopPriceRaw = (price * BigInt(40 + pick(50))) / 100n, facts = context({ rules: { tickBands, ...spoil }, quote: { bidRaw: price, askRaw: price } });
+    const buy = x.evaluateSpotEntry(limitBuy({ limitPriceRaw: price, stopPriceRaw, budgetRaw: krw(30_000) }), facts), out = x.evaluateSpotExit(sell({ type: "LIMIT", positionRaw: raw(1000), quantityRaw: raw(1000), limitPriceRaw: price }), facts);
+    if (buy.status === "FEASIBLE") { seen.buy += 1; assert.ok(fits(facts.rules, buy.order.priceRaw) && buy.order.priceRaw <= price); } else if (buy.reason === "INVALID_INPUT") seen.invalid += 1;
+    if (out.status === "FEASIBLE") { seen.sell += 1; assert.ok(fits(facts.rules, out.order.priceRaw) && out.order.priceRaw >= price); }
+    const least = x.smallestSellableBudget(facts.rules, price, stopPriceRaw);
+    if (least !== null) { seen.budget += 1; assert.equal(reason(x.evaluateSpotEntry(limitBuy({ limitPriceRaw: price, stopPriceRaw, budgetRaw: least }), facts)), "FEASIBLE"); }
+  }
+  for (const [name, count] of Object.entries(seen)) assert.ok(count > 500, `${name} ${count}`);
+});
+
+test("the smallest budget refuses the same rules as the order check", () => {
+  const ask = (rules) => x.smallestSellableBudget(context({ rules }).rules, raw(1000), raw(960));
+  assert.ok(ask({}) > 0n);
+  for (const rules of [{ feePpm: 1_000_000n }, { feePpm: 2_000_000n }, { maxTotalRaw: krw(1) }, { maxTotalRaw: undefined }, { minTotalRaw: 0n }, { minTotalRaw: 5_000 }]) { assert.equal(ask(rules), null); assert.equal(reason(x.evaluateSpotEntry(limitBuy(), context({ rules }))), "INVALID_INPUT"); }
+  assert.equal(ask({ maxTotalRaw: krw(5_100) }), null, "an order that large is not accepted");
+});
+
 test("every feasible limit order of 4,000 random cases passes the existing constraint check and stays sellable at its stop", () => {
   const rand = mulberry32(20261230), seen = { FEASIBLE: 0, BLOCKED: 0 };
   for (let i = 0; i < 4_000; i += 1) {
