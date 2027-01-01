@@ -20,6 +20,9 @@ const SEED = 20261206;
 const PLACEBO_SCHEDULES = 10000;
 const COST_RATE = 0.0015;
 const STRESS_COST_RATE = 0.003;
+// The registration counts an equal drawdown against the filter. Two drawdowns over the same fall are the same number, but the
+// last digits of their floating point values differ (about 1e-16), so a closer pair than this is equal.
+const SAME_DRAWDOWN = 1e-12;
 const LOOK_ORDER = Object.freeze(["L30", "L60", "L90", "L183"]);
 const LEDGER_MARKER_START = "<!-- NUSA_BREADTH_LOOK_LEDGER_V1";
 const LEDGER_MARKER_END = "NUSA_BREADTH_LOOK_LEDGER_V1 -->";
@@ -499,6 +502,10 @@ function curveStatistics(curve) {
   return { netReturn, maxDrawdown, returnPerDrawdown };
 }
 
+function isSmallerDrawdown(drawdown, other) {
+  return drawdown < other - SAME_DRAWDOWN;
+}
+
 function countValidSchedules(availability, index, investedRemaining, switchesRemaining, previousState, memo) {
   const key = `${index}|${investedRemaining}|${switchesRemaining}|${previousState}`;
   if (memo.has(key)) return memo.get(key);
@@ -580,7 +587,7 @@ function evaluateConditions(days, filteredCurve, benchmarkCurve, filteredStressC
   for (let index = 0; index < PLACEBO_SCHEDULES; index += 1) {
     const schedule = drawSchedule(availability, investedDays, switches, random, memo);
     const placeboMdd = curveStatistics(equityCurve(days, schedule, COST_RATE)).maxDrawdown;
-    if (filterMdd < placeboMdd) placeboWins += 1;
+    if (isSmallerDrawdown(filterMdd, placeboMdd)) placeboWins += 1;
   }
   const conditions = {
     condition1: filter.maxDrawdown <= 0.7 * benchmark.maxDrawdown,
@@ -631,7 +638,7 @@ function evaluateLook(days, lookName) {
     if (benchmark.maxDrawdown < 0.1) {
       outcome = "NO_INFORMATION_YET";
       reason = "BENCHMARK_DRAWDOWN_BELOW_EARLY_THRESHOLD";
-    } else if (filter.maxDrawdown >= benchmark.maxDrawdown) {
+    } else if (!isSmallerDrawdown(filter.maxDrawdown, benchmark.maxDrawdown)) {
       outcome = "FAIL_EARLY";
       reason = "FILTER_DRAWDOWN_NOT_SMALLER_THAN_BENCHMARK";
     } else if (lookName === "L60" && days.filter((day) => day.invested).length / days.length < 0.1) {
