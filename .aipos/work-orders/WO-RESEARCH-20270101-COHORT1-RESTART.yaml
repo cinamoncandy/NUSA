@@ -11,7 +11,7 @@ change:
   - "docs/RESEARCH_AFTER_S2_S5_PLAN_2027-01-01.md (new)."
   - ".github/workflows/research-alpha-lab-cohort1.yml: run 6 (47784473014, empty checkpoint, fixed hash) may be the predecessor although it is further back than N-1, only when every later run is still listed and failed; a first observation that lacks the close of any of the 56 markets on any day since 2026-11-06 fails without a checkpoint."
   - "Same workflow, record step: a run with a fetch error keeps no checkpoint, tries once more after 60 seconds and then fails unless only HTTP 404 is left. This DEPARTS from section 4 of the registration (an HTTP error is logged, not a halt) and needs the owner's explicit yes: before, such a run succeeded with a gap, and the late close then stopped the recorder (PAST_ROW_CHANGED) until that run was re-run."
-  - "Same workflow, restart: every earlier attempt of the runs after run 6, also of the current one, must have failed."
+  - "Same workflow, restart: every earlier attempt of the runs after run 6, also of the current one, must have failed; an attempt count that is not a number refuses too (CI of d94e6f09 on Windows showed that it was let through)."
   - "scripts/offline-cohort1-evalue-power.js (new): synthetic pass rates of the registered test."
   - "tests/alpha-lab-cohort1-restart.test.js (new): runs the real step scripts with stubs and invented prices."
 not_changed:

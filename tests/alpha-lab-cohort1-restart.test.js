@@ -87,6 +87,8 @@ test("an earlier attempt that succeeded may hold observations, so the restart is
   refused({ later: again(30, 2), earlier: { "1030-1": "cancelled" } });
   refused({ runAttempt: 2, earlier: { "999-1": "success" } });
   assert.match(find({ runAttempt: 2, earlier: { "999-1": "failure" } }).output, /^restart=true$/m, "this run may be repeated after a failure");
+  for (const attempts of [null, 0, "3x"]) refused({ later: again(20, attempts) });
+  refused({ runAttempt: "" });
   const unknown = find({ later: again(20, 2) });
   assert.notEqual(unknown.status, 0, "an attempt that cannot be read stops the run");
   assert.equal(unknown.output, "");
