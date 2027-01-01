@@ -4,7 +4,7 @@ import { canonicalResearchJson } from "./researchRuntime";
 /**
  * The forward SHADOW record of a strategy: one row for every decision, and one later row for what became of it. It is the raw material of calibration, net
  * expected value and slippage evidence (docs/NUSA_PASS_TO_PERMIT_2026-11-25.md). Rows are only ever added, each is hashed, and each names the row before it,
- * so a changed, removed, reordered or late-written row shows. It holds no order, account or exchange identifier and grants nothing.
+ * so a changed, removed, reordered or late-written row shows, as far as the writer states its times truthfully. It holds no order, account or exchange identifier and grants nothing.
  *
  * This file is the contract only: no store, no writer, no clock. Row shape: docs/ALPHA_LAB_PAPER_FOLD_IN_S0_ANSWERS_2026-11-26.md section 5, split into two
  * row kinds as that proposal requires.
@@ -81,13 +81,14 @@ export type ShadowLedgerRow =
 export interface ShadowLedgerPolicy {
   /** A decision written later than this after it was made is a backfill and is refused. */
   readonly maximumDecisionDelayMs: number;
-  /** An outcome may be written this long after it was due. A later one is kept, and counted as late for good. */
+  /** An outcome may be written this long after it was due. A later one is kept, and counted as late under this policy. The policy is not part of the rows: state it with every summary. */
   readonly maximumOutcomeDelayMs: number;
 }
 
 export interface ShadowLedgerSummary {
   readonly decisions: number;
   readonly buys: number;
+  /** Outcomes with a price, also those of NONE decisions. It is not the number of trades. */
   readonly labelled: number;
   readonly voided: number;
   /** Waiting, and still allowed to wait. */
@@ -181,8 +182,11 @@ export class ShadowLedgerChain {
   private readonly decisionWrittenAt = new Map<string, number>();
   private readonly late: string[] = [];
 
-  public constructor(private readonly policy: ShadowLedgerPolicy) {
+  private readonly policy: ShadowLedgerPolicy;
+
+  public constructor(policy: ShadowLedgerPolicy) {
     need(policy !== null && typeof policy === "object" && Number.isSafeInteger(policy.maximumDecisionDelayMs) && policy.maximumDecisionDelayMs > 0 && Number.isSafeInteger(policy.maximumOutcomeDelayMs) && policy.maximumOutcomeDelayMs >= 0, "POLICY");
+    this.policy = Object.freeze({ maximumDecisionDelayMs: policy.maximumDecisionDelayMs, maximumOutcomeDelayMs: policy.maximumOutcomeDelayMs }); // a later change by the caller changes nothing
   }
 
   public sealDecision(content: ShadowDecision, writtenAtMs: number): ShadowLedgerRow { checkDecision(content); return this.seal("DECISION", content, writtenAtMs); }

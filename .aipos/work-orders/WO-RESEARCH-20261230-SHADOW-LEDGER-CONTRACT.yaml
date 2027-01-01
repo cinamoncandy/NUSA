@@ -19,6 +19,7 @@ differences_from_the_proposal:
   - "Dataset id and dataset hash are left out: a forward record has no fixed dataset, the hash of the exact inputs stays."
   - "Added: time of the newest input, regime, the model's probability, due time of the outcome. TradePermission needs the first three later."
 known_limits:
+  - "The allowed delays are not stored in the rows. The same rows can count as late under one policy and not under a looser one, so the policy is stated with every summary. labelled also counts NONE decisions."
   - "New on 2027-01-01 and not asked for by the reviewer: a decision whose row was written at or after its exit gets no return (DECISION_WRITTEN_AFTER_EXIT), and no VOID reason describes it. It stays listed as overdue. Such trades are likely to be fast losses, so returns without the overdue count look too good. A writer must record the decision before its entry."
   - "The same decision written again under another runId counts twice, and a VOID may be written before the outcome is due. A writer has to prevent both."
   - "A chain cannot show that rows were cut off its end or that it was rewritten as a whole. The newest hash must be noted elsewhere; verifyShadowLedger compares it."

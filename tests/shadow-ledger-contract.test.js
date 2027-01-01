@@ -147,6 +147,11 @@ test("a check that can go missing unnoticed: authority, times, flags, sizes and 
   for (const price of [Infinity, 0, -1, "100", null]) for (const key of ["entryPrice", "exitPrice"]) assert.throws(result({ [key]: price }), (error) => error.name === "ShadowLedgerError"); assert.throws(result({ status: "VOID", voidReason: "DATA_GAP", exitPrice: 90 }), code("SHAPE"), "a void row may not carry a price");
 });
 
+test("a caller that changes its policy later changes no rule of the ledger", () => {
+  const mine = { ...policy }, chain = new ShadowLedgerChain(mine); mine.maximumDecisionDelayMs = 1e12; mine.maximumOutcomeDelayMs = 1e12;
+  assert.throws(() => chain.sealDecision(decision(), T + 50 * MIN), code("BACKFILLED_DECISION")); const d = chain.sealDecision(decision(), T); assert.deepEqual(chain.summary(T + 1500 * MIN + 1).overdue, [d.rowId]);
+});
+
 test("a sell is never listed as a missing result, and a buy is", () => {
   const chain = new ShadowLedgerChain(policy), buy = chain.sealDecision(decision(), T); for (const reason of ["RULE_EXIT", "RULE_STOP"]) chain.sealDecision(decision({ side: "SELL", reason }), T);
   const seen = chain.summary(T + 9_000 * MIN); assert.deepEqual(seen.overdue, [buy.rowId]); assert.equal(seen.buys, 1);
