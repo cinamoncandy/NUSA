@@ -1,0 +1,106 @@
+{
+ "schemaVersion": 1,
+ "about": "Invented numbers only. Each round is one call of planSpotRebalance; fills are what the venue reports after it. cash is the free cash given to the planner, reserved is cash locked by an open order. Prices, KRW amounts and quantities are decimal text. bid equals ask so that the sums can be checked by hand. A round with wrongCall shows what a mistaken caller gets; it changes nothing for the next round.",
+ "rules": {
+  "tick": "1",
+  "quantityStep": "0.00000001",
+  "minTotal": "5000",
+  "maxTotal": "1000000000",
+  "feePpm": 500,
+  "maxQuoteAgeMs": 5000
+ },
+ "defaults": {
+  "stop": "80",
+  "tolerance": "1000",
+  "maxSlippageBps": 50,
+  "maxOrders": 10
+ },
+ "scenarios": [
+  {"id": "BUY_HOLD_SELL", "text": "매수가 모두 체결되고, 신호가 끝나 모두 판다.", "rounds": [
+   {"cash": "50000", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "0"}], "orders": [{"market": "KRW-AAA", "side": "BUY", "amount": "19990"}], "outcomes": ["ORDER BUY"], "fills": [{"market": "KRW-AAA", "side": "BUY", "quantity": "199.9", "value": "19990", "fee": "9.995"}]},
+   {"cash": "30000.005", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "199.9"}], "orders": [], "outcomes": ["ON_TARGET"], "complete": true},
+   {"cash": "30000.005", "legs": [{"market": "KRW-AAA", "price": "104", "target": "20000", "held": "199.9"}], "orders": [], "outcomes": ["ON_TARGET"], "complete": true},
+   {"cash": "30000.005", "legs": [{"market": "KRW-AAA", "price": "110", "target": "0", "held": "199.9"}], "orders": [{"market": "KRW-AAA", "side": "SELL", "quantity": "199.9"}], "outcomes": ["ORDER SELL"], "fills": [{"market": "KRW-AAA", "side": "SELL", "quantity": "199.9", "value": "21989", "fee": "10.9945"}]},
+   {"cash": "51978.0105", "legs": [{"market": "KRW-AAA", "price": "110", "target": "0", "held": "0"}], "orders": [], "outcomes": ["ON_TARGET"], "complete": true}
+  ]},
+  {"id": "BUY_PART_FILLED_SIGNAL_STAYS", "text": "일부만 체결되고 신호가 남아 있으면 모자란 만큼만 더 산다.", "rounds": [
+   {"cash": "50000", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "0"}], "orders": [{"market": "KRW-AAA", "side": "BUY", "amount": "19990"}], "outcomes": ["ORDER BUY"], "fills": [{"market": "KRW-AAA", "side": "BUY", "quantity": "60", "value": "6000", "fee": "3"}]},
+   {"cash": "43997", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "60"}], "orders": [{"market": "KRW-AAA", "side": "BUY", "amount": "13993"}], "outcomes": ["ORDER BUY"], "fills": [{"market": "KRW-AAA", "side": "BUY", "quantity": "139.93", "value": "13993", "fee": "6.9965"}]},
+   {"cash": "29997.0035", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "199.93"}], "orders": [], "outcomes": ["ON_TARGET"], "complete": true}
+  ]},
+  {"id": "BUY_MOSTLY_FILLED", "text": "모자란 6,000원어치만으로는 손절 가격에서 팔 수 없지만, 이미 든 것과 함께 팔 수 있으므로 더 산다.", "rounds": [
+   {"cash": "50000", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "0"}], "orders": [{"market": "KRW-AAA", "side": "BUY", "amount": "19990"}], "outcomes": ["ORDER BUY"], "fills": [{"market": "KRW-AAA", "side": "BUY", "quantity": "140", "value": "14000", "fee": "7"}]},
+   {"cash": "35993", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "140"}], "orders": [{"market": "KRW-AAA", "side": "BUY", "amount": "5997"}], "outcomes": ["ORDER BUY"], "fills": [{"market": "KRW-AAA", "side": "BUY", "quantity": "59.97", "value": "5997", "fee": "2.9985"}]},
+   {"cash": "29993.0015", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "199.97"}], "orders": [], "outcomes": ["ON_TARGET"], "complete": true}
+  ]},
+  {"id": "BUY_PART_FILLED_SIGNAL_ENDS", "text": "일부만 체결된 채 신호가 끝나면 실제로 산 만큼만 판다.", "rounds": [
+   {"cash": "50000", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "0"}], "orders": [{"market": "KRW-AAA", "side": "BUY", "amount": "19990"}], "outcomes": ["ORDER BUY"], "fills": [{"market": "KRW-AAA", "side": "BUY", "quantity": "60", "value": "6000", "fee": "3"}]},
+   {"cash": "43997", "legs": [{"market": "KRW-AAA", "price": "100", "target": "0", "held": "60"}], "orders": [{"market": "KRW-AAA", "side": "SELL", "quantity": "60"}], "outcomes": ["ORDER SELL"], "fills": [{"market": "KRW-AAA", "side": "SELL", "quantity": "60", "value": "6000", "fee": "3"}]},
+   {"cash": "49994", "legs": [{"market": "KRW-AAA", "price": "100", "target": "0", "held": "0"}], "orders": [], "outcomes": ["ON_TARGET"], "complete": true}
+  ]},
+  {"id": "BUY_PART_FILLED_TOO_SMALL", "text": "4,000원어치만 체결되면 팔 수 없다. 값이 올라 최소 금액을 넘으면 그때 팔린다.", "rounds": [
+   {"cash": "50000", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "0"}], "orders": [{"market": "KRW-AAA", "side": "BUY", "amount": "19990"}], "outcomes": ["ORDER BUY"], "fills": [{"market": "KRW-AAA", "side": "BUY", "quantity": "40", "value": "4000", "fee": "2"}]},
+   {"cash": "45998", "legs": [{"market": "KRW-AAA", "price": "100", "target": "0", "held": "40"}], "orders": [], "outcomes": ["BLOCKED SELL BELOW_MINIMUM_TOTAL"]},
+   {"cash": "45998", "legs": [{"market": "KRW-AAA", "price": "130", "target": "0", "held": "40"}], "orders": [{"market": "KRW-AAA", "side": "SELL", "quantity": "40"}], "outcomes": ["ORDER SELL"], "fills": [{"market": "KRW-AAA", "side": "SELL", "quantity": "40", "value": "5200", "fee": "2.6"}]},
+   {"cash": "51195.4", "legs": [{"market": "KRW-AAA", "price": "130", "target": "0", "held": "0"}], "orders": [], "outcomes": ["ON_TARGET"], "complete": true}
+  ]},
+  {"id": "BUY_PART_FILLED_THEN_WARNING", "text": "일부 체결 뒤 유의 종목이 되면 더 사지 않는다. 파는 것은 된다.", "rounds": [
+   {"cash": "50000", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "0"}], "orders": [{"market": "KRW-AAA", "side": "BUY", "amount": "19990"}], "outcomes": ["ORDER BUY"], "fills": [{"market": "KRW-AAA", "side": "BUY", "quantity": "60", "value": "6000", "fee": "3"}]},
+   {"cash": "43997", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "60", "warning": true}], "orders": [], "outcomes": ["BLOCKED BUY MARKET_WARNING"]},
+   {"cash": "43997", "legs": [{"market": "KRW-AAA", "price": "100", "target": "0", "held": "60", "warning": true}], "orders": [{"market": "KRW-AAA", "side": "SELL", "quantity": "60"}], "outcomes": ["ORDER SELL"]}
+  ]},
+  {"id": "SELL_PART_FILLED", "text": "매도가 일부만 체결되면 나머지를 다음 차례에 판다.", "rounds": [
+   {"cash": "0", "legs": [{"market": "KRW-AAA", "price": "100", "target": "0", "held": "300"}], "orders": [{"market": "KRW-AAA", "side": "SELL", "quantity": "300"}], "outcomes": ["ORDER SELL"], "fills": [{"market": "KRW-AAA", "side": "SELL", "quantity": "200", "value": "20000", "fee": "10"}]},
+   {"cash": "19990", "legs": [{"market": "KRW-AAA", "price": "100", "target": "0", "held": "100"}], "orders": [{"market": "KRW-AAA", "side": "SELL", "quantity": "100"}], "outcomes": ["ORDER SELL"], "fills": [{"market": "KRW-AAA", "side": "SELL", "quantity": "100", "value": "10000", "fee": "5"}]},
+   {"cash": "29985", "legs": [{"market": "KRW-AAA", "price": "100", "target": "0", "held": "0"}], "orders": [], "outcomes": ["ON_TARGET"], "complete": true}
+  ]},
+  {"id": "SELL_PART_FILLED_REST_TOO_SMALL", "text": "매도가 거의 다 체결되고 남은 3,000원어치는 팔 수 없다.", "rounds": [
+   {"cash": "0", "legs": [{"market": "KRW-AAA", "price": "100", "target": "0", "held": "300"}], "orders": [{"market": "KRW-AAA", "side": "SELL", "quantity": "300"}], "outcomes": ["ORDER SELL"], "fills": [{"market": "KRW-AAA", "side": "SELL", "quantity": "270", "value": "27000", "fee": "13.5"}]},
+   {"cash": "26986.5", "legs": [{"market": "KRW-AAA", "price": "100", "target": "0", "held": "30"}], "orders": [], "outcomes": ["BLOCKED SELL BELOW_MINIMUM_TOTAL"]}
+  ]},
+  {"id": "PRICE_MISSING_AT_EXIT", "text": "팔아야 할 때 시세가 없거나 오래되면 팔지 않는다. 시세가 돌아온 차례에 다시 물으면 판다.", "rounds": [
+   {"cash": "0", "legs": [{"market": "KRW-AAA", "price": null, "target": "0", "held": "300"}], "orders": [], "outcomes": ["BLOCKED SELL MARKET_FACTS_MISSING"]},
+   {"cash": "0", "legs": [{"market": "KRW-AAA", "price": "100", "target": "0", "held": "300", "quoteAgeMs": 5001}], "orders": [], "outcomes": ["BLOCKED SELL QUOTE_STALE"]},
+   {"cash": "0", "legs": [{"market": "KRW-AAA", "price": "97", "target": "0", "held": "300"}], "orders": [{"market": "KRW-AAA", "side": "SELL", "quantity": "300"}], "outcomes": ["ORDER SELL"]}
+  ]},
+  {"id": "TWO_SIGNALS_ONE_CASH", "text": "돈이 한 종목 몫뿐이면 앞 종목만 산다. 판 돈은 체결된 뒤의 차례에 쓴다.", "rounds": [
+   {"cash": "30000", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "0"}, {"market": "KRW-BBB", "price": "100", "target": "20000", "held": "0"}], "orders": [{"market": "KRW-AAA", "side": "BUY", "amount": "19990"}], "outcomes": ["ORDER BUY", "WAITING BUY FREE_CASH"], "fills": [{"market": "KRW-AAA", "side": "BUY", "quantity": "199.9", "value": "19990", "fee": "9.995"}]},
+   {"cash": "10000.005", "legs": [{"market": "KRW-AAA", "price": "110", "target": "0", "held": "199.9"}, {"market": "KRW-BBB", "price": "100", "target": "20000", "held": "0"}], "orders": [{"market": "KRW-AAA", "side": "SELL", "quantity": "199.9"}], "outcomes": ["ORDER SELL", "WAITING BUY FREE_CASH"], "fills": [{"market": "KRW-AAA", "side": "SELL", "quantity": "199.9", "value": "21989", "fee": "10.9945"}]},
+   {"cash": "31978.0105", "legs": [{"market": "KRW-AAA", "price": "110", "target": "0", "held": "0"}, {"market": "KRW-BBB", "price": "100", "target": "20000", "held": "0"}], "orders": [{"market": "KRW-BBB", "side": "BUY", "amount": "19990"}], "outcomes": ["ON_TARGET", "ORDER BUY"]}
+  ]},
+  {"id": "FEE_DECIDES", "text": "수수료까지 더해 1전이라도 모자라면 둘째 종목은 기다린다.", "rounds": [
+   {"cash": "39999.98", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "0"}, {"market": "KRW-BBB", "price": "100", "target": "20000", "held": "0"}], "orders": [{"market": "KRW-AAA", "side": "BUY", "amount": "19990"}], "outcomes": ["ORDER BUY", "WAITING BUY FREE_CASH"], "fills": [{"market": "KRW-AAA", "side": "BUY", "quantity": "199.9", "value": "19990", "fee": "9.995"}]},
+   {"cash": "19999.985", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "199.9"}, {"market": "KRW-BBB", "price": "100", "target": "20000", "held": "0"}], "orders": [], "outcomes": ["ON_TARGET", "WAITING BUY FREE_CASH"]}
+  ]},
+  {"id": "BUY_STILL_OPEN", "text": "매수의 결과를 아직 모르면 그 종목을 빼고, 묶인 돈도 뺀다. 늦은 체결이 들어온 뒤에 다시 넣는다.", "rounds": [
+   {"cash": "50000", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "0"}], "orders": [{"market": "KRW-AAA", "side": "BUY", "amount": "19990"}], "outcomes": ["ORDER BUY"]},
+   {"cash": "50000", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "0"}], "orders": [{"market": "KRW-AAA", "side": "BUY", "amount": "19990"}], "outcomes": ["ORDER BUY"], "wrongCall": "처리 중인 매수를 빼지 않으면 같은 매수를 한 번 더 낸다."},
+   {"cash": "30000.005", "legs": [], "orders": [], "outcomes": [], "fills": [{"market": "KRW-AAA", "side": "BUY", "quantity": "199.9", "value": "19990", "fee": "9.995"}], "reserved": "19999.995", "complete": true},
+   {"cash": "30000.005", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "199.9"}], "orders": [], "outcomes": ["ON_TARGET"], "complete": true}
+  ]},
+  {"id": "SELL_STILL_OPEN", "text": "매도의 결과를 아직 모르면 그 종목을 뺀다.", "rounds": [
+   {"cash": "0", "legs": [{"market": "KRW-AAA", "price": "100", "target": "0", "held": "300"}], "orders": [{"market": "KRW-AAA", "side": "SELL", "quantity": "300"}], "outcomes": ["ORDER SELL"]},
+   {"cash": "0", "legs": [{"market": "KRW-AAA", "price": "100", "target": "0", "held": "300"}], "orders": [{"market": "KRW-AAA", "side": "SELL", "quantity": "300"}], "outcomes": ["ORDER SELL"], "wrongCall": "처리 중인 매도를 빼지 않으면 같은 매도를 한 번 더 낸다."},
+   {"cash": "0", "legs": [], "orders": [], "outcomes": [], "fills": [{"market": "KRW-AAA", "side": "SELL", "quantity": "300", "value": "30000", "fee": "15"}], "complete": true},
+   {"cash": "29985", "legs": [{"market": "KRW-AAA", "price": "100", "target": "0", "held": "0"}], "orders": [], "outcomes": ["ON_TARGET"], "complete": true}
+  ]},
+  {"id": "LATE_FILL_AFTER_ASSUMED_CANCEL", "text": "답이 없는 매수를 취소로 여기고 다시 샀는데 둘 다 체결됐다. 넘친 만큼 판다. 왕복 비용은 돌아오지 않는다.", "rounds": [
+   {"cash": "50000", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "0"}], "orders": [{"market": "KRW-AAA", "side": "BUY", "amount": "19990"}], "outcomes": ["ORDER BUY"]},
+   {"cash": "50000", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "0"}], "orders": [{"market": "KRW-AAA", "side": "BUY", "amount": "19990"}], "outcomes": ["ORDER BUY"], "fills": [{"market": "KRW-AAA", "side": "BUY", "quantity": "199.9", "value": "19990", "fee": "9.995"}, {"market": "KRW-AAA", "side": "BUY", "quantity": "199.9", "value": "19990", "fee": "9.995"}]},
+   {"cash": "10000.01", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "399.8"}], "orders": [{"market": "KRW-AAA", "side": "SELL", "quantity": "199.8"}], "outcomes": ["ORDER SELL"], "fills": [{"market": "KRW-AAA", "side": "SELL", "quantity": "199.8", "value": "19980", "fee": "9.99"}]},
+   {"cash": "29970.02", "legs": [{"market": "KRW-AAA", "price": "100", "target": "20000", "held": "200"}], "orders": [], "outcomes": ["ON_TARGET"], "complete": true}
+  ]},
+  {"id": "HOLDING_LEFT_OUT", "text": "들고 있지만 신호가 없는 종목도 목표 0으로 넣어야 팔린다.", "rounds": [
+   {"cash": "0", "legs": [{"market": "KRW-BBB", "price": "100", "target": "20000", "held": "200"}], "orders": [], "outcomes": ["ON_TARGET"], "complete": true, "wrongCall": "목록에서 빠진 보유 종목은 팔리지 않고, complete는 true다."},
+   {"cash": "0", "legs": [{"market": "KRW-AAA", "price": "100", "target": "0", "held": "199.9"}, {"market": "KRW-BBB", "price": "100", "target": "20000", "held": "200"}], "orders": [{"market": "KRW-AAA", "side": "SELL", "quantity": "199.9"}], "outcomes": ["ORDER SELL", "ON_TARGET"]}
+  ]},
+  {"id": "STOP_REACHED", "text": "손절 가격에 닿아도 목표를 0으로 바꾸지 않으면 팔지 않는다.", "rounds": [
+   {"cash": "0", "legs": [{"market": "KRW-AAA", "price": "90", "target": "20000", "held": "199.9", "stop": "90"}], "orders": [], "outcomes": ["BLOCKED BUY STOP_ALREADY_REACHED"], "wrongCall": "목표가 그대로면 더 사려다 막힐 뿐, 손절 매도는 나오지 않는다."},
+   {"cash": "0", "legs": [{"market": "KRW-AAA", "price": "90", "target": "0", "held": "199.9", "stop": "90"}], "orders": [{"market": "KRW-AAA", "side": "SELL", "quantity": "199.9"}], "outcomes": ["ORDER SELL"]}
+  ]},
+  {"id": "PRICE_FALLS_DURING_HOLD", "text": "수량을 그대로 들고 가는 전략이 목표 금액을 고정해 두면, 값이 내릴 때 더 산다.", "rounds": [
+   {"cash": "50000", "legs": [{"market": "KRW-AAA", "price": "92", "target": "100000", "held": "999.5"}], "orders": [{"market": "KRW-AAA", "side": "BUY", "amount": "8041"}], "outcomes": ["ORDER BUY"], "wrongCall": "산 금액을 목표로 계속 넣으면 내릴 때 더 사고 오를 때 일부를 판다."},
+   {"cash": "50000", "legs": [{"market": "KRW-AAA", "price": "92", "target": "91954", "held": "999.5"}], "orders": [], "outcomes": ["ON_TARGET"], "complete": true}
+  ]}
+ ]
+}

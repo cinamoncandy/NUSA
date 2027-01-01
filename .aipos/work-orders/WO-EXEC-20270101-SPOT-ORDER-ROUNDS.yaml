@@ -1,0 +1,22 @@
+id: WO-EXEC-20270101-SPOT-ORDER-ROUNDS
+title: "Entry, exit and partial fill scenarios over several rounds, as a table with expected orders"
+status: READY_FOR_REVIEW
+priority: P2
+owner: nusa-development
+base_branch: claude/bundle-order
+base_sha: c4eea37730e9bd2be60c10f59f3251364005dc7c
+authority_impact: none
+owner_approval: "2027-01-01: OWNER directive 004, fourth priority: entry, exit and partial fill scenarios with test conditions and expected results for CORE."
+scope:
+  - tests/fixtures/spot-order-rounds/scenarios.json
+  - tests/spot-order-rounds.test.js
+  - docs/LIVE_GAP_ASSESSMENT_20261031.md
+exclusions:
+  - No production code is changed. The planner of PR 3779 is tested as it is.
+  - Nothing calls the planner. No order state, venue call, limit or threshold is added.
+verification:
+  - 18 tests pass. Each round checks the orders, the reasons, and that cash and holdings add up from the written fills
+  - 11 deliberate defects in a copy of the planner are all caught
+independent_review: PENDING
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Invented numbers only."
+next: "One PR together with the SHADOW path test after PR 3779 is merged."
