@@ -18,5 +18,5 @@ verification:
   - 6 tests on invented prices, committed before the calculation. The first run stopped while reading the data and gave no number; the reading was corrected and committed before the second run
 independent_review: PENDING
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Offline calculation on committed public data."
-finding: "Entering 1 to 3 hours later showed no detectable change. Missing hours change which trades happen much more than their average. Markets held together move together. Trades are rarer than the registration expected, so the 200-trade floor of 2028-03-31 is not nearly certain."
+finding: "Entering 1 to 3 hours later showed no detectable change. Randomly missing hours mainly change the exact entry hours in the scoring and move the average by a few basis points; this is not a statement about live behaviour. Markets held together move together. An unregistered estimate puts the trade count at 2028-03-31 near 212 to 247, closer to the floor of 200 than the 330 expected."
 next: "One PR together with the SHADOW path test after PR 3779 is merged."
