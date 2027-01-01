@@ -16,7 +16,9 @@ def tick(p):
 plant=[0,.5,0,1.1][seed%4]; rev=[0,0,.35,.6][seed%4]; bad=[0,.0004,.004][seed%3]; holes=[.0005,.002,.0][seed%3]
 K=seed//100; v=seed%8
 if K: plant,rev,bad,holes=[(0,0,0,.055),(0,0,.02,.0),(0,0,0,.21),(2.5,0,.0003,0),(4,0,0,.0005),(0,2.5,.0002,0),(0,1.5,0,.001),(-3,0,0,0)][v]
-ar=.985 if K else .9; up=.0006 if K and v in(3,4,5,6) else 0
+ar=.985 if K else .9; noise=.0012; J=0; sw=0
+if K>=2: plant,rev,bad,holes=[1.6,0,.0001,.0003]if mode=='day' else [0,0,0,0]; noise=.0012 if mode=='day' else .0012; ar=.985 if mode=='day' else .8; J=[.5,-.5,.12,.4][seed%4]; sw=seed%4==2
+up=.0006 if K and v in(3,4,5,6) else 0
 # common factor per hour
 T=list(range(A,Z+2*H,H)); common=[R.gauss([0,-.0002][seed%2],.0035) for _ in T]
 mins_all=[58,59,60]; 
@@ -39,10 +41,10 @@ for i in range(n+4):
             if late and s<A+12*D: continue
             if dead and s>Z-9*D: continue
             if R.random()<holes: continue
-            q=math.exp(lp+step*x/60+ (sg*6*(x-43)/60 if mode!='day' and x>45 else 0)+R.gauss(0,.0012))
+            q=math.exp(lp+step*x/60+ (sg*6*(x-43)/60 if mode!='day' and x>45 else 0)+R.gauss(0,noise)+(R.choice((-1,0,0,1))*.03 if K>=2 and 0<x<10 else 0)+((J*(abs(im)-.065 if sw else im)) if mode!='day' and x>45 else 0))
             k=tick(q); b=math.floor(q/k)*k; a=b+k*(1+(R.random()<.25)+(4 if wide else 0))
             b,a=round(b,6),round(a,6)
-            bs=round(R.lognormvariate(5,1)*(1+max(-.95,min(.95,im+R.gauss(0,.1)))),3); as_=round(R.lognormvariate(5,1)*(1-max(-.95,min(.95,im))),3)
+            bs=round(R.lognormvariate(5,1 if not sw else .05)*(1+max(-.95,min(.95,im+R.gauss(0,.1 if not sw else .01)))),3); as_=round(R.lognormvariate(5,1 if not sw else .05)*(1-max(-.95,min(.95,im))),3)
             if R.random()<.01: bs=as_=round(bs,0)
             if R.random()<bad:
                 c=R.randrange(4)
