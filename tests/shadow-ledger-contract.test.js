@@ -89,11 +89,16 @@ function forge(row, change, rowId) { const { rowSha256, ...rest } = JSON.parse(J
 test("a stored row with correct hashes is still judged by its content", () => {
   const { a, none, out } = ledger(), decided = (o) => () => verifyShadowLedger([forge(a, (c) => ({ ...c, ...o }))], policy), resulted = (o) => () => verifyShadowLedger([a, none, forge(out, (c) => ({ ...c, ...o }))], policy);
   decided({})(); resulted({})();
-  for (const o of [{ netReturn: 0.5 }, { grossReturn: 0.5 }, { netReturn: null }]) assert.throws(resulted(o), code("RETURN_MISMATCH")); assert.throws(resulted({ orderId: "1" }), code("SHAPE"));
+  for (const o of [{ netReturn: 0.5 }, { grossReturn: 0.5 }, { netReturn: null }]) assert.throws(resulted(o), code("RETURN_MISMATCH")); assert.throws(resulted({ orderId: "1" }), code("SHAPE")); assert.throws(() => verifyShadowLedger([a, none, forge(out, () => null)], policy), code("SHAPE"));
+  for (const voidReason of ["LOST_MONEY", null, ["DATA_GAP"]]) assert.throws(resulted({ result: { status: "VOID", voidReason }, grossReturn: null, netReturn: null }), code("VOID_REASON")); resulted({ result: { status: "VOID", voidReason: "DATA_GAP" }, grossReturn: null, netReturn: null })();
   assert.throws(() => verifyShadowLedger([forge(a, (c) => c, sha("f"))], policy), code("ROW_CHANGED"), "a row id that is not the hash of the content");
   for (const key of ["hypothesisSha256", "inputSha256", "sourceCommitSha"]) assert.throws(decided({ [key]: [decision()[key]] }), code("HASH"), `${key} in a list`); assert.throws(decided({ market: ["KRW-BTC"] }), code("MARKET_OR_SIDE"));
   for (const key of ["inputSha256", "sourceCommitSha"]) assert.throws(resulted({ [key]: [outcome("x")[key]] }), code("HASH"), `${key} in a list`);
   for (const key of ["candidateId", "reason", "regime", "outcomeDefinitionId", "runId"]) for (const bad of ["", " ", "x".repeat(257), 1]) assert.throws(decided({ [key]: bad }), code("TEXT"), key);
+});
+
+test("a summary is asked for at a real time", () => {
+  const { chain } = ledger(); for (const at of [T + 2000 * MIN + 0.5, Infinity, NaN, null, undefined, T]) assert.throws(() => chain.summary(at), code("SUMMARY_TIME"), String(at));
 });
 
 test("costs are bounded one by one and together", () => {
