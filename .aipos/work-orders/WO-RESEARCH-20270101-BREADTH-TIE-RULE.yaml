@@ -1,0 +1,20 @@
+schema_version: 1
+id: WO-RESEARCH-20270101-BREADTH-TIE-RULE
+title: "Breadth filter: an equal drawdown counts against the filter, as registered"
+status: READY_FOR_REVIEW
+priority: P1
+authority_impact: none
+base_sha: d8a8baef9c084380a3ad4bed6e30e15fe9f943c9
+owner_request: "2027-01-01 directive 004: strategy and risk validation, results exactly as registered."
+evidence:
+  measured: "An independent implementation written from the registration documents agreed with the code in all but 2 of 480 invented cases. Both were ties. The registration says ties count against the filter (staged looks section 3 rule 2, original condition 5). The code compared floating point values whose last digits differ, so a mathematical tie was sometimes read as smaller. In 500 invented cases where the filter sat through the whole fall, 122 continued instead of failing. At L90 up to 545 of 10000 random schedules were counted as wins although they tied."
+  hypothesis: "Two drawdowns closer than 1e-12 are the same number; real differences are far larger."
+scope:
+  - scripts/alpha-lab/breadth-look.js
+  - tests/alpha-lab-breadth-tie.test.js
+change: "One helper decides whether a drawdown is smaller. The early rule and the placebo count use it. It can only make a pass harder, never easier."
+not_changed: "The registered rule, markets, dates, costs, thresholds, seed and schedules."
+timing: "Written before the first look (2027-01-05T03:00Z). No candle of a registered market was read and no look has been computed. It matters for L30 only if it is merged before that look."
+verification: "New tests fail on the old code and pass on the new; existing breadth tests pass; 320 new invented cases agree with the independent implementation; tsc, preflight and type-safety audit pass."
+independent_review: PENDING
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Research tool on a hosted runner, no order path, no server change."
