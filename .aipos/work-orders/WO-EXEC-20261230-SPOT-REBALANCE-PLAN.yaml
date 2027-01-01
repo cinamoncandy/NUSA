@@ -17,7 +17,7 @@ exclusions:
   - The proposed first live profile (one market, one position, six orders a day) is not changed. An owner decision is needed before several markets are held.
 change: "Sells first, then buys in the given priority from the cash that is free now; sale proceeds wait for the next round. A buy that the cash cannot cover stops the ones after it. A blocked market is reported with its reason, never resized or replaced. Small differences are left alone by a stated tolerance."
 verification:
-  - 10 tests with 4, 5 and 56 markets, and 300 simulated sequences with partial fills that never overspend or oversell and always come to rest
+  - tests/spot-rebalance-plan.test.js with 4, 5 and 56 markets, and 300 simulated sequences with partial fills that never overspend or oversell and always come to rest
   - 12 of 12 deliberate faults are caught (one survived first; a test for the order limit on sells was added)
   - full tsc, type-safety audit, preflight, architecture check
   - "2026-12-31: two defects found by running it with short cash and blocked markets. The money of a blocked market went to the markets after it, against the stated rule (the old test had cash to spare); it is now kept back. Contexts of different times could be mixed, so an old quote looked fresh; this is now refused. Two tests added, and about 9 million random plans keep the cash, the priority and the holdings."

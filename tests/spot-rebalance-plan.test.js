@@ -105,3 +105,11 @@ test("replanning after partial fills never overspends, never oversells and reach
   }
   assert.ok(reached > 100 && reached < 300, `${reached} of 300 ended with every target reached; the rest stopped at differences too small to trade`);
 });
+
+test("cash that is exactly enough buys, one unit less waits, and legs must be a list", () => {
+  const legs = [leg("KRW-A", 100, 20_000)], { feasible } = plan(legs, 100_000).orders[0], cost = feasible.totalRaw + feasible.feeRaw;
+  assert.deepEqual(short(plan(legs, 0, { freeCashRaw: cost })), ["KRW-A ORDER BUY"]); assert.deepEqual(short(plan(legs, 0, { freeCashRaw: cost - 1n })), ["KRW-A WAITING BUY FREE_CASH"]);
+  for (const bad of [{}, { length: 1, 0: legs[0] }, "legs", new Set(legs)]) assert.throws(() => plan(bad, 20_000), /SPOT_REBALANCE/);
+  for (const maxOrders of [-1, 1.5, NaN, "1", undefined]) assert.throws(() => plan(legs, 20_000, { maxOrders }), /SPOT_REBALANCE_INPUT_INVALID/);
+  for (const key of ["freeCashRaw", "toleranceRaw", "maxSlippageBps"]) for (const bad of [-1n, 1, null, undefined]) assert.throws(() => plan(legs, 20_000, { [key]: bad }), /SPOT_REBALANCE_INPUT_INVALID/, key);
+});

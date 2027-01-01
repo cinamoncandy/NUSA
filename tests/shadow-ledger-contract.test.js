@@ -168,3 +168,22 @@ test("a row with correct hashes but a made up answer is refused when a ledger is
   const chain = new ShadowLedgerChain(policy), a = chain.sealDecision(decision(), T), good = chain.sealOrderCheck(check(a.rowId), T + 1);
   verifyShadowLedger([a, forge(good, (c) => c)], policy); for (const [o, expected] of [[{ status: "FILLED" }, "ORDER_CHECK_STATUS"], [{ reason: "FREE_CASH" }, "ORDER_CHECK_REASON"], [{ side: null }, "ORDER_CHECK_SIDE"], [{ orderId: "1" }, "SHAPE"]]) assert.throws(() => verifyShadowLedger([a, forge(good, (c) => ({ ...c, ...o }))], policy), code(expected));
 });
+
+// Found by changing every operator of the compiled file one at a time: the code was right here, but no test would have noticed the check going missing.
+test("a check that can go missing unnoticed: authority, times, flags, sizes and prices of a stored row", () => {
+  const { a } = ledger(), refit = (o) => () => { const { rowSha256, ...rest } = JSON.parse(JSON.stringify(a)), made = { ...rest, ...o }; return verifyShadowLedger([{ ...made, rowSha256: digest(made) }], policy); }; refit({})();
+  for (const o of [{ schemaVersion: 2 }, { authority: "LIVE" }, { liveAuthority: "BOUNDED_LIVE" }, { productionMutationAllowed: true }, { aiAuthority: "FULL" }]) assert.throws(refit(o), code("AUTHORITY"), JSON.stringify(o));
+  for (const writtenAtMs of [T + 1.5, null, String(T + 1)]) assert.throws(refit({ writtenAtMs }), code("WRITTEN_AT"));
+  const seal = (o) => () => new ShadowLedgerChain(policy).sealDecision(decision(o), T);
+  assert.throws(seal({ gapFlags: ["STALE_QUOTE", "STALE_QUOTE"] }), code("GAP_FLAGS"), "the same flag twice"); for (const probability of [0, 1]) seal({ probability })(); for (const probability of ["0.5", -0.1, true]) assert.throws(seal({ probability }), code("PROBABILITY"));
+  for (const sizeBasis of [{ kind: "UNIT_NOTIONAL", value: "1" }, { kind: "UNIT_NOTIONAL", value: -1 }, { kind: "COINS", value: 1 }]) assert.throws(seal({ sizeBasis }), code("SIZE")); seal({ sizeBasis: { kind: "UNIT_NOTIONAL", value: 0 } })();
+  seal({ costModel: { ...costModel, feeRatePerSide: 0 }, reason: "x".repeat(256) })(); assert.throws(seal({ costModel: { ...costModel, feeRatePerSide: 0.45, slippageRatePerSide: 0.45, spreadRate: 0.2 } }), code("COST_MODEL"), "one side costs exactly everything");
+  const { sourceCommitSha, ...without } = decision(); assert.throws(() => new ShadowLedgerChain(policy).sealDecision(without, T), code("SHAPE")); assert.throws(() => new ShadowLedgerChain(policy).sealDecision({ ...without, zzz: 1 }, T), code("SHAPE"));
+  const result = (r) => () => { const chain = new ShadowLedgerChain(policy), d = chain.sealDecision(decision(), T); chain.sealOutcome(outcome(d.rowId, r, r.status === "VOID" ? { result: r } : {}), T + 1441 * MIN); };
+  for (const price of [Infinity, 0, -1, "100", null]) for (const key of ["entryPrice", "exitPrice"]) assert.throws(result({ [key]: price }), (error) => error.name === "ShadowLedgerError"); assert.throws(result({ status: "VOID", voidReason: "DATA_GAP", exitPrice: 90 }), code("SHAPE"), "a void row may not carry a price");
+});
+
+test("a sell is never listed as a missing result, and a buy is", () => {
+  const chain = new ShadowLedgerChain(policy), buy = chain.sealDecision(decision(), T); for (const reason of ["RULE_EXIT", "RULE_STOP"]) chain.sealDecision(decision({ side: "SELL", reason }), T);
+  const seen = chain.summary(T + 9_000 * MIN); assert.deepEqual(seen.overdue, [buy.rowId]); assert.equal(seen.buys, 1);
+});
