@@ -165,3 +165,68 @@ test("a first observation with a market's closes only partly there keeps no chec
   }
   for (const bad of ["", "2026-12-06", "nonsense"]) assert.match((await firstObservation({ lastClosedDay: bad })).stderr, /FIRST_OBSERVATION_RANGE_INVALID/, bad);
 });
+
+/** Runs the REAL record step; `node` is a stub only for the recorder itself, which then writes what one attempt of `attempts` says. */
+function recordStep(attempts, restoredLines = []) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cohort1-record-")), data = path.join(dir, "data");
+  try {
+    fs.mkdirSync(path.join(dir, "bin")); fs.mkdirSync(data);
+    const line = (errors) => JSON.stringify({ at: "x", revisions: [], fetchErrors: errors }) + "\n";
+    fs.writeFileSync(path.join(data, "kept.txt"), "restored");
+    if (restoredLines.length) fs.writeFileSync(path.join(data, "revisions.jsonl"), restoredLines.map(line).join(""));
+    attempts.forEach((errors, i) => fs.writeFileSync(path.join(dir, `line${i + 1}`), errors === null || errors === "crash" ? "" : line(errors)));
+    attempts.forEach((errors, i) => { if (errors === "crash") fs.writeFileSync(path.join(dir, `crash${i + 1}`), ""); });
+    fs.writeFileSync(path.join(dir, "bin/node"), `#!/usr/bin/env bash
+if [ "$2" != record ]; then exec "${process.execPath}" "$@"; fi
+echo x >> "${dir}/calls"; n=$(wc -l < "${dir}/calls"); n=$((n))
+echo "attempt$n" >> "$3/written.txt"
+if [ -s "${dir}/line$n" ]; then cat "${dir}/line$n" >> "$3/revisions.jsonl"; fi
+if [ -e "${dir}/crash$n" ]; then exit 1; fi
+`, { mode: 0o755 });
+    fs.writeFileSync(path.join(dir, "bin/sleep"), "#!/usr/bin/env bash\nexit 0\n", { mode: 0o755 });
+    const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", stepNamed("Record the closed cohort outcomes and recompute status").run], {
+      encoding: "utf8", env: { PATH: `${dir}/bin:${process.env.PATH}`, RUNNER_TEMP: dir, DATA_DIR: data },
+    });
+    const read = (name) => (fs.existsSync(path.join(data, name)) ? fs.readFileSync(path.join(data, name), "utf8") : "");
+    return { status: result.status, stdout: result.stdout, written: read("written.txt"), kept: read("kept.txt"), calls: fs.readFileSync(path.join(dir, "calls"), "utf8").trim().split("\n").length };
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+test("a fetch error keeps nothing of that attempt; a market that left Upbit does not stop the run", () => {
+  const broken = [{ m: "KRW-AAA", error: "HTTP_500" }], gone = [{ m: "KRW-WAVES", error: "HTTP_404" }];
+  const clean = recordStep([null]);
+  assert.deepEqual([clean.status, clean.calls, clean.written], [0, 1, "attempt1\n"]);
+  assert.deepEqual([recordStep([gone]).status, recordStep([gone]).calls], [0, 1]);
+  const second = recordStep([[...gone, ...broken], gone]);
+  assert.deepEqual([second.status, second.calls, second.written, second.kept], [0, 2, "attempt2\n", "restored"]);
+  const never = recordStep([broken, [{ m: "KRW-AAA", error: "HTTP_429" }]]);
+  assert.deepEqual([never.status, never.calls], [1, 2]);
+  assert.match(never.stdout, /FETCH_INCOMPLETE KRW-AAA:HTTP_500[\s\S]*FETCH_INCOMPLETE KRW-AAA:HTTP_429[\s\S]*::error::/);
+  const old = recordStep([null], [broken]);
+  assert.deepEqual([old.status, old.calls], [0, 1], "an error of an earlier run is not counted again");
+  const crash = recordStep(["crash"]);
+  assert.deepEqual([crash.status === 0, crash.calls], [false, 1], "the recorder's own refusal is not retried");
+});
+
+test("why: a close that arrives a day late stops the recorder for good", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cohort1-late-"));
+  try {
+    const receiptFile = path.join(dir, "receipt.json"), data = path.join(dir, "data");
+    fs.writeFileSync(receiptFile, JSON.stringify({ schemaVersion: 1, evaluation: "S2-S4", firstDayUtc: "2026-11-05", lastDayUtc: "2026-12-05", status: "FINALIZED_AND_RELEASED", resultSha256: "a".repeat(64), reviewSha256: "b".repeat(64), releasedAtUtc: "2027-01-02T00:00:00.000Z" }));
+    const fetchWith = (bad) => async (universe, lastDay, _fetch, from) => {
+      const out = new Map(); out.errors = [];
+      universe.forEach((market, index) => {
+        const closes = new Map();
+        if (market === bad) out.errors.push({ m: market, error: "HTTP_500" });
+        else for (let day = from(market); day <= lastDay; day += DAY) closes.set(day, 1000 + index + 50 * Math.sin(day / DAY + index));
+        out.set(market, closes);
+      });
+      return out;
+    };
+    const at = (date, bad) => recorder.record(data, { now: Date.UTC(2027, 0, date, 7), receiptFile, fetchMarkets: fetchWith(bad) });
+    await at(3);
+    await at(4, "KRW-BTC");
+    for (const date of [5, 6, 20]) await assert.rejects(at(date), /PAST_ROW_CHANGED/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

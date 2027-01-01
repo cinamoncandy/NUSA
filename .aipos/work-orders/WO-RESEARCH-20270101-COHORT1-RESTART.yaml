@@ -10,6 +10,7 @@ objective: "Fix the next research direction before any S2-S5 result is seen, and
 change:
   - "docs/RESEARCH_AFTER_S2_S5_PLAN_2027-01-01.md (new)."
   - ".github/workflows/research-alpha-lab-cohort1.yml: run 6 (47784473014, empty checkpoint, fixed hash) may be the predecessor although it is further back than N-1, only when every later run is still listed and failed; a first observation that lacks the close of any of the 56 markets on any day since 2026-11-06 fails without a checkpoint."
+  - "Same workflow, record step: a run with a fetch error other than HTTP 404 keeps nothing, tries once more after 60 seconds and then fails. Before, such a run succeeded with a gap, and the late close then stopped the recorder for good (PAST_ROW_CHANGED)."
   - "scripts/offline-cohort1-evalue-power.js (new): synthetic pass rates of the registered test."
   - "tests/alpha-lab-cohort1-restart.test.js (new): runs the real step scripts with stubs and invented prices."
 not_changed:
@@ -27,6 +28,7 @@ validation:
   - "node --test tests/alpha-lab-cohort1*.test.js tests/alpha-lab-status-publisher-workflow.test.js; pnpm run preflight; tsc; type-safety audit."
   - "2027-01-01: the Codex review of 3e16655f gave FAIL (P2): a market with only some of its closes passed the first-observation check. Confirmed and fixed: every market needs every day. The case of the review and five other gaps are tests."
   - "2027-01-01: the Codex review of 43579654 gave PASS_WITH_NOTES. Its P3 was right: the plan document said cohort1.js always stops on a day without a close. It does only when the response is filled up with older days; a shorter response is accepted, and the new first-observation check is what refuses it. Document corrected, no code changed."
+  - "2027-01-01: a second calculation of the rows, the e-process and the status (Python, from the registration text, by the same author) agreed with cohort1.js on 80 invented data sets, 240 hypothesis results. It is not an independent review."
 acceptance:
   - "Independent non-author review of the exact head and the owner's explicit yes to the restart."
 unverified: "The restart has run only with stubs and invented prices. The real run is possible only after the S2-S4 receipt is on main."

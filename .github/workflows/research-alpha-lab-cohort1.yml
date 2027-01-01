@@ -146,7 +146,32 @@ jobs:
         shell: bash
         env:
           DATA_DIR: ${{ runner.temp }}/alpha-lab-cohort1-data
-        run: node scripts/alpha-lab/cohort1.js record "$DATA_DIR"
+        run: |
+          set -euo pipefail
+          # A close that could not be fetched is recorded as a gap. When it arrives on a later day it changes that past row, and the recorder
+          # then refuses every later run (PAST_ROW_CHANGED). So a run with a fetch error keeps nothing: it starts again once from the
+          # restored folder and then fails, which a re-run of the same run repairs. HTTP_404 is the answer for a market that left Upbit: the
+          # registered gap rule applies to it.
+          restored="$RUNNER_TEMP/cohort1-restored"
+          cp -a "$DATA_DIR" "$restored"
+          for attempt in 1 2; do
+            timeout 480 node scripts/alpha-lab/cohort1.js record "$DATA_DIR"
+            if node - "$restored" "$DATA_DIR" <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const lines = (dir) => { const file = path.join(dir, 'revisions.jsonl'); return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean) : []; };
+          const [before, after] = process.argv.slice(2).map(lines);
+          const errors = after.slice(before.length).flatMap((line) => JSON.parse(line).fetchErrors).filter(({ error }) => error !== 'HTTP_404');
+          if (errors.length > 0) { console.log('FETCH_INCOMPLETE ' + errors.map(({ m, error }) => m + ':' + error).join(',')); process.exit(1); }
+          NODE
+            then exit 0; fi
+            if [ "$attempt" -eq 2 ]; then break; fi
+            rm -rf "$DATA_DIR"
+            cp -a "$restored" "$DATA_DIR"
+            sleep 60
+          done
+          echo "::error::Closes of a listed market could not be fetched. Nothing was kept; re-run this run."
+          exit 1
 
       # The first observation run reads the whole past at once. A market with a missing close would silently leave a selection, and a close
       # that came back later would change past rows. So all 56 markets need a close for every day, from the first lookback day to the last
