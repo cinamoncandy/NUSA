@@ -17,7 +17,7 @@ exclusions:
   - Decision and outcome rows are unchanged, and a ledger without the new rows stays valid. No real SHADOW row exists, so nothing has to be migrated.
 finding: "Two weaknesses of the contract in PR 3779 are fixed here because that head is under review: bad input was refused, but sometimes with a plain error instead of a named one, and a list holding one valid hash was accepted in place of the hash."
 verification:
-  - 12 contract tests and 10 pipeline tests
+  - the contract and pipeline tests listed in the scope
   - 14 deliberate defects are all caught
 independent_review: PENDING
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Contract and tests only."
