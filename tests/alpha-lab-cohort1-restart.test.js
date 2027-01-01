@@ -18,9 +18,9 @@ const DAY = 86_400_000;
 
 const steps = () => Object.values(yaml.load(fs.readFileSync(WORKFLOW, "utf8").replace(/\r\n/g, "\n")).jobs).flatMap((job) => job.steps);
 const stepNamed = (name) => { const step = steps().find((candidate) => candidate.name === name); assert.ok(step, name); return step; };
-const failedRuns = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => ({ id: 1000 + from + i, run_number: from + i, status: "completed", conclusion: "failure" }));
+const failedRuns = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => ({ id: 1000 + from + i, run_number: from + i, run_attempt: 1, status: "completed", conclusion: "failure" }));
 
-function find({ previous = EMPTY, runNumber = 31, later = failedRuns(previous.run_number + 1, runNumber - 1), anchor = EMPTY_ANCHOR } = {}) {
+function find({ previous = EMPTY, runNumber = 31, later = failedRuns(previous.run_number + 1, runNumber - 1), anchor = EMPTY_ANCHOR, runAttempt = 1, earlier = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cohort1-restart-"));
   try {
     fs.mkdirSync(path.join(dir, "bin"));
@@ -29,21 +29,22 @@ function find({ previous = EMPTY, runNumber = 31, later = failedRuns(previous.ru
     fs.writeFileSync(path.join(dir, "success.json"), JSON.stringify({ workflow_runs: [success] }));
     fs.writeFileSync(path.join(dir, "all.json"), JSON.stringify({ workflow_runs: [current, ...later, success] }));
     fs.writeFileSync(path.join(dir, "artifacts.json"), JSON.stringify({ artifacts: [{ name: "alpha-lab-cohort1-data", expired: false }] }));
+    for (const [name, conclusion] of Object.entries(earlier)) fs.writeFileSync(path.join(dir, `attempt-${name}`), conclusion + "\n");
     fs.writeFileSync(path.join(dir, "logs.txt"), `step  COHORT1_CHECKPOINT ${anchor}\n`);
     fs.writeFileSync(path.join(dir, "output.txt"), "");
     fs.writeFileSync(path.join(dir, "bin/gh"), `#!/usr/bin/env bash
 case "$*" in
   *"status=success"*) cat "${dir}/success.json" ;;
   *"/runs?event=schedule"*) cat "${dir}/all.json" ;;
+  *"/runs/"*"/attempts/"*) url="$2"; id="\${url##*/runs/}"; cat "${dir}/attempt-\${id%%/*}-\${url##*/}" ;;
   *"/artifacts?"*) cat "${dir}/artifacts.json" ;;
   "run view"*) cat "${dir}/logs.txt" ;;
   *) exit 99 ;;
 esac
 `, { mode: 0o755 });
-    fs.writeFileSync(path.join(dir, "bin/sleep"), "#!/usr/bin/env bash\nexit 0\n", { mode: 0o755 });
-    const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", stepNamed("Find the latest successful main-run checkpoint").run], {
+    const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", "sleep() { :; }\n" + stepNamed("Find the latest successful main-run checkpoint").run], {
       encoding: "utf8",
-      env: { PATH: `${dir}/bin:${process.env.PATH}`, HOME: dir, RUNNER_TEMP: dir, GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "999", GITHUB_RUN_NUMBER: String(runNumber), GITHUB_OUTPUT: path.join(dir, "output.txt"), GH_TOKEN: "test", DATA_DIR: dir },
+      env: { PATH: `${dir}/bin:${process.env.PATH}`, HOME: dir, RUNNER_TEMP: dir, GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "999", GITHUB_RUN_NUMBER: String(runNumber), GITHUB_RUN_ATTEMPT: String(runAttempt), GITHUB_OUTPUT: path.join(dir, "output.txt"), GH_TOKEN: "test", DATA_DIR: dir },
     });
     return { status: result.status, stdout: result.stdout, output: fs.readFileSync(path.join(dir, "output.txt"), "utf8") };
   } finally {
@@ -74,6 +75,21 @@ test("a deleted, cancelled, unfinished or repeated later run refuses the restart
   refused({ later: all.map((run) => (run.run_number === 20 ? { ...run, conclusion: "success" } : run)) });
   refused({ later: all.map((run) => (run.run_number === 30 ? { ...run, status: "in_progress", conclusion: null } : run)) });
   refused({ later: all.map((run) => (run.run_number === 20 ? { ...run, run_number: 21 } : run)) });
+});
+
+test("an earlier attempt that succeeded may hold observations, so the restart is refused", () => {
+  const again = (number, attempts) => failedRuns(7, 30).map((run) => (run.run_number === number ? { ...run, run_attempt: attempts } : run));
+  const id = 1000 + 20;
+  const failedBefore = find({ later: again(20, 3), earlier: { [`${id}-1`]: "failure", [`${id}-2`]: "failure" } });
+  assert.equal(failedBefore.status, 0, failedBefore.stdout);
+  assert.match(failedBefore.output, /^restart=true$/m, "a re-run after failures only is the registered recovery");
+  refused({ later: again(20, 3), earlier: { [`${id}-1`]: "success", [`${id}-2`]: "failure" } });
+  refused({ later: again(30, 2), earlier: { "1030-1": "cancelled" } });
+  refused({ runAttempt: 2, earlier: { "999-1": "success" } });
+  assert.match(find({ runAttempt: 2, earlier: { "999-1": "failure" } }).output, /^restart=true$/m, "this run may be repeated after a failure");
+  const unknown = find({ later: again(20, 2) });
+  assert.notEqual(unknown.status, 0, "an attempt that cannot be read stops the run");
+  assert.equal(unknown.output, "");
 });
 
 test("no other predecessor and no other checkpoint may be further back than one run", () => {
@@ -166,51 +182,60 @@ test("a first observation with a market's closes only partly there keeps no chec
   for (const bad of ["", "2026-12-06", "nonsense"]) assert.match((await firstObservation({ lastClosedDay: bad })).stderr, /FIRST_OBSERVATION_RANGE_INVALID/, bad);
 });
 
-/** Runs the REAL record step; `node` is a stub only for the recorder itself, which then writes what one attempt of `attempts` says. */
+/**
+ * Runs the REAL record step. The recorder itself is replaced: attempt n writes what attempts[n-1] says. The stubs are shell functions,
+ * not files on PATH: the bash of Git for Windows puts its own tools first, and there the real `sleep 60` ran.
+ */
 function recordStep(attempts, restoredLines = []) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cohort1-record-")), data = path.join(dir, "data");
   try {
-    fs.mkdirSync(path.join(dir, "bin")); fs.mkdirSync(data);
+    fs.mkdirSync(data);
     const line = (errors) => JSON.stringify({ at: "x", revisions: [], fetchErrors: errors }) + "\n";
     fs.writeFileSync(path.join(data, "kept.txt"), "restored");
     if (restoredLines.length) fs.writeFileSync(path.join(data, "revisions.jsonl"), restoredLines.map(line).join(""));
-    attempts.forEach((errors, i) => fs.writeFileSync(path.join(dir, `line${i + 1}`), errors === null || errors === "crash" ? "" : line(errors)));
-    attempts.forEach((errors, i) => { if (errors === "crash") fs.writeFileSync(path.join(dir, `crash${i + 1}`), ""); });
-    fs.writeFileSync(path.join(dir, "bin/node"), `#!/usr/bin/env bash
-if [ "$2" != record ]; then exec "${process.execPath}" "$@"; fi
-echo x >> "${dir}/calls"; n=$(wc -l < "${dir}/calls"); n=$((n))
-echo "attempt$n" >> "$3/written.txt"
-if [ -s "${dir}/line$n" ]; then cat "${dir}/line$n" >> "$3/revisions.jsonl"; fi
-if [ -e "${dir}/crash$n" ]; then exit 1; fi
-`, { mode: 0o755 });
-    fs.writeFileSync(path.join(dir, "bin/sleep"), "#!/usr/bin/env bash\nexit 0\n", { mode: 0o755 });
-    const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", stepNamed("Record the closed cohort outcomes and recompute status").run], {
-      encoding: "utf8", env: { PATH: `${dir}/bin:${process.env.PATH}`, RUNNER_TEMP: dir, DATA_DIR: data },
+    attempts.forEach((errors, i) => {
+      if (Array.isArray(errors)) fs.writeFileSync(path.join(dir, `line${i + 1}`), line(errors));
+      if (errors === "crash") fs.writeFileSync(path.join(dir, `crash${i + 1}`), "");
     });
-    const read = (name) => (fs.existsSync(path.join(data, name)) ? fs.readFileSync(path.join(data, name), "utf8") : "");
-    return { status: result.status, stdout: result.stdout, written: read("written.txt"), kept: read("kept.txt"), calls: fs.readFileSync(path.join(dir, "calls"), "utf8").trim().split("\n").length };
+    const stubs = `sleep() { echo "$1" >> "$STUB_DIR/slept"; }
+node() {
+  if [ "$2" != record ]; then "$REAL_NODE" "$@"; return; fi
+  echo x >> "$STUB_DIR/calls"
+  local n; n="$(grep -c x "$STUB_DIR/calls")"
+  echo "attempt$n" >> "$3/written.txt"
+  if [ -e "$STUB_DIR/line$n" ]; then cat "$STUB_DIR/line$n" >> "$3/revisions.jsonl"; fi
+  if [ -e "$STUB_DIR/crash$n" ]; then return 1; fi
+}
+`;
+    const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", stubs + stepNamed("Record the closed cohort outcomes and recompute status").run], {
+      encoding: "utf8", timeout: 20_000, env: { PATH: process.env.PATH, HOME: dir, RUNNER_TEMP: dir, DATA_DIR: data, STUB_DIR: dir, REAL_NODE: process.execPath },
+    });
+    const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "");
+    return { status: result.status, stdout: result.stdout, written: read(path.join(data, "written.txt")), kept: read(path.join(data, "kept.txt")), calls: read(path.join(dir, "calls")).split("x").length - 1, slept: read(path.join(dir, "slept")).trim() };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
 test("a fetch error keeps nothing of that attempt; a market that left Upbit does not stop the run", () => {
   const broken = [{ m: "KRW-AAA", error: "HTTP_500" }], gone = [{ m: "KRW-WAVES", error: "HTTP_404" }];
   const clean = recordStep([null]);
-  assert.deepEqual([clean.status, clean.calls, clean.written], [0, 1, "attempt1\n"]);
-  const left = recordStep([gone]);
-  assert.deepEqual([left.status, left.calls], [0, 1]);
-  assert.ok(stepNamed("Record the closed cohort outcomes and recompute status")["timeout-minutes"] < 20, "the step ends before the job limit");
+  assert.deepEqual([clean.status, clean.calls, clean.written, clean.slept], [0, 1, "attempt1\n", ""]);
+  const left = recordStep([gone, gone]);
+  assert.deepEqual([left.status, left.calls, left.written, left.slept], [0, 2, "attempt2\n", "60"], "only a 404 that stays is a market that left");
+  const passing = recordStep([gone, null]);
+  assert.deepEqual([passing.status, passing.written], [0, "attempt2\n"], "a 404 that passes leaves no gap");
   const second = recordStep([[...gone, ...broken], gone]);
   assert.deepEqual([second.status, second.calls, second.written, second.kept], [0, 2, "attempt2\n", "restored"]);
-  const never = recordStep([broken, [{ m: "KRW-AAA", error: "HTTP_429" }]]);
+  const never = recordStep([broken, [...gone, { m: "KRW-AAA", error: "HTTP_429" }]]);
   assert.deepEqual([never.status, never.calls], [1, 2]);
   assert.match(never.stdout, /FETCH_INCOMPLETE KRW-AAA:HTTP_500[\s\S]*FETCH_INCOMPLETE KRW-AAA:HTTP_429[\s\S]*::error::/);
   const old = recordStep([null], [broken]);
   assert.deepEqual([old.status, old.calls], [0, 1], "an error of an earlier run is not counted again");
   const crash = recordStep(["crash"]);
   assert.deepEqual([crash.status === 0, crash.calls], [false, 1], "the recorder's own refusal is not retried");
+  assert.ok(stepNamed("Record the closed cohort outcomes and recompute status")["timeout-minutes"] < 20, "the step ends before the job limit");
 });
 
-test("why: a close that arrives a day late stops the recorder for good", async (t) => {
+test("why: a close that arrives a day late stops every later run", async (t) => {
   t.mock.method(console, "log", () => {});
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cohort1-late-"));
   try {

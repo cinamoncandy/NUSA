@@ -67,7 +67,8 @@ jobs:
           fi
           # One-time restart (docs/RESEARCH_AFTER_S2_S5_PLAN_2027-01-01.md, section 3). Run 6 is the only predecessor that may be further
           # back than N-1: its checkpoint holds no observation, so no history can be lost. Every run after it must still be listed and
-          # must have failed; a deleted, cancelled or successful one is refused. After the first observation this branch is unreachable.
+          # must have failed; a deleted, cancelled or successful one is refused. A re-run replaces the conclusion of its run, so every
+          # earlier attempt (also of this run) must have failed too: one that succeeded may hold observations.
           restart=false
           empty_run_id=47784473014
           empty_run_number=6
@@ -81,6 +82,14 @@ jobs:
                     and ([.[].run_number] | unique | length) == ($current - $first - 1)
                     and all(.[]; .status == "completed" and .conclusion == "failure")' <<< "$listed" > /dev/null; then
                 restart=true
+                while read -r id attempts; do
+                  for ((attempt = 1; attempt < attempts; attempt += 1)); do
+                    conclusion="$(gh_read gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/attempts/$attempt" --jq .conclusion)"
+                    if [ "$conclusion" != failure ]; then restart=false; fi
+                  done
+                done < <(jq -r --argjson first "$empty_run_number" --argjson current "$GITHUB_RUN_NUMBER" \
+                  '.workflow_runs[] | select(.run_number > $first and .run_number < $current) | "\(.id) \(.run_attempt)"' <<< "$listed"
+                  echo "$GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT")
               fi
             fi
             if [ "$restart" != true ]; then
@@ -152,19 +161,20 @@ jobs:
         run: |
           set -euo pipefail
           # A close that could not be fetched is recorded as a gap. When it arrives on a later day it changes that past row, and the recorder
-          # then refuses every later run (PAST_ROW_CHANGED). So a run with a fetch error keeps nothing: it starts again once from the
-          # restored folder and then fails, which a re-run of the same run repairs. HTTP_404 is the answer for a market that left Upbit: the
-          # registered gap rule applies to it.
+          # then refuses every later run (PAST_ROW_CHANGED) until this one is re-run. So a run with a fetch error keeps no checkpoint: it
+          # starts again once from the restored folder and then fails, which a re-run of the same run repairs. HTTP_404 twice in a row is
+          # the answer for a market that left Upbit: the registered gap rule applies to it. This departs from "logged, not a halt" in
+          # section 4 of the registration; see docs/RESEARCH_AFTER_S2_S5_PLAN_2027-01-01.md, section 3.
           restored="$RUNNER_TEMP/cohort1-restored"
           cp -a "$DATA_DIR" "$restored"
           for attempt in 1 2; do
             node scripts/alpha-lab/cohort1.js record "$DATA_DIR"
-            if node - "$restored" "$DATA_DIR" <<'NODE'
+            if node - "$attempt" "$restored" "$DATA_DIR" <<'NODE'
           const fs = require('node:fs');
           const path = require('node:path');
           const lines = (dir) => { const file = path.join(dir, 'revisions.jsonl'); return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean) : []; };
-          const [before, after] = process.argv.slice(2).map(lines);
-          const errors = after.slice(before.length).flatMap((line) => JSON.parse(line).fetchErrors).filter(({ error }) => error !== 'HTTP_404');
+          const attempt = Number(process.argv[2]), [before, after] = process.argv.slice(3).map(lines);
+          const errors = after.slice(before.length).flatMap((line) => JSON.parse(line).fetchErrors).filter(({ error }) => attempt === 1 || error !== 'HTTP_404');
           if (errors.length > 0) { console.log('FETCH_INCOMPLETE ' + errors.map(({ m, error }) => m + ':' + error).join(',')); process.exit(1); }
           NODE
             then exit 0; fi
@@ -173,7 +183,7 @@ jobs:
             cp -a "$restored" "$DATA_DIR"
             sleep 60
           done
-          echo "::error::Closes of a listed market could not be fetched. Nothing was kept; re-run this run."
+          echo "::error::Closes of a listed market could not be fetched. No checkpoint was kept; re-run this run."
           exit 1
 
       # The first observation run reads the whole past at once. A market with a missing close would silently leave a selection, and a close
