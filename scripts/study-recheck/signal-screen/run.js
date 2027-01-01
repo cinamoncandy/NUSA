@@ -1,0 +1,2 @@
+const {DatabaseSync}=require("node:sqlite");const m=require(process.argv[2]+"/scripts/run-signal-screen.js");const db=new DatabaseSync(process.argv[3],{readOnly:true});const now=m.EARLIEST_RUN+30*60000;const t=Date.now();
+db.close();const w=new DatabaseSync(process.argv[3]);w.prepare("DELETE FROM research_closed_candles WHERE close_time_ms > ?").run(now);const r=m.runScreen({db:w,now});require("fs").writeFileSync(process.argv[4],JSON.stringify(r));console.log("node s",(Date.now()-t)/1000,"rss MB",Math.round(process.memoryUsage().rss/1e6));

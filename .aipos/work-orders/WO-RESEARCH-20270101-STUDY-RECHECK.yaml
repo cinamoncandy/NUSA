@@ -1,0 +1,25 @@
+schema_version: 1
+id: WO-RESEARCH-20270101-STUDY-RECHECK
+title: "Second, independent calculation of the registered study evaluators before their results are read"
+status: IN_PROGRESS
+authority_impact: none
+base_sha: 67eb36225df93d789c6c56a68fc99513f1ab0c9c
+owner_request: "2027-01-01 directive 004: strategy and risk validation; results exactly as registered."
+scope:
+  - scripts/study-recheck/
+method: "Each ind.py was written from the registration text and compares its own numbers and verdict with the registered evaluator. Ranks and ties use exact fractions. make.py and gen.js invent the data. No study data was read."
+results:
+  s2_s5: "130 study results on 52 invented databases, every compared number and verdict equal. Verdicts covered: S2 and S4 pass, fail and insufficient data; S3 fail and insufficient data; S5 not found, not tradable, dependence and insufficient data."
+  signal_screen: "63 invented databases, 140 fields each. 62 equal. In one, three reported VOL24 averages differ by 0.0001 to 0.0006 because two invented markets had mathematically equal volatility; the verdict was equal. Real markets are not expected to tie that way."
+  breadth: "Found the tie rule error that PR 3781 fixed. After the fix 320 invented cases agree."
+  planted_errors: "Deliberate errors in the evaluators: 13 of 14 caught for S2 to S5 (one at rank ties, which the invented data did not contain); 11 of 12 for the screen (the other does not change any rank)."
+differences_from_the_design_that_do_not_touch_a_verdict:
+  - "The S2 to S4 evaluator does not print the SENSITIVITY tables the design mentions."
+  - "S3 prints the lag 1 to 6 autocorrelation of its daily values; the design says of its cohort values."
+not_covered:
+  - "S3 and S5 pass, and S5 both tails, never occurred in the invented data."
+  - "The author read each evaluator before writing the second calculation, so this is a check and not an independent review."
+  - "Whether the collected data is right."
+usage: "s2-s5: python3 make.py SEED F.db day, then node run.js CHECKOUT F.db OUT.json day, then python3 ind.py F.db OUT.json day. Use five instead of day for S5. signal-screen: make.py SEED F.db, run.js CHECKOUT F.db OUT.json, ind.py F.db OUT.json. breadth: node gen.js CHECKOUT SEED OUT.jsonl, then ind.py OUT.jsonl."
+independent_review: PENDING
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Offline tools, no order path, no evaluator, rule or threshold changed."
