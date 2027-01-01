@@ -10,6 +10,7 @@ scope:
 method: "Each ind.py was written from the registration text and compares its own numbers and verdict with the registered evaluator. Ranks and ties use exact fractions. make.py and gen.js invent the data. No study data was read."
 results:
   s2_s5: "220 study results on 88 invented databases, every compared number and verdict equal. Every verdict of each study occurred except waiting, future-stamped data and the manual VOID. Tied ranks, which the databases did not contain, were checked separately on 20000 invented lists against a direct count."
+  cohort1: "240 hypothesis results on 80 invented data sets, every row value, e-value and verdict equal; 11 of 12 deliberate errors caught, the other one (divisor of the standard deviation) changes no rank. probe.js showed that a fetch error that heals later stops the recorder for good; handled in the workflow of pull request 3780."
   signal_screen: "63 invented databases, 140 fields each. 62 equal. In one, three reported VOL24 averages differ by 0.0001 to 0.0006 because two invented markets had mathematically equal volatility; the verdict was equal. Real markets are not expected to tie that way."
   breadth: "Found the tie rule error that PR 3781 fixed. After the fix 320 invented cases agree."
   planted_errors: "Deliberate errors in the evaluators: 13 of 14 caught for S2 to S5 (one at rank ties, which the invented data did not contain); 11 of 12 for the screen (the other does not change any rank)."
