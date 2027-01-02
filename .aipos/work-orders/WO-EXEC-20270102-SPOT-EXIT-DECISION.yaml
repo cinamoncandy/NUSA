@@ -1,0 +1,32 @@
+id: WO-EXEC-20270102-SPOT-EXIT-DECISION
+title: "Decide whether a held spot position has to be sold now, and say when that cannot be known"
+status: READY_FOR_REVIEW
+priority: P1
+owner: nusa-development
+base_branch: claude/bundle-order
+base_sha: dd106febdf289365387b02e307164c07b4ed11fc
+depends_on: PR 3779; in the same branch as WO-EXEC-20270102-SPOT-ENTRY-SIZE
+authority_impact: none
+owner_approval: "2027-01-02: OWNER directive 005, items 1, 4, 5 and 8 (exit and failure conditions, partial fills and exits, data delay, isolated tests). Development and tests only."
+scope:
+  - apps/execution/src/spot-exit-decision.ts
+  - apps/execution/src/index.ts (one export)
+  - tests/spot-exit-decision.test.js
+exclusions:
+  - No caller, no wiring, no stop, holding time or lead time chosen. No order is built here.
+  - No change to Risk, TradePermission, the execution boundary or the files of PR 3779.
+why: "The order check, the planner and the size all assume that a stop is carried out, but nothing turned a reached stop or an ended holding time into a target of 0."
+change: "decideSpotExit answers FLAT, HOLD, EXIT with a reason, or UNKNOWN with a reason. One certain reason to sell is enough, whatever else is missing. Without one, anything that could not be checked gives UNKNOWN, never HOLD. A sell once begun goes on until nothing is held, also when the price comes back after a part fill. A stop seen as reached stays reached when the quote gets old."
+verification:
+  - "tests/spot-exit-decision.test.js, 6 tests: every edge, missing and old quotes, broken input in every place, and 400 invented runs from signal over size, plan, part fills and lost quotes to the sale"
+  - "88 deliberate faults in the compiled module: 87 caught, the one left changes no result"
+  - full tsc, type-safety audit, preflight
+known_limits:
+  - "The caller has to keep the reason of an EXIT until nothing is held, and to ask again every round. Forgetting it lets a half sold position be held again when the price comes back."
+  - "EXIT is a decision, not a sale. On a missing or old quote the order check still refuses to send. Whether a stop may be sent without a fresh quote is an open owner decision."
+  - "A part fill of a sell can leave a rest below the smallest order. It stays EXIT and the plan reports BELOW_MINIMUM_TOTAL; a person has to deal with it."
+  - "A stop reached and left again between two quotes is not seen."
+  - "No strategy has passed; none of the current ones has a stop."
+independent_review: "None yet."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function."
+next: "Review after PR 3779. Interface note to CORE on issue 3772."

@@ -16,6 +16,7 @@ export * from "./exchange-constraints";
 export * from "./spot-order-feasibility";
 export * from "./spot-rebalance-plan";
 export * from "./spot-entry-size";
+export * from "./spot-exit-decision";
 export * from "./rate-limit-manager";
 export * from "./clock-synchronization";
 export * from "./websocket-recovery";
