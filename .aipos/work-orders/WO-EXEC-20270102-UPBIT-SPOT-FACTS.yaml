@@ -29,6 +29,7 @@ rules:
   - "A caution that stops a buy and is not named in the answer counts as raised. Otherwise a renamed field would switch the block off in silence. A sale goes on."
   - "The book is as old as the older of two clocks: that of the venue and our own when we asked."
   - "Coins locked while no order of ours is open are not counted as held, and the cash to spend is 0 until somebody has looked. A stop still sells what is free."
+  - "Money locked while no order of ours is open anywhere stops every buy. A buy that the venue took and that our side called refused would otherwise be sent a second time. With an order of ours open in any market it is not noticed."
 verification:
   - "tests/upbit-spot-facts.test.js: 11 tests with the documented examples, each value broken in turn; through planSpotSignals and spotExecutionIntents: a stop is planned under every one of these blocks while a buy is not, and a market without answers does not take the stop of another one with it. The level and the second price of the documented book are changed, because the documented one is grouped and is refused"
   - "2027-01-03 KST, requests without a key: the flags of all 310 KRW markets are read as the venue sent them. 16 carried a flag; with every flag set to stop a buy, those 16 buys are blocked and all 310 sales go on (rules and book of that check are invented). The five names of the cautions are those of the reference"
