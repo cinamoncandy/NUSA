@@ -3,8 +3,8 @@ title: "Plan one round of spot orders when several strategies hold or want the s
 status: READY_FOR_REVIEW
 priority: P1
 owner: nusa-development
-base_branch: claude/bundle-order
-base_sha: ab950ea8be4208cbf04431ac37e0a6afd919c47b
+base_branch: main
+base_sha: 0887d23a09c4e93a2bf47ca8bc52c796a941d79c
 depends_on: PR 3779; in the same branch as WO-EXEC-20270102-SPOT-ENTRY-SIZE and WO-EXEC-20270102-SPOT-EXIT-DECISION
 authority_impact: none
 owner_approval: "2027-01-02: OWNER directive on completing the existing strategies, item 6 (conflicts when several strategies choose the same market), item 7 (interface for CORE) and item 8 (tests and fixes). Development and tests only."
@@ -44,4 +44,4 @@ known_limits:
   - "While a small rest is left, that strategy cannot buy the same market again. Fills that are not whole quantity steps would leave such rests every time."
 independent_review: "None yet."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function."
-next: "Review after PR 3779. Interface note to CORE on issue 3772."
+next: "PR 3779 is merged. Open a PR when the owner says so. Interface note to CORE on issue 3772."

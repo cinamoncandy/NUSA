@@ -3,8 +3,8 @@ title: "How much a spot buy may spend so that a sell at the stop stays inside th
 status: READY_FOR_REVIEW
 priority: P1
 owner: nusa-development
-base_branch: claude/bundle-order
-base_sha: dd106febdf289365387b02e307164c07b4ed11fc
+base_branch: main
+base_sha: 0887d23a09c4e93a2bf47ca8bc52c796a941d79c
 depends_on: PR 3779 (the order check and the order planner); this branch contains its commits
 authority_impact: none
 owner_approval: "2027-01-02: OWNER directive 005, items 2 to 6 and 8 (order conditions, cash and holdings, partial fills, costs and liquidity, loss risk and position size, isolated tests). Development and tests only."
@@ -34,4 +34,4 @@ known_limits:
   - "No strategy has passed. A strategy without a stop, such as RET48 as registered, gets no size (STOP_MISSING)."
 independent_review: "None yet."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function."
-next: "Review after PR 3779. Interface note to CORE on issue 3772."
+next: "PR 3779 is merged. Open a PR when the owner says so. Interface note to CORE on issue 3772."

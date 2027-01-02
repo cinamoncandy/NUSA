@@ -3,8 +3,8 @@ title: "Decide whether a held spot position has to be sold now, and say when tha
 status: READY_FOR_REVIEW
 priority: P1
 owner: nusa-development
-base_branch: claude/bundle-order
-base_sha: dd106febdf289365387b02e307164c07b4ed11fc
+base_branch: main
+base_sha: 0887d23a09c4e93a2bf47ca8bc52c796a941d79c
 depends_on: PR 3779; in the same branch as WO-EXEC-20270102-SPOT-ENTRY-SIZE
 authority_impact: none
 owner_approval: "2027-01-02: OWNER directive 005, items 1, 4, 5 and 8 (exit and failure conditions, partial fills and exits, data delay, isolated tests). Development and tests only."
@@ -29,4 +29,4 @@ known_limits:
   - "Of the recorded strategies only OFT states a stop, and OFT failed its test. Its tested stop looks at the close of a completed minute; this function looks at any bid. Used unchanged for OFT it would be another rule than the one that was tested."
 independent_review: "None yet."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function."
-next: "Review after PR 3779. Interface note to CORE on issue 3772."
+next: "PR 3779 is merged. Open a PR when the owner says so. Interface note to CORE on issue 3772."
