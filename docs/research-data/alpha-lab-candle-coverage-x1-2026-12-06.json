@@ -1,0 +1,166 @@
+{
+  "schemaVersion": 1,
+  "reportDateUtc": "2026-12-06",
+  "sourcePolicy": "TRACKED_MANIFEST_JSON; DISCOVERY METADATA ONLY; HOLD-BACK VALUES NOT USED; NO CANDLE CSV CONTENTS",
+  "cutoffExclusiveUtc": "2026-11-05T00:00:00.000Z",
+  "markets": [
+    "KRW-BTC",
+    "KRW-ETH",
+    "KRW-NEAR",
+    "KRW-SOL",
+    "KRW-XRP"
+  ],
+  "intervals": {
+    "5m": {
+      "status": "NO_MANIFEST",
+      "markets": [
+        {
+          "status": "NO_MANIFEST",
+          "market": "KRW-BTC",
+          "interval": "5m",
+          "observedCandleCount": null,
+          "expectedCandleCount": null,
+          "missingCandleCount": null,
+          "missingFraction": null,
+          "contiguousGapLocationsAvailable": false,
+          "candleFileContentsRead": false
+        },
+        {
+          "status": "NO_MANIFEST",
+          "market": "KRW-ETH",
+          "interval": "5m",
+          "observedCandleCount": null,
+          "expectedCandleCount": null,
+          "missingCandleCount": null,
+          "missingFraction": null,
+          "contiguousGapLocationsAvailable": false,
+          "candleFileContentsRead": false
+        },
+        {
+          "status": "NO_MANIFEST",
+          "market": "KRW-NEAR",
+          "interval": "5m",
+          "observedCandleCount": null,
+          "expectedCandleCount": null,
+          "missingCandleCount": null,
+          "missingFraction": null,
+          "contiguousGapLocationsAvailable": false,
+          "candleFileContentsRead": false
+        },
+        {
+          "status": "NO_MANIFEST",
+          "market": "KRW-SOL",
+          "interval": "5m",
+          "observedCandleCount": null,
+          "expectedCandleCount": null,
+          "missingCandleCount": null,
+          "missingFraction": null,
+          "contiguousGapLocationsAvailable": false,
+          "candleFileContentsRead": false
+        },
+        {
+          "status": "NO_MANIFEST",
+          "market": "KRW-XRP",
+          "interval": "5m",
+          "observedCandleCount": null,
+          "expectedCandleCount": null,
+          "missingCandleCount": null,
+          "missingFraction": null,
+          "contiguousGapLocationsAvailable": false,
+          "candleFileContentsRead": false
+        }
+      ]
+    },
+    "1h": {
+      "status": "MANIFESTS_REPORTED",
+      "markets": [
+        {
+          "status": "MANIFEST_REPORTED",
+          "market": "KRW-BTC",
+          "interval": "1h",
+          "startUtc": "2021-12-20T00:00:00.000Z",
+          "lastCandleStartUtc": "2023-07-01T23:00:00.000Z",
+          "observedCandleCount": 13398,
+          "expectedCandleCount": 13416,
+          "missingCandleCount": 18,
+          "missingFraction": 0.0013416815742397137,
+          "contiguousGapLocationsAvailable": false,
+          "candleFileContentsRead": false
+        },
+        {
+          "status": "MANIFEST_REPORTED",
+          "market": "KRW-ETH",
+          "interval": "1h",
+          "startUtc": "2021-12-20T00:00:00.000Z",
+          "lastCandleStartUtc": "2023-07-01T23:00:00.000Z",
+          "observedCandleCount": 13398,
+          "expectedCandleCount": 13416,
+          "missingCandleCount": 18,
+          "missingFraction": 0.0013416815742397137,
+          "contiguousGapLocationsAvailable": false,
+          "candleFileContentsRead": false
+        },
+        {
+          "status": "MANIFEST_REPORTED",
+          "market": "KRW-NEAR",
+          "interval": "1h",
+          "startUtc": "2021-12-20T00:00:00.000Z",
+          "lastCandleStartUtc": "2023-07-01T23:00:00.000Z",
+          "observedCandleCount": 13395,
+          "expectedCandleCount": 13416,
+          "missingCandleCount": 21,
+          "missingFraction": 0.0015652951699463328,
+          "contiguousGapLocationsAvailable": false,
+          "candleFileContentsRead": false
+        },
+        {
+          "status": "MANIFEST_REPORTED",
+          "market": "KRW-SOL",
+          "interval": "1h",
+          "startUtc": "2021-12-20T00:00:00.000Z",
+          "lastCandleStartUtc": "2023-07-01T23:00:00.000Z",
+          "observedCandleCount": 13398,
+          "expectedCandleCount": 13416,
+          "missingCandleCount": 18,
+          "missingFraction": 0.0013416815742397137,
+          "contiguousGapLocationsAvailable": false,
+          "candleFileContentsRead": false
+        },
+        {
+          "status": "MANIFEST_REPORTED",
+          "market": "KRW-XRP",
+          "interval": "1h",
+          "startUtc": "2021-12-20T00:00:00.000Z",
+          "lastCandleStartUtc": "2023-07-01T23:00:00.000Z",
+          "observedCandleCount": 13397,
+          "expectedCandleCount": 13416,
+          "missingCandleCount": 19,
+          "missingFraction": 0.0014162194394752535,
+          "contiguousGapLocationsAvailable": false,
+          "candleFileContentsRead": false
+        }
+      ]
+    }
+  },
+  "sources": [
+    {
+      "path": "docs/research-data/history-mining-upbit-60m-manifest-2026-11-23.json",
+      "sha256": "893f16c87d42382fec3ac3cd39c4d6d40c735c893d2f4e8bb5c6b3d5a34cfee2",
+      "source": "upbit-public-60m",
+      "discoveryEntriesUsed": [
+        "KRW-BTC|1h",
+        "KRW-ETH|1h",
+        "KRW-NEAR|1h",
+        "KRW-SOL|1h",
+        "KRW-XRP|1h"
+      ]
+    }
+  ],
+  "excludedSegmentsCrossingCutoff": [],
+  "limitations": [
+    "Manifest counts are reconciled arithmetically; underlying candle CSV contents are not opened or hash-verified.",
+    "This report includes aggregate missing counts only; it does not list individual gap timestamps.",
+    "Manifest-reported ranges do not establish current data freshness or coverage outside the supplied market set.",
+    "No safe 5m discovery coverage was present in the supplied manifest inputs; 5m coverage is unknown, not zero."
+  ]
+}

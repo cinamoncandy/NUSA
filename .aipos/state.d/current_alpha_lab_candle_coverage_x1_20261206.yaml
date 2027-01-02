@@ -1,0 +1,44 @@
+current_alpha_lab_candle_coverage_x1_20261206:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  step: X1
+  status: IMPLEMENTED_DRAFT
+  branch: codex/wo-research-20261130-alpha-lab-x1-candle-coverage
+  base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+  implementation_head: 5dba2c1241ba4973468e43cb5c726b463ff2f84e
+  draft_pr: https://github.com/cinamoncandy/NUSA/pull/3460
+  change: "Adds a deterministic, manifest-only KRW 5m/1h coverage report. It filters to discovery metadata, reconciles counts, excludes segments reaching the protected cutoff, and represents missing manifests as unknown."
+  source_manifest:
+    path: docs/research-data/history-mining-upbit-60m-manifest-2026-11-23.json
+    sha256: 893f16c87d42382fec3ac3cd39c4d6d40c735c893d2f4e8bb5c6b3d5a34cfee2
+    allowed_discovery_range_utc: "2021-12-20T00:00:00Z through last candle start 2023-07-01T23:00:00Z"
+    actual_candle_files_opened: false
+    holdback_values_used: false
+  summary:
+    markets: [KRW-BTC, KRW-ETH, KRW-NEAR, KRW-SOL, KRW-XRP]
+    interval_1h: "5 manifest-reported markets; 13,416 expected hours each; missing counts 18,18,21,18,19; exact gap locations unavailable"
+    interval_5m: "NO_MANIFEST in safe inputs; coverage unknown, not zero"
+  validation:
+    synthetic_tests: "PASS 5/5, including product/deploy/release import-boundary guard and cutoff-excluded market remains NO_MANIFEST"
+    report_generator: "PASS: generated from discovery metadata only"
+    repository_preflight_components: "PASS: runtime, portability, platform-independent tests, Android contract, AIPOS work-order status and strict YAML validation"
+    local_validation_head: 5dba2c1241ba4973468e43cb5c726b463ff2f84e
+    local_validation: "X1 tests 5/5; pnpm run preflight; scoped ESLint; Node syntax checks; git diff --check origin/main — all PASS"
+    last_validated_pr_head: 20be5ddb276ce96c3da0d4811d52a7da4660692c
+    exact_head_ci_at_last_validated_head: "13 successful checks, 2 optional causal checks skipped, 0 failed; this is historical evidence only"
+    current_head_ci: "Always read live GitHub checks for the current PR HEAD; this state records no result for a later head"
+    independent_review: PENDING
+  review_followup_20261209:
+    finding: "P3 fixed: 5m limitation text is derived from computed interval coverage and cutoff-excluded segments; fixed wording no longer claims that no 5m manifest exists when one is supplied."
+    parent_pr_head: 8a67d36804bf7a9c7ca9b4f5c80d00c90d7c3cce
+    local_validation: "X1 suite 6/6 PASS; Node syntax and git diff --check PASS; report regenerated from the existing allowed manifest metadata only."
+    current_head_ci: "Read live after branch update; no older-head CI is reused."
+    independent_review: PENDING
+    data_boundary: "No candle CSV, holdback values, protected prices, order-book data, or network data source accessed."
+    safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
+  limitations:
+    - "Manifest-reported counts were reconciled arithmetically; underlying candle CSV files were not opened or hash-verified."
+    - "The available historical 1h segment ends in 2023 and does not establish current freshness or cover all KRW markets."
+    - "The report does not provide missing-gap timestamps because the manifest contains only aggregate missing counts."
+    - "No real prices, holdback outcomes, order-book data, or network data source was accessed."
+  next: "Verify live exact-head CI after the branch update, then obtain non-author review before any Ready decision. Keep promotion, PAPER activation, and release separate."
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
