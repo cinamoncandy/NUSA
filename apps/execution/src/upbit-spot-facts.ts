@@ -123,12 +123,14 @@ export function upbitMarketFacts(market: string, answers: UpbitMarketAnswers, se
 }
 
 export interface UpbitAccountFacts {
-  /** What can be spent. 0 while coins are locked by something that is not ours. */
+  /** What can be spent. 0 while coins or money are locked by something that is not ours. */
   readonly freeCashRaw: bigint;
   /** Every coin held, also one that no strategy knows, as its KRW market; the caller leaves out coins without one. */
   readonly positions: readonly { readonly market: string; readonly positionRaw: bigint }[];
   /** Markets with coins that are locked although no order of ours is open: an order by hand, or a withdrawal. Somebody has to look. */
   readonly lockedElsewhere: readonly string[];
+  /** Money is locked and no order of ours is open anywhere. It may be a buy that we sent and that was called refused, and a second one must not follow. Somebody has to look. */
+  readonly cashLockedElsewhere: boolean;
 }
 
 /**
@@ -136,19 +138,19 @@ export interface UpbitAccountFacts {
  * before, or a buy that has just ended could be paid for twice. null when the answer cannot be understood: an alarm, not an empty account.
  *
  * Coins locked by something else cannot be sold, so they are left out of the position. Then a stop still sells what is free, and nothing is bought anywhere,
- * because what is held is not known to be all.
+ * because what is held is not known to be all. Locked money stops every buy too. While an order of ours is open, in any market, more locked money is not noticed.
  */
 export function upbitAccountFacts(accounts: unknown, inFlight: readonly string[]): UpbitAccountFacts | null {
   if (!Array.isArray(accounts)) return null;
-  const seen = new Set<string>(), positions: { market: string; positionRaw: bigint }[] = [], lockedElsewhere: string[] = []; let cashRaw = 0n;
+  const seen = new Set<string>(), positions: { market: string; positionRaw: bigint }[] = [], lockedElsewhere: string[] = []; let cashRaw = 0n, cashLockedElsewhere = false;
   for (const item of accounts as unknown[]) {
     if (!object(item) || typeof item["currency"] !== "string" || !/^[A-Z0-9]+$/.test(item["currency"]) || seen.has(item["currency"])) return null;
     const { currency } = item, freeRaw = held(item["balance"]), lockedRaw = held(item["locked"]), market = `KRW-${currency}`; if (freeRaw === null || lockedRaw === null) return null;
-    seen.add(currency); if (currency === "KRW") { cashRaw = freeRaw; continue; }
+    seen.add(currency); if (currency === "KRW") { cashRaw = freeRaw; cashLockedElsewhere = lockedRaw > 0n && inFlight.length === 0; continue; }
     const elsewhere = lockedRaw > 0n && !inFlight.includes(market), positionRaw = elsewhere ? freeRaw : freeRaw + lockedRaw; if (elsewhere) lockedElsewhere.push(market);
     if (positionRaw > 0n || elsewhere) positions.push(Object.freeze({ market, positionRaw }));
   }
-  return Object.freeze({ freeCashRaw: lockedElsewhere.length > 0 ? 0n : cashRaw, positions: Object.freeze(positions), lockedElsewhere: Object.freeze(lockedElsewhere) });
+  return Object.freeze({ freeCashRaw: cashLockedElsewhere || lockedElsewhere.length > 0 ? 0n : cashRaw, positions: Object.freeze(positions), lockedElsewhere: Object.freeze(lockedElsewhere), cashLockedElsewhere });
 }
 /** A balance can have more places than an order can use; the rest is left out. */
 function held(text: unknown): bigint | null { const match = typeof text === "string" ? /^(\d{1,20})(?:\.(\d{1,40}))?$/.exec(text) : null; return match === null ? null : BigInt(match[1]!) * SPOT_SCALE + BigInt((match[2] ?? "").slice(0, 8).padEnd(8, "0")); }
