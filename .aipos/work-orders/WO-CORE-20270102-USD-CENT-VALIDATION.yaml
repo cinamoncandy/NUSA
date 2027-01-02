@@ -64,4 +64,17 @@ verification_commands:
   - "git diff --check"
 blocked:
   - "Any local preflight item that cannot run because of the verified Cloud workspace storage limit must be reported as blocked, with exact command and cause; it must not be represented as passed."
-next: "Implement the cent-precision predicate, reproduce the 9,175/100,000 false rejection set in focused tests, and verify fail-closed behavior remains unchanged."
+local_validation:
+  baseline_regression: "RED before fix: the new exhaustive test found 9,175 rejected amounts in the 100,000-cent grid from USD 0.01 through USD 1000.00."
+  focused_source_test: "PASS 6/6 using Node 24.22.3 native TypeScript stripping and an ephemeral extensionless-.ts resolver; the exhaustive cent grid passed 100,000/100,000 after the fix."
+  malformed_amounts: "PASS: zero, negative, sub-cent, non-finite, and unsafe-cent-magnitude values remain rejected."
+  changed_source_typecheck: "PASS strict TypeScript 5.9.3 with noUnusedLocals/noUnusedParameters for the changed adapter and its test."
+  preflight: "All five preflight components passed directly: runtime, repository portability, platform-independent tests, Android release contract, and AIPOS YAML. The pnpm wrapper itself could not start because its automatic dependency setup attempted to create /home/agent/.local/share/pnpm and failed with ENOENT; no dependency install was attempted."
+  repository_validation: "PASS: AIPOS drift, cross-AI conformance, work-order provenance, repository architecture truth, safety architecture, AI zero-authority, architecture, research architecture, architecture surfaces, safety invariants, and safety-input checks."
+  diff_check: PENDING_FINAL_EVIDENCE_COMMIT
+  exact_head_ci: PENDING
+  independent_review: PENDING_NON_AUTHOR_REVIEW
+pull_request: NOT_OPENED_YET
+deployment: NOT_PERFORMED
+activation: NOT_PERFORMED
+next: "Finish final diff/AIPOS evidence checks and create a Draft PR from this existing branch; leave independent non-author review and exact-head CI pending, with no merge or activation."
