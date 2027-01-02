@@ -34,9 +34,12 @@ These shortcuts are part of the operating contract:
 
 - `ㅇ` means execute the next clear, safe, real action immediately. Do not use
   the response to describe work that can be done with available tools.
-- `ㅂ` means report the current verified state.
+- `ㄷ` means continue the next authorized work, verify it, and proceed to an
+  independent task when blocked.
+- `ㅂ` means verify the current work, resolve its blockers where authorized,
+  and continue with the next independent task.
 - `ㅎ` means diagnose the root cause and directly repair it when authorized.
-- `ㅈ` means print this integrated operating instruction.
+- `ㅈ` means diagnose the current problem and repair it within the approved scope.
 - `/grill-me` means audit CORE's current behavior using the adversarial review
   rules in the final section.
 - `결과만 가져와` means minimize progress narration and return the verified

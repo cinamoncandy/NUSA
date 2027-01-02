@@ -11,8 +11,9 @@ It is the consolidated CORE execution protocol and supplements the AIPOS,
 architecture, and safety rules below; it cannot override them or grant LIVE,
 real-money, credential, broker-mutation, or production authority.
 
-The OWNER shortcuts are `ㅇ` (execute the next safe real action), `ㅂ` (verified
-state), `ㅎ` (diagnose and repair), `ㅈ` (print the master protocol), and
+The OWNER shortcuts are `ㅇ` and `ㄷ` (continue the next safe real action),
+`ㅂ` (verify, resolve blockers and continue), `ㅎ` (diagnose and repair),
+`ㅈ` (diagnose and repair), and
 `/grill-me` (adversarial CORE review).
 
 For `/grill-me`, also read and follow
@@ -112,16 +113,18 @@ Before changing code:
 - In tests that assert a response body or log text does not contain a sentinel, match short numeric sentinels only as standalone numbers (for example `(?<![0-9])1234(?![0-9])`). `/health` and logs carry real-clock unix-ms values that contain short digit runs by chance (PR #2964, #2969).
 - Prefer asserting behaviour over matching the exact shape of a source line. A source-text test must find its anchor in every shape the code legitimately takes, or a harmless refactor fails CI (PR #2960).
 
-## Operating roles (accepted 2026-10-14)
+## Operating roles
 
-Roles follow `docs/CLAUDE_CENTERED_OPERATING_MODEL.md` (ADR `ADR-OPS-20261013-CLAUDE-CENTERED-OPERATING-MODEL`, ACCEPTED). Design and implementation are Claude-centered; AIPOS and work orders stay vendor-neutral.
+Roles follow `docs/NUSA_ORGANIZATION_MODEL.md`. The earlier Claude-centered decision and document remain historical records. AIPOS and work orders stay vendor-neutral.
 
-- **CORE (+ operations, research, records)**: the Claude working session on the owner's account. Design, implementation, AIPOS records, operations checks, offline research, standing-approval PAPER deploys.
-- **VALIDATOR**: a separate fresh Claude session (same account allowed) that reviews code and workflow PRs it did not write.
+- **CORE**: Codex coordinates system engineering, data infrastructure, PAPER/SHADOW execution, safety boundaries, integration, CI and operations within existing permissions.
+- **Claude Code**: quantitative research and strategy implementation, and UI/UX design and implementation. CORE coordinates shared contracts before changes.
+- **Supporter**: independent review, independent research and technical problem-solving support, without replacing mandatory approval gates.
+- **VALIDATOR**: an independent non-author reviewer in a fresh session; reviewer designation and formal approval rules remain in force.
 - **AUTOPILOT**: the Worker with Workers AI, limited to 150 changed lines in one file and allowed CI failures only.
 - **Gate (not AI)**: deterministic Audit and the release bot merge; no AI merges or approves its own PR.
-- **External reviewer (owner-designated, per PR)**: the owner may name an AI outside the Claude sessions (for example Codex or Gemini) as the non-author reviewer of a code or workflow PR. It is advisory only: no merge, no approval, no host access, no credentials, no sudo, no release or deploy step. Its findings must name the file and line they rest on; a finding without that is ignored. The author (CORE) checks every finding against the repository before acting and resolves the inline threads it addressed. The owner's choice is recorded in the PR or the handoff. An external reviewer's verdict stands in for the VALIDATOR only where the owner named it for that PR in writing; otherwise the VALIDATOR rule above applies.
-- A session learns its role from `NUSA_AGENT_ROLE` (`main`, or `validator`/`assistant` for a review session). If it is unset, act as CORE; every session starts with AIPOS recovery and verification, and no role may merge or approve.
+- **External reviewer (owner-designated, per PR)**: the owner may name a non-author reviewer for a code or workflow PR. Its findings must name the file and line they rest on; a finding without that is ignored. The author checks every finding against the repository before acting and resolves the inline threads it addressed. The owner's choice is recorded in the PR or the handoff. A reviewer's verdict stands in for the VALIDATOR only where the owner named it for that PR in writing; otherwise the VALIDATOR rule above applies. A reviewer does not acquire host, credential, merge, approval, release, or deployment authority by reviewing.
+- A session learns its assigned role from its work order and `NUSA_AGENT_ROLE` when supplied. An unset variable does not assign Claude Code to CORE or grant additional authority. Every session starts with AIPOS recovery and verification; no AI role may merge or approve.
 - Claim work by pushing a branch named after the work order before starting (no `agent/` prefix); search open PRs and branches with the same id first and leave existing work alone.
 - A PR that changes code or workflows opens as a **draft** and is reviewed by the role that did not write it, in a fresh session, under `docs/GRILL_ME_PROTOCOL.md`; blocking findings are inline review threads. The author marks it ready only after the review. Documentation-only `authority_impact: none` PRs use the lightweight path.
 - Automatic review on every PR is off; review runs on request. Automated Codex workflows stay disabled (an owner-designated reviewer working outside this repository's workflows is the rule above) and the paid GPT-4.1 overflow is off by owner decision.

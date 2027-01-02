@@ -7,8 +7,8 @@ Claude Code specifics and cannot override it.
    The repository, not the conversation, is the source of truth.
 2. Read the most recent handoff in `.aipos/handoffs/` (`<date>-main-handoff.md`, newest date first) for the
    current state and the next safe actions. Re-verify it on GitHub before acting.
-3. Know your role (`AGENTS.md`, "Operating roles"; `docs/CLAUDE_CENTERED_OPERATING_MODEL.md` §0). Unset or `main` is
-   CORE (design, implementation, operations, research, records); `validator`/`assistant` is a fresh review session.
+3. Know your assigned role (`AGENTS.md`, "Operating roles"; `docs/NUSA_ORGANIZATION_MODEL.md`). An unset
+   `NUSA_AGENT_ROLE` does not grant CORE authority; a non-author review uses a fresh independent session.
 4. For autonomous engineering, CI/PR handling and deployment, follow `docs/NUSA_CORE_MASTER_INSTRUCTIONS.md`.
 5. Safety is not negotiable: PAPER_ONLY, `liveAuthority=NONE`, `productionMutationAllowed=false`,
    `aiAuthority=ZERO_AUTHORITY`. Never merge or approve your own PR, never bypass Audit or Release, and never loosen

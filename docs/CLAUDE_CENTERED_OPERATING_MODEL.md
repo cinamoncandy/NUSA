@@ -1,5 +1,7 @@
 # NUSA Claude 중심 운영 모델 (3판)
 
+> Historical record: the current role allocation is in `docs/NUSA_ORGANIZATION_MODEL.md`. The decisions and evidence below are retained as historical context; they do not authorize deployment, trading, or a change to safety gates.
+
 상태: **채택(ACCEPTED), 2026-10-14**, 3판. 소유자의 결정은 §10, 3판에서 바뀐 운영 방식은 §0에 적었습니다. §0과 다른 2판 내용(두 계정, 머신 계정, Worker 신원 분리)은 §0이 우선합니다. 이 문서 자체는 아무것도 바꾸지 않습니다(`authority_impact: none`). §9의 단계마다 작업지시서 하나로 나눠 진행합니다.
 결정 기록: `.aipos/decisions/ADR-OPS-20261013-CLAUDE-CENTERED-OPERATING-MODEL.md`.
 사실 확인: 2026-10-12 22:00~22:40 UTC(한국 10-13 오전)에 저장소, GitHub API, Worker 공개 상태(`/health`, `/scheduled/status`)로 확인했습니다. 다음 세션은 다시 확인해야 합니다(No-Guess Rule).
