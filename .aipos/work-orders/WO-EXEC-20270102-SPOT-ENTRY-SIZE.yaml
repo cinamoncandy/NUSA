@@ -1,0 +1,33 @@
+id: WO-EXEC-20270102-SPOT-ENTRY-SIZE
+title: "How much a spot buy may spend so that a sell at the stop stays inside the loss limits"
+status: READY_FOR_REVIEW
+priority: P1
+owner: nusa-development
+base_branch: claude/bundle-order
+base_sha: dd106febdf289365387b02e307164c07b4ed11fc
+depends_on: PR 3779 (the order check and the order planner); this branch contains its commits
+authority_impact: none
+owner_approval: "2027-01-02: OWNER directive 005, items 2 to 6 and 8 (order conditions, cash and holdings, partial fills, costs and liquidity, loss risk and position size, isolated tests). Development and tests only."
+scope:
+  - apps/execution/src/spot-entry-size.ts
+  - apps/execution/src/index.ts (one export)
+  - tests/spot-entry-size.test.js
+exclusions:
+  - No caller, no wiring, no limit, stop, capital or strategy chosen. Every limit is an input without a default.
+  - No change to Risk, TradePermission, the execution boundary or the files of PR 3779.
+why: "planSpotRebalance takes a target amount as given and nothing turned loss limits and a stop into that amount. apps/desktop/src/paper/positionSizing.ts has a risk model, but in floating point, without fees, fill slippage, the tick below the stop, holdings or the order book, and nothing calls it."
+change: "sizeSpotEntry returns the largest whole-KRW market buy for which every stated limit holds when the buy fills at the worst stated price and everything is sold at the worst stated price below the stop, both fees included. It names the binding limit, reports the loss at the stop and at a stated gap below it, and passes the result through evaluateSpotEntry. Too small for the venue or for the stop is blocked, never raised. What is held and what was paid for it count, so a top-up after a part fill stays inside the same limit."
+verification:
+  - "tests/spot-entry-size.test.js, 9 tests: two amounts checked by hand, each limit binding alone, 6,000 random worlds on the official tick table recomputed independently of the module, one chain from a signal over a part fill and a top-up to the stop sale"
+  - "167 deliberate faults in the compiled module: 159 caught; the 8 left were read one by one and change no result a caller can reach, except a rounding of fees by one hundred-millionth of a KRW"
+  - full tsc, type-safety audit, preflight
+known_limits:
+  - "A stop is not a guarantee. Below the stated exit slippage the loss is larger than every limit; lossAtGapRaw says how much for one stated gap."
+  - "EXIT_DEPTH looks at the order book of now. The book at the time of the stop is unknown and usually thinner."
+  - "Limits over several markets (EXPOSURE_LEFT, LOSS_LEFT) are as good as what the caller has already taken off. Two buys of one round must be sized one after the other."
+  - "With a coarse quantity step a slightly larger amount could fit too."
+  - "Market buys only, like planSpotRebalance."
+  - "No strategy has passed. A strategy without a stop, such as RET48 as registered, gets no size (STOP_MISSING)."
+independent_review: "None yet."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function."
+next: "Review after PR 3779. Interface note to CORE on issue 3772."
