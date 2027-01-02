@@ -22,6 +22,7 @@ export * from "./spot-signal-round";
 export * from "./spot-strategy-memory";
 export * from "./spot-execution-link";
 export * from "./spot-account-check";
+export * from "./spot-recovery";
 export * from "./upbit-spot-facts";
 export * from "./rate-limit-manager";
 export * from "./clock-synchronization";

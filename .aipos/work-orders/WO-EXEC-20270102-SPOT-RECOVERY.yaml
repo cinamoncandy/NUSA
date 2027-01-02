@@ -1,0 +1,41 @@
+id: WO-EXEC-20270102-SPOT-RECOVERY
+title: "A cold start of the spot strategies: read the stored memory, and say what is lost when it is not there"
+status: IN_PROGRESS
+priority: P1
+owner: nusa-development
+base_branch: main
+base_sha: 54b6a798e4537cbd8006766c87025570739c4774
+depends_on: WO-EXEC-20270102-SPOT-ACCOUNT-CHECK (branch claude/spot-execution-link at a390e5d8), which depends on PR 3784. A branch of its own, because both together are too large for one independent review.
+authority_impact: none
+owner_approval: "2027-01-02 22:26 KST: OWNER direction: orders and fills, agreement of balances and ledger, risk, recovery and checks of the venue connection come first. Live activation and real orders stay with the OWNER."
+scope:
+  - apps/execution/src/spot-recovery.ts
+  - apps/execution/src/spot-execution-link.ts (one function exported under a new name)
+  - apps/execution/src/index.ts (one export)
+  - tests/spot-execution-link.test.js
+exclusions:
+  - No storage. CORE decides where the text is kept; it has to be in the same transaction as the intent and as the fills.
+  - No change to the execution service, its repository or any other CORE file. No caller in a running program.
+  - Whether a holding whose stop is lost is sold is the decision of the OWNER. As before it stays UNKNOWN, buys of it are blocked, and a SELL of the strategy ends it.
+why: "The restart in the earlier tests kept the objects of the process. With a new process that has only the database and the venue, the stop, the latest moment to sell and a sale already decided are in no record: an execution knows only its signal."
+change: "spotMemoryText and readSpotMemoryText turn the memory of a strategy into text and back. recoverSpotMemory uses it when it agrees with the executions, and otherwise makes what it can from them and names what is lost."
+rules:
+  - "No row, a broken row and a row of another strategy or market are not an empty memory."
+  - "A stored memory that does not know the last filled buy, or the buy that is open, is STALE and not used: the stop of an older buy is never put on a newer one."
+  - "A lost stop is named STOP and opened stays null. It is never written as a holding that has no stop."
+  - "When the strategy can say again what it decided for exactly that signal, the stop is restored from that."
+  - "EXITING is named when a sale was sent since the last buy. A cut looks the same, so it is not guessed."
+  - "After a loss no signal given up to now buys."
+verification:
+  - "tests/spot-execution-link.test.js, 22 tests, 6 of them new: a cold start with the stored memory at eight points of a trade gives the same memory; without it at four points, with and without the decision of the strategy; rows from before the last buy; 26 broken rows; and the finding below"
+  - "60 invented worlds of two strategies and two markets, every third on SQLite with cold starts in between: about 190 with a stored memory, equal to that of a process that had not ended, and about 260 without. What is held is the same, no stop belongs to another buy, no signal buys twice, no false mismatch of the account"
+  - "121 deliberate faults in the compiled module: 115 caught, the six left change no result"
+  - full tsc, type-safety audit, preflight
+findings:
+  - "In ExecutionService (a CORE file, not changed here): an ACCEPTED order that ended at the venue without a fill can never become CANCELED, because the table of allowed changes has no such step, and replayRecovery drops the error. The market stays in flight and a stop in it is never sent. Asking for a cancel resolves it, whether the venue answers or refuses it. Two tests keep this until CORE changes it."
+known_limits:
+  - "The executions are found through the ledger (sourceTradeId) and the list of active ones, which has to be read before the recovery of the execution service runs. One that ended and was not booked when the process died is in neither. spotExpectedBalances then shows a mismatch (tested); the repository needs a read for ended executions (notes 40 and 41 to CORE)."
+  - "All bookings of one execution have to be one transaction. A sale for two strategies that is booked for one of them only would count as booked."
+  - "A stored memory that is only older than a decision to sell, and not than a buy, is not noticed."
+  - "No real answer of the venue was used."
+independent_review: "None yet."

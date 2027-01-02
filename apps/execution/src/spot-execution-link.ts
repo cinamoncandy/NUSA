@@ -25,7 +25,7 @@ const decimal = (raw: bigint | null): string | null => (raw === null ? null : ty
 
 /** An execution has one strategy name. A sale for several strategies carries all of them, as a JSON list, and is never put under the name of the first. */
 const nameOf = (ids: readonly string[]): string => (ids.length === 0 || ids.some((id) => id === "" || id.startsWith("[")) ? fail("STRATEGY_INVALID") : ids.length === 1 ? ids[0]! : JSON.stringify(ids));
-function strategiesOf(name: string): readonly string[] {
+export function spotStrategiesOf(name: string): readonly string[] {
   if (!name.startsWith("[")) return name === "" ? fail("STRATEGY_INVALID") : [name];
   let ids: unknown; try { ids = JSON.parse(name); } catch { return fail("STRATEGY_INVALID"); }
   return Array.isArray(ids) && ids.length > 1 && ids.every((id) => typeof id === "string" && id !== "" && !id.startsWith("[")) && new Set(ids).size === ids.length ? (ids as string[]) : fail("STRATEGY_INVALID");
@@ -111,7 +111,7 @@ export function readSpotExecutions(booked: readonly SpotBooked[], executions: re
   for (const { strategyId, market, heldRaw } of booked) { if (typeof heldRaw !== "bigint" || heldRaw < 0n || holdings.has(JSON.stringify([strategyId, market]))) fail("BOOKS_INVALID"); of(strategyId, market).heldRaw = heldRaw; }
   const inFlight = new Set<string>(), held = new Set<string>(), ids = new Set<string>(), neverSent: string[] = [], feeUnknown: string[] = [], bookings: SpotBooking[] = []; let before = "";
   for (const { record, fills, lastReason, booked: isBooked } of executions) {
-    const { executionId, market, side, state, createdAt } = record, ended = ENDED.includes(state), strategies = strategiesOf(record.strategyId);
+    const { executionId, market, side, state, createdAt } = record, ended = ENDED.includes(state), strategies = spotStrategiesOf(record.strategyId);
     if (ids.has(executionId) || createdAt < before || (side !== "BUY" && side !== "SELL") || (side === "BUY" && strategies.length > 1)) fail("RECORD_INVALID");
     if (inFlight.has(market) || (isBooked && (!ended || held.has(market)))) fail("ORDER_OF_EXECUTIONS");
     ids.add(executionId); before = createdAt;
