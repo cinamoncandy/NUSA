@@ -15,6 +15,29 @@ safety:
   realOrderAuthority: false
   aiAuthority: ZERO_AUTHORITY
 authority_impact: none
-unverified: "Behaviour on the host (the code runs there only after the first release after 2026-12-10); that the archive holds every training hour; that at least 4 markets reach per-market eligibility; the mobile row on a device."
+unverified_at_preregistration: "At registration: behaviour on the host (the code runs there only after the first release after 2026-12-10); whether the archive holds every training hour; whether at least 4 markets reach per-market eligibility; the mobile row on a device."
+result:
+  observed_at: "2026-12-11; owner-provided read-only output"
+  study_id: ML_ORDERBOOK_60M_20261126
+  verdict: HOLDOUT_FAIL
+  dataset:
+    fingerprint_sha256: f7de4b1824d30a3c24b8a2a4183be47fb354ac53514934aa84e4f40df2db4f1b
+    rows: 649669
+    first_at_utc: "2026-11-25T19:00:26.108Z"
+    last_at_utc: "2026-12-10T02:13:17.659Z"
+  holdout:
+    trades: 216
+    mean_net_bp_per_trade: -16.92
+    p_value: 0.98
+    registered_p_bar: 0.000256
+    stress_net_bp_per_trade: -36.8
+    same_hours_universe_mean_net_bp_per_trade: -26.03
+    candidate_excess_vs_universe_bp_per_trade_approx: 9.11
+  decision: "The candidate is net negative and failed the preregistered statistical and stress-net bars. No forward SHADOW qualification. Do not tune or rerun this holdout span; a fourth run needs a new preregistration and owner decision."
+  active_release_observed:
+    observed_at_utc: "2026-12-11T11:43:51Z"
+    revision: d1deea7406be5dea86c4700fb5144f07896f4fcc
+    evidence: "realpath /opt/nusa/current pointed to /opt/nusa/releases/d1deea7406be5dea86c4700fb5144f07896f4fcc; grep of /opt/nusa/current/scripts/run-orderbook-study.js showed the registered study id, fixed span and default id."
+  provenance_limit: "The study code is present in the active release, but the result artifact has no run-level source SHA; exact attribution of this result to that release remains unavailable."
 acceptance:
   - "Tests and AIPOS validators pass; independent non-author review; merged by the release bot; NO host release before 2026-12-10 (holdout end); the run happens on the first research job after that release at or after 2026-12-10T02:00Z."
