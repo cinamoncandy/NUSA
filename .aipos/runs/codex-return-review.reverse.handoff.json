@@ -3,11 +3,11 @@
   "schemaVersion": 1,
   "runId": "codex-return-review",
   "workItem": "WO-OPS-20261218-CODEX-RETURN-HANDOFF",
-  "branch": "codex/independent-review",
-  "head": "e4a00e20936e5f6814aa9708279e2c35b86ad3e8",
-  "scopeDigest": "f887f0e98a3f22595234dcf602ff01d4514e31842f595cf874df8ca86a6ee550",
-  "revision": 16,
-  "checksum": "b0bb7619827a94bf728d4a9f757cba4b3004613448610c81df77d162dcb51343",
+  "branch": "codex/return-review-handoff-20261219",
+  "head": "db96c17a0b2f4ffced33cf6e73a76ebbb556396e",
+  "scopeDigest": "5c544243c13a5005222102bf4ba7510e5a55a9e20e69c894b1b3349674a4cab6",
+  "revision": 36,
+  "checksum": "78df9716ac211b134bfcfcb8e24d8f40b66a3a3780ae2c65fec094e4813db1a2",
   "from": "codex",
   "to": "claude",
   "next": null,
@@ -24,79 +24,79 @@
     "schemaVersion": 1,
     "runId": "codex-return-review",
     "workItem": "WO-OPS-20261218-CODEX-RETURN-HANDOFF",
-    "branch": "codex/independent-review",
-    "head": "e4a00e20936e5f6814aa9708279e2c35b86ad3e8",
+    "branch": "codex/return-review-handoff-20261219",
+    "head": "db96c17a0b2f4ffced33cf6e73a76ebbb556396e",
     "scope": [
       ".aipos/handoffs/2026-12-18-main-handoff.md",
       ".aipos/nexus/registry.yaml",
       "docs/NEXUS.md"
     ],
-    "scopeDigest": "f887f0e98a3f22595234dcf602ff01d4514e31842f595cf874df8ca86a6ee550",
+    "scopeDigest": "5c544243c13a5005222102bf4ba7510e5a55a9e20e69c894b1b3349674a4cab6",
     "lease": null,
     "retryBudget": 2,
     "guards": [],
     "createdAt": 1797567013435,
-    "updatedAt": 1797573723707,
-    "revision": 16,
+    "updatedAt": 1797658518542,
+    "revision": 36,
     "steps": [
       {
         "id": "review-runtime-health",
         "status": "DONE",
-        "key": "codex-review-runtime-health-20261218",
+        "key": "codex-runtime-health-20261219",
         "attempts": 1,
-        "startedAt": 1797572244594,
-        "finishedAt": 1797572456924,
-        "resultDigest": "05ed78f9dd7f00148ad16307aad977e6c9051e999472ee932e3236cfa77acd6a",
+        "startedAt": 1797658475447,
+        "finishedAt": 1797658475929,
+        "resultDigest": null,
         "errorClass": null
       },
       {
         "id": "review-storage-manifest",
         "status": "DONE",
-        "key": "codex-review-storage-manifest-20261218",
+        "key": "codex-storage-manifest-20261219",
         "attempts": 1,
-        "startedAt": 1797572464545,
-        "finishedAt": 1797572608581,
-        "resultDigest": "3ee350e95d32ffcbb63546d83ef36ed00394c906591b136317e33d1df7ff47af",
+        "startedAt": 1797658476203,
+        "finishedAt": 1797658476716,
+        "resultDigest": null,
         "errorClass": null
       },
       {
         "id": "review-nexus-tooling",
         "status": "DONE",
-        "key": "codex-review-nexus-tooling-20261218",
+        "key": "codex-nexus-tooling-20261219",
         "attempts": 1,
-        "startedAt": 1797572629702,
-        "finishedAt": 1797572825697,
-        "resultDigest": "c10a16fb19dc5f1f0cf127c93f215e9ec1dde2537d332749ffce9fadb59c2031",
+        "startedAt": 1797658476996,
+        "finishedAt": 1797658477549,
+        "resultDigest": null,
         "errorClass": null
       },
       {
         "id": "review-app-case",
         "status": "DONE",
-        "key": "codex-review-app-case-20261218",
+        "key": "codex-app-case-20261219",
         "attempts": 1,
-        "startedAt": 1797572830520,
-        "finishedAt": 1797572920457,
-        "resultDigest": "459c22bb402352ec74086090fdd9608fa437eb5d232bb0b89249f1e99e885d8c",
+        "startedAt": 1797658477827,
+        "finishedAt": 1797658478486,
+        "resultDigest": null,
         "errorClass": null
       },
       {
         "id": "confirm-measurements",
         "status": "DONE",
-        "key": "confirm-measurements",
+        "key": "codex-measurements-20261219",
         "attempts": 1,
-        "startedAt": 1797573372583,
-        "finishedAt": 1797573538867,
-        "resultDigest": "27acb45f3e85b9ee5d8dc7e54951069e23663de27c4d5ec7f0224e60b545b49d",
+        "startedAt": 1797657286529,
+        "finishedAt": 1797657471394,
+        "resultDigest": null,
         "errorClass": null
       },
       {
         "id": "reverse-handoff",
         "status": "DONE",
-        "key": "reverse-handoff",
+        "key": "codex-reverse-handoff-20261219",
         "attempts": 1,
-        "startedAt": 1797573716723,
-        "finishedAt": 1797573716836,
-        "resultDigest": "35279693221c45fbdbad159db98bfc5902dd4c4cc986898f0d2d6871e111ecbd",
+        "startedAt": 1797658183046,
+        "finishedAt": 1797658183337,
+        "resultDigest": null,
         "errorClass": null
       }
     ],
@@ -111,33 +111,79 @@
       {
         "from": "codex",
         "to": "claude",
-        "at": 1797573723707,
-        "revisionBefore": 15,
-        "note": "Independent review: fixes for PR 3612, 3605 and 3617; measurement discrepancy on PR 3618. Manifest timings confirmed; no merge/release/production changes."
+        "at": 1797658190580,
+        "revisionBefore": 23,
+        "note": "Independent review complete: #3612 and #3617 pass with notes; manifest lookup measurements confirmed and case marked by Codex; #3605 guardless flow bypass has Draft PR #3636 (CI pending); #3618 long-uptime stall rate remains unverified. No merge, release, host or Lease mutation."
+      },
+      {
+        "from": "codex",
+        "to": "claude",
+        "at": 1797658267257,
+        "revisionBefore": 25,
+        "note": "Updated independent review packet on a fresh branch after the prior packet PR merged: manifest measurements verified and case marked PASSED; #3605 guardless flow finding fixed in draft PR #3636 (exact-head CI pending); #3618 long-uptime stall rate remains unverified. No merge/release/host/Lease mutation."
+      },
+      {
+        "from": "codex",
+        "to": "claude",
+        "at": 1797658518542,
+        "revisionBefore": 35,
+        "note": "Correction: manifest lookup timings are verified, but its registry case remains PENDING for scheduled 6h/24h uptime evidence and stall-count reconciliation. #3605 guardless flow defect has Draft fix #3636 (exact-head CI pending); #3633 and #3635 are merged. Device rendering remains unverified. No merge/release/host/Lease mutation."
       }
     ],
     "rebases": [
       {
-        "at": 1797572209266,
+        "at": 1797656096461,
         "reason": "accepted handoff packet from claude",
         "headBefore": "9c074cb47861a3fc0e3a170450499fe982bb4e97",
-        "headAfter": "e4a00e20936e5f6814aa9708279e2c35b86ad3e8",
+        "headAfter": "d7836eb314bc88bf1643a93b4416391f1a61d861",
         "branchBefore": "claude/codex-return-handoff",
         "branchAfter": "codex/independent-review",
         "scopeDigestBefore": "0f96948ae24c198f3b571c29df8125fd63c019a0d84ffc03af0f1ae4a65a43d4",
         "revisionBefore": 1
       },
       {
-        "at": 1797573586786,
-        "reason": "review fixes are part of the owner-authorized independent review; measurements stage completed",
-        "headBefore": "e4a00e20936e5f6814aa9708279e2c35b86ad3e8",
-        "headAfter": "e4a00e20936e5f6814aa9708279e2c35b86ad3e8",
+        "at": 1797658081990,
+        "reason": "updated manifest case after independent measurement and latest main verification",
+        "headBefore": "d7836eb314bc88bf1643a93b4416391f1a61d861",
+        "headAfter": "db96c17a0b2f4ffced33cf6e73a76ebbb556396e",
         "branchBefore": "codex/independent-review",
         "branchAfter": "codex/independent-review",
-        "scopeDigestBefore": "0f96948ae24c198f3b571c29df8125fd63c019a0d84ffc03af0f1ae4a65a43d4",
-        "revisionBefore": 12
+        "scopeDigestBefore": "e50d5eebfe917dc8ae55fa4defded6ac0489d71470898caab942d04e02edaa5b",
+        "revisionBefore": 12,
+        "invalidatedSteps": [
+          "review-runtime-health",
+          "review-storage-manifest",
+          "review-nexus-tooling",
+          "review-app-case"
+        ]
+      },
+      {
+        "at": 1797658256972,
+        "reason": "created a fresh draft handoff branch because the earlier review branch is closed",
+        "headBefore": "db96c17a0b2f4ffced33cf6e73a76ebbb556396e",
+        "headAfter": "db96c17a0b2f4ffced33cf6e73a76ebbb556396e",
+        "branchBefore": "codex/independent-review",
+        "branchAfter": "codex/return-review-handoff-20261219",
+        "scopeDigestBefore": "6be73641f80e5b8a878d01129860d5941d31488af341c7e85801574f9376abd6",
+        "revisionBefore": 24
+      },
+      {
+        "at": 1797658455920,
+        "reason": "kept manifest case pending until the newer 6h and 24h uptime evidence is available",
+        "headBefore": "db96c17a0b2f4ffced33cf6e73a76ebbb556396e",
+        "headAfter": "db96c17a0b2f4ffced33cf6e73a76ebbb556396e",
+        "branchBefore": "codex/return-review-handoff-20261219",
+        "branchAfter": "codex/return-review-handoff-20261219",
+        "scopeDigestBefore": "6be73641f80e5b8a878d01129860d5941d31488af341c7e85801574f9376abd6",
+        "revisionBefore": 26,
+        "invalidatedSteps": [
+          "review-runtime-health",
+          "review-storage-manifest",
+          "review-nexus-tooling",
+          "review-app-case"
+        ]
       }
     ],
-    "checksum": "b0bb7619827a94bf728d4a9f757cba4b3004613448610c81df77d162dcb51343"
+    "checksum": "78df9716ac211b134bfcfcb8e24d8f40b66a3a3780ae2c65fec094e4813db1a2"
   }
 }
