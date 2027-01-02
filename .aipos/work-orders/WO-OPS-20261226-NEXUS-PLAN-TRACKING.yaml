@@ -1,0 +1,28 @@
+schema_version: 1
+id: WO-OPS-20261226-NEXUS-PLAN-TRACKING
+title: "NEXUS plan tracking for the OFT pilot: exact states, evidence links, core path versus off path work"
+status: READY_FOR_REVIEW
+owner_request: NEXUS에서 실제 구현·검증 상태를 정확히 연결하고 OFT 파일럿 계획에서 벗어나는 일을 조기에 드러낸다
+evidence:
+  measured:
+    - read 2026-12-27 00:07 KST on main cf9e7a86f7dd7ed5b6644f4bb048855eff113fb6
+    - PR 3730 head b3838116 CI success and approved on that head, merged 2026-12-26 23:39 KST as cf9e7a86; main CI run 51962463404 success; server application and operating state unverified (no host release or diagnose run after the merge)
+    - PR 3740 head 5b605a0b draft, CI success, no review, two open SUB findings (time exit one minute early, unregistered score at the action gate)
+    - PR 3725 head 4d1e751a draft, CI failed on test and coverage-core-0, 2, 3, no review
+    - PR 3738 head 89d05a69 draft, no CI run, no review
+    - last host evidence before the merge is controlState FAULTED TABLES_MISSING in diagnose run 51870816165 (2026-12-26 09:27 KST)
+  hypothesis:
+    - none; unknown items stay marked unverified (PAPER orders and fills of OFT, independent economics, server state)
+scope:
+  - .aipos/nexus/registry.yaml three entries updated and three added (deferred chart pattern record, research record rules, plan tracking)
+  - docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md section 0.4 one row and one overlap note
+  - tests/nexus-registry-pilot.test.js tests pinning the records
+change:
+  - updates control-tables-recovery-state, oft-implementation-pr-3725-state, oft-pilot-approval-layers and adds strategy-reference-chart-patterns-deferred (DEFERRED, inactive, no owner or deadline, links 3507 and 3719 only) and oft-pilot-plan-tracking (core path stalled work, off path work, next action per owner)
+verification:
+  - node --test tests/nexus-registry.test.js tests/nexus-registry-pilot.test.js 18 pass, validate-aipos-yaml PASS
+prediction:
+  - the next report quotes one state instead of re-deriving it; drift of off path work against the core path is visible
+host_release: not needed
+safety:
+  - PAPER_ONLY, record only, no new repository or dashboard, no strategy added, no server or trading change
