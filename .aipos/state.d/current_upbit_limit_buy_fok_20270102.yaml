@@ -1,0 +1,10 @@
+current_upbit_limit_buy_fok_20270102:
+  work_order: WO-CORE-20270102-UPBIT-LIMIT-BUY-FOK
+  issue: 3772
+  status: IN_PROGRESS
+  branch: WO-CORE-20270102-UPBIT-LIMIT-BUY-FOK
+  base_sha: 5befcf3125d6a140483bd937f4c632198aaac3d9
+  authority_impact: dormant-upbit-order-request-semantics
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
+  evidence: "Issue #3772 item 7 identifies partial LIMIT BUY residual below venue minimum. Implementation is scoped to FOK mapping for dormant adapter requests and synthetic-only tests; no runtime wiring or live authority."
+  next: "Implement/test the request mapping; keep production/default adapter mutation-disabled and PR Draft pending exact-head CI plus owner-designated independent review."

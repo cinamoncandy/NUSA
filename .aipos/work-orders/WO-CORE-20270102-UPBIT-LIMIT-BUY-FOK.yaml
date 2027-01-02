@@ -1,0 +1,72 @@
+id: WO-CORE-20270102-UPBIT-LIMIT-BUY-FOK
+title: Prevent partial Upbit limit buys from leaving below-minimum residual positions
+status: IN_PROGRESS
+priority: P1
+owner: nusa-development
+repository: cinamoncandy/NUSA
+issue: 3772
+base_branch: main
+base_sha: 5befcf3125d6a140483bd937f4c632198aaac3d9
+implementation_branch: WO-CORE-20270102-UPBIT-LIMIT-BUY-FOK
+authority_impact: dormant-upbit-order-request-semantics
+owner_authorization: >-
+  OWNER's 2027-01-02 CORE directive requests continued isolated Upbit live-readiness
+  implementation and forbids real orders, funds, activation, and deployment. Issue
+  #3772 item 7 documents that a partial limit BUY can strand a below-minimum
+  residual and recommends all-or-nothing small entries. No numeric size threshold
+  is defined, so this bounded implementation applies FOK to every LIMIT BUY in
+  the existing dormant Upbit adapter; it does not register or activate that adapter.
+objective: >-
+  Prevent a partially filled Upbit limit-buy entry from creating an untradeable
+  below-minimum residual by mapping limit BUY requests to the venue-supported
+  fill-or-kill time-in-force, with synthetic-only regression coverage.
+scope:
+  - apps/desktop/src/exchange/upbitExecutionRestClient.ts
+  - tests/upbit-execution-port.test.js
+  - .aipos/work-orders/WO-CORE-20270102-UPBIT-LIMIT-BUY-FOK.yaml
+  - .aipos/state.d/current_upbit_limit_buy_fok_20270102.yaml
+  - .aipos/handoffs/2027-01-02-upbit-limit-buy-fok.md
+exclusions:
+  - Do not connect to Upbit or any production/external endpoint.
+  - Do not read, resolve, store, or use real execution credentials.
+  - Do not invoke actual order, cancel, transfer, or withdrawal calls.
+  - Do not register the dormant adapter or change PAPER_ONLY, authority, risk, activation, or kill-switch policy.
+  - Do not add an undefined order-size threshold, strategy policy, or new strategy integration.
+  - Do not change LIMIT SELL, MARKET BUY, or MARKET SELL request semantics.
+  - Do not access protected holdout data, production servers, or databases.
+invariants:
+  - Every LIMIT BUY request mapped by the dormant adapter carries time_in_force=fok.
+  - LIMIT SELL and both MARKET order mappings preserve their current request shape.
+  - The production/default adapter stays fail-closed and has no write authority.
+  - Mutation behavior is exercised only through synthetic test doubles and fake endpoints.
+  - No strategy provenance or execution lifecycle semantics are altered.
+safety:
+  mode: PAPER_ONLY
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+acceptance:
+  - Synthetic execution-port tests prove LIMIT BUY includes FOK in the signed request body.
+  - A regression proves LIMIT SELL remains unchanged and MARKET order mappings remain unchanged.
+  - Existing Upbit execution-port tests and strict changed-source typecheck pass.
+  - Read-only/default production mutation guards continue to pass.
+  - AIPOS YAML, drift, cross-AI, provenance, repository portability, and diff checks pass.
+  - Exact-head CI passes; PR remains draft pending an independently designated non-author review.
+verification_commands:
+  - "node --test tests/upbit-execution-port.test.js"
+  - "pnpm exec tsc --noEmit --strict --noUnusedLocals --noUnusedParameters --target ES2022 --module NodeNext --moduleResolution NodeNext apps/desktop/src/exchange/upbitExecutionRestClient.ts"
+  - "node scripts/validate-restricted-live-governance.js"
+  - "node scripts/validate-aipos-yaml.js"
+  - "node scripts/validate-aipos-drift.js"
+  - "node scripts/validate-aipos-cross-ai-conformance.js"
+  - "node scripts/validate-aipos-work-order-provenance.js"
+  - "node scripts/validate-repository-portability.js"
+  - "git diff --check"
+implementation_sha: PENDING
+pull_request: PENDING
+exact_head_ci: PENDING
+independent_review: PENDING_OWNER_DESIGNATED_NON_AUTHOR_REVIEW
+next: Implement the narrow limit-buy FOK mapping and synthetic regression; do not enable transport or request review without the owner-designated path.
