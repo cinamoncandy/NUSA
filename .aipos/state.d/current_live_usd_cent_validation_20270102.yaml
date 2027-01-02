@@ -1,0 +1,14 @@
+current_live_usd_cent_validation_20270102:
+  work_order: WO-CORE-20270102-LIVE-USD-CENT-VALIDATION
+  status: IN_PROGRESS
+  branch: WO-CORE-20270102-LIVE-USD-CENT-VALIDATION
+  issue: 3772
+  base_sha: 5befcf3125d6a140483bd937f4c632198aaac3d9
+  implementation_head: 5befcf3125d6a140483bd937f4c632198aaac3d9
+  objective: "Correct exact-cent validation false rejects in the dormant fail-closed live transport request boundary."
+  authority_impact: execution-request-validation-only
+  local_validation: PENDING
+  exact_head_ci: PENDING
+  independent_review: PENDING
+  next: "Implement focused cent validation and regression tests; preserve request schema, default no-op transport, and all authority gates."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

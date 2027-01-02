@@ -1,0 +1,67 @@
+id: WO-CORE-20270102-LIVE-USD-CENT-VALIDATION
+title: Accept exact cent-valued notional requests without binary-fraction false rejects
+status: IN_PROGRESS
+priority: P1
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+base_sha: 5befcf3125d6a140483bd937f4c632198aaac3d9
+branch: WO-CORE-20270102-LIVE-USD-CENT-VALIDATION
+issue: 3772
+authority_impact: execution-request-validation-only
+owner_authorization: >-
+  OWNER's current CORE execution directive requests implementation and validation
+  of core gaps in the isolated development environment. Issue #3772 documents
+  the reproducible false rejection in validateLiveTransportRequest. This order
+  is limited to exact-cent numeric validation and does not decide or change the
+  separate canonical Upbit order-request shape.
+objective: >-
+  Correct the cent-precision check so every positive, safe, exact USD-cent
+  amount is accepted despite IEEE-754 multiplication artifacts, while values
+  that are not exactly cent-denominated and unsafe amounts remain rejected.
+scope:
+  - apps/cloud/src/liveBrokerTransportAdapter.ts
+  - apps/cloud/src/liveBrokerTransportAdapter.test.ts
+  - .aipos/work-orders/WO-CORE-20270102-LIVE-USD-CENT-VALIDATION.yaml
+  - .aipos/state.d/current_live_usd_cent_validation_20270102.yaml
+exclusions:
+  - Do not define or change the canonical Upbit order request shape from issue #3772 item 1.
+  - Do not add credentials, network calls, a live broker implementation, or an execution call site.
+  - Do not change risk policy, TradePermission, authority, order lifecycle, or PAPER behavior.
+  - Do not change the default fail-closed adapter result or mark a PR ready/merge it.
+  - Do not access live accounts, real orders, funds, production hosts, or protected holdout data.
+invariants:
+  - A value is accepted only when it is finite, positive, and round-trips through a safe integer number of cents.
+  - Invalid requests remain rejected before any supplied adapter can be called.
+  - The default adapter remains NOT_CONFIGURED and performs no broker or network mutation.
+  - No new authority is created; liveAuthority remains NONE and productionMutationAllowed remains false.
+acceptance:
+  - Regressions cover known valid values 0.29, 1.10, 1.15, and 4.35 USD.
+  - The exact cent grid from USD 0.01 through USD 1000.00 is accepted.
+  - Fractional-cent, non-finite, non-positive, and unsafe-cent values are rejected.
+  - Existing invalid-request and default-adapter fail-closed regressions continue to pass.
+  - Focused validation and repository preflight pass on the exact implementation head.
+  - The PR remains draft pending independent non-author review and exact-head CI.
+safety:
+  mode: PAPER_ONLY
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+verification_commands:
+  - "node --test apps/cloud/src/liveBrokerTransportAdapter.test.ts (or the repository's installed TypeScript test runner)"
+  - "node scripts/check-runtime.js"
+  - "node scripts/validate-repository-portability.js"
+  - "node scripts/validate-platform-independent-tests.js"
+  - "node scripts/validate-android-release-contract.js"
+  - "node scripts/validate-aipos-yaml.js"
+  - "node scripts/validate-aipos-drift.js"
+  - "node scripts/validate-aipos-cross-ai-conformance.js"
+  - "node scripts/validate-aipos-work-order-provenance.js"
+  - "git diff --check"
+local_validation: PENDING
+exact_head_ci: PENDING
+independent_review: PENDING
+next: "Implement and locally validate the cent predicate without changing the canonical order request schema or the fail-closed transport boundary."
