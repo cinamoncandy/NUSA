@@ -1,0 +1,87 @@
+id: WO-CORE-20261228-TRADEPERMISSION-TIMESTAMP-VALIDATION
+title: Reject normalized timestamps in canonical TradePermission input
+status: IN_PROGRESS
+priority: P1
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+base_sha: de166a391dc22395c21dfbc93e471ef609fc387b
+branch: codex/wo-core-tradepermission-timestamps
+related_work_order: WO-P0-20261113-CANONICAL-TRADEPERMISSION-BOUNDARY
+authority_impact: fail-closed-risk-input-validation
+owner_authorization: >-
+  OWNER's standing CORE instructions and the current automatic continuation
+  directive authorize autonomous reproduction, minimal repair, and regression
+  verification of real Risk and Canonical TradePermission defects. This change
+  only rejects malformed timestamp inputs; it does not create a permit producer
+  or enable any order path.
+objective: >-
+  Ensure that the canonical TradePermission evaluator rejects impossible
+  Gregorian dates, invalid clock components, and invalid explicit timezone
+  offsets before freshness or permit-expiry calculations can normalize them.
+finding:
+  file: apps/cloud/src/tradePermissionEngine.ts
+  function: parseTime
+  reproduction: >-
+    Date.parse("2026-02-30T05:00:02.000Z") normalizes to a March 2 instant.
+    With surrounding valid March 2 timestamps, the evaluator previously
+    accepted the impossible generatedAt and could evaluate freshness using the
+    normalized source/probability timestamps. Date.parse also collapses
+    distinct sub-millisecond instants such as 2026-07-13T05:00:02.1234Z and
+    2026-07-13T05:00:02.1239Z to the same millisecond; a later source time could
+    therefore compare equal to the decision time and still produce PERMIT.
+    Follow-up P2: the previous offset bound also admitted +15:00 and -15:00.
+    ISO 8601 permits a maximum magnitude of 14 hours, and an offset at that
+    magnitude requires zero minutes; invalid timezone evidence could therefore
+    pass this same canonical timestamp boundary.
+  impact: >-
+    Malformed evidence time can be treated as a real instant at the TradePermission
+    trust boundary. A future permit producer could receive a PERMIT based on
+    timestamps that were never valid calendar observations.
+scope:
+  - apps/cloud/src/tradePermissionEngine.ts
+  - tests/trade-permission-engine.test.js
+  - tests/paper-trade-permission-enforcement.test.js
+  - .aipos/work-orders/WO-CORE-20261228-TRADEPERMISSION-TIMESTAMP-VALIDATION.yaml
+  - .aipos/state.d/current_tradepermission_timestamp_validation_20261228.yaml
+exclusions:
+  - No TradePermission producer, activation, threshold, policy, or permit-lifetime change.
+  - No order, Risk limit, strategy, PAPER runtime, host, database, or release behavior change.
+  - No real account, market data, or holdout access.
+invariants:
+  - Timestamp strings must contain an explicit timezone and a valid Gregorian date/time before Date.parse is used.
+  - Fractional seconds beyond millisecond precision are rejected before Date.parse; one to three fractional digits remain valid.
+  - Existing valid UTC and explicit-offset timestamps preserve their instant and permit result.
+  - The execution boundary still refuses malformed evidence before the Risk gate and leaves account/order state untouched.
+  - Production remains PAPER_ONLY with liveAuthority=NONE, productionMutationAllowed=false, and aiAuthority=ZERO_AUTHORITY.
+acceptance:
+  - Deterministic regressions reject impossible dates in generatedAt, sourceGeneratedAt, and probability.generatedAt.
+  - Deterministic regressions reject more than three fractional-second digits in all three TradePermission timestamps and accept valid millisecond timestamps.
+  - Invalid wall-clock times fail closed; a valid leap-day explicit-offset timestamp remains accepted.
+  - +14:00 and -14:00 are accepted; nonzero minutes at ±14:00 and offsets beyond ±14:00 are rejected.
+  - Focused TradePermission engine and execution-boundary tests pass and targeted strict TypeScript compilation succeeds.
+  - Exact-head CI and independent non-author review are recorded before merge; Audit and Release remain independent.
+safety:
+  mode: PAPER_ONLY
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+verification_commands:
+  - node --test tests/trade-permission-engine.test.js tests/paper-trade-permission-enforcement.test.js
+  - Targeted strict TypeScript compilation for apps/cloud/src/tradePermissionEngine.ts.
+  - node scripts/validate-aipos-yaml.js
+  - node scripts/validate-aipos-drift.js
+  - git diff --check
+local_validation: >-
+  On Node v24.22.3, an isolated source-backed harness used the exact PR engine
+  and test sources, importing the TypeScript source directly, and passed all
+  12 TradePermission engine tests. The standard compiled-dist test command and
+  full repository compile were not run locally. Existing CI results apply to
+  the prior head only; exact-head CI for this repair is pending.
+exact_head_ci: PENDING_AFTER_PATCH
+independent_review: PENDING
+next: >-
+  After this repair is published, verify all mandatory checks on the exact new
+  head and keep PR #3763 Draft and unmerged pending independent review. No
+  permission producer, authority, Risk, gate, host, or release change is authorized by this WO.

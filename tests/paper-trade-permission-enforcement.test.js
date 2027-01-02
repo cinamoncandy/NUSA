@@ -186,6 +186,12 @@ refusedNewOrder("permit lifetime extended by hand (tampered)", auth({ policy: { 
 refusedNewOrder("a PERMIT whose evidence actually fails a gate (fabricated)", auth({}, { edit: (r) => ({ input: { ...r.input, governanceApproved: false }, permit: r.permit }) }), TAMPERED);
 refusedNewOrder("a hand-made permit with all gates passed but different numbers", auth({}, { edit: (r) => ({ input: r.input, permit: { ...r.permit, gates: r.permit.gates.map((g) => ({ ...g, observedValue: 0 })) } }) }), TAMPERED);
 refusedNewOrder("evidence the engine cannot even evaluate (invalid input behind a permit)", auth({}, { edit: (r) => ({ input: { ...r.input, dataQuality: 5 }, permit: r.permit }) }), TAMPERED);
+refusedNewOrder("an impossible generatedAt date behind a permit", auth({}, { edit: (r) => ({ input: { ...r.input, generatedAt: "2026-02-30T00:00:00.000Z" }, permit: r.permit }) }), TAMPERED);
+refusedNewOrder("an impossible sourceGeneratedAt date behind a permit", auth({}, { edit: (r) => ({ input: { ...r.input, sourceGeneratedAt: "2026-02-30T00:00:00.000Z" }, permit: r.permit }) }), TAMPERED);
+refusedNewOrder("an impossible probability generatedAt date behind a permit", auth({}, { edit: (r) => ({ input: { ...r.input, probability: { ...r.input.probability, generatedAt: "2026-02-30T00:00:00.000Z" } }, permit: r.permit }) }), TAMPERED);
+refusedNewOrder("sub-millisecond generatedAt precision behind a permit", auth({}, { edit: (r) => ({ input: { ...r.input, generatedAt: "2026-07-13T05:00:02.1234Z" }, permit: r.permit }) }), TAMPERED);
+refusedNewOrder("sub-millisecond sourceGeneratedAt precision behind a permit", auth({}, { edit: (r) => ({ input: { ...r.input, sourceGeneratedAt: "2026-07-13T05:00:02.1234Z" }, permit: r.permit }) }), TAMPERED);
+refusedNewOrder("sub-millisecond probability generatedAt precision behind a permit", auth({}, { edit: (r) => ({ input: { ...r.input, probability: { ...r.input.probability, generatedAt: "2026-07-13T05:00:02.1234Z" } }, permit: r.permit }) }), TAMPERED);
 refusedNewOrder("evidence input of another decision", auth({}, { edit: (r) => ({ input: { ...r.input, decisionId: "other" }, permit: r.permit }) }), MISMATCH);
 refusedNewOrder("the durable store says the record is not the latest (replayed or superseded)", auth({}, { isLatest: () => false }), REPLAYED);
 refusedNewOrder("the durable store cannot answer", auth({}, { isLatest: () => { throw new Error("db down"); } }), UNVERIFIABLE);

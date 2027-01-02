@@ -1,0 +1,11 @@
+current_tradepermission_timestamp_validation_20261228:
+  work_order: WO-CORE-20261228-TRADEPERMISSION-TIMESTAMP-VALIDATION
+  status: IN_PROGRESS
+  branch: codex/wo-core-tradepermission-timestamps
+  base_sha: de166a391dc22395c21dfbc93e471ef609fc387b
+  finding: "TradePermission Date.parse normalized impossible calendar dates, collapsed distinct sub-millisecond timestamps, and the previous offset bound admitted ISO-invalid ±15:00 offsets; malformed evidence could pass the canonical timestamp check."
+  local_validation: "Node v24.22.3 source-backed harness used the exact PR engine and test sources; all 12 TradePermission engine tests passed. Standard compiled-dist test command and full repository compile were not run locally."
+  exact_head_ci: PENDING_AFTER_PATCH
+  independent_review: PENDING
+  next: "Verify mandatory checks on the exact new head and keep PR #3763 Draft and unmerged pending independent review. Preserve no-producer and fail-closed defaults."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

@@ -83,7 +83,29 @@ export interface TradePermissionResult {
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
+const ISO_TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/i;
+
 const parseTime = (value: string, label: string): number => {
+  const parts = typeof value === "string" ? ISO_TIMESTAMP.exec(value) : null;
+  if (parts == null) throw new Error(`${label} must be a valid ISO timestamp`);
+  const year = Number(parts[1]);
+  const month = Number(parts[2]);
+  const day = Number(parts[3]);
+  const hour = Number(parts[4]);
+  const minute = Number(parts[5]);
+  const second = Number(parts[6]);
+  const zone = parts[8];
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (month < 1 || month > 12 || day < 1 || day > (daysInMonth[month - 1] ?? 0) ||
+      hour > 23 || minute > 59 || second > 59) {
+    throw new Error(`${label} must be a valid ISO timestamp`);
+  }
+  if (zone.toUpperCase() !== "Z") {
+    const offsetHour = Number(zone.slice(1, 3));
+    const offsetMinute = Number(zone.slice(4, 6));
+    if (zone === "-00:00" || offsetHour > 14 || offsetMinute > 59 || (offsetHour === 14 && offsetMinute !== 0)) throw new Error(`${label} must be a valid ISO timestamp`);
+  }
   const timestamp = Date.parse(value);
   if (!Number.isFinite(timestamp)) throw new Error(`${label} must be a valid ISO timestamp`);
   return timestamp;

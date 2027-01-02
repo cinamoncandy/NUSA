@@ -108,6 +108,95 @@ test("rejects stale data and excessive model disagreement", () => {
   assert.ok(result.failedGates.includes("MODEL_AGREEMENT"));
 });
 
+test("rejects impossible calendar dates in decision, source and probability timestamps", () => {
+  const validTimes = {
+    generatedAt: "2026-03-02T05:00:02.000Z",
+    sourceGeneratedAt: "2026-03-02T05:00:01.000Z",
+    probability: { ...probability, generatedAt: "2026-03-02T05:00:00.000Z" }
+  };
+  for (const [field, value] of [
+    ["generatedAt", "2026-02-30T05:00:02.000Z"],
+    ["sourceGeneratedAt", "2026-02-29T05:00:01.000Z"],
+    ["probability.generatedAt", "2026-04-31T05:00:00.000Z"]
+  ]) {
+    const changed = field === "probability.generatedAt"
+      ? { ...input, ...validTimes, probability: { ...validTimes.probability, generatedAt: value } }
+      : { ...input, ...validTimes, [field]: value };
+    assert.throws(() => evaluateTradePermission(changed, policy), /valid ISO timestamp/, field);
+  }
+});
+
+test("rejects sub-millisecond timestamp precision that Date.parse truncates", () => {
+  const generatedAt = "2026-07-13T05:00:02.1234Z";
+  const laterSourceAt = "2026-07-13T05:00:02.1239Z";
+  assert.equal(Date.parse(generatedAt), Date.parse(laterSourceAt), "Date.parse collapses distinct sub-millisecond instants");
+
+  const validTimes = {
+    generatedAt: "2026-07-13T05:00:02.123Z",
+    sourceGeneratedAt: "2026-07-13T05:00:02.120Z",
+    probability: { ...probability, generatedAt: "2026-07-13T05:00:02.100Z" }
+  };
+  for (const [field, value] of [
+    ["generatedAt", generatedAt],
+    ["sourceGeneratedAt", laterSourceAt],
+    ["probability.generatedAt", generatedAt]
+  ]) {
+    const changed = field === "probability.generatedAt"
+      ? { ...input, ...validTimes, probability: { ...validTimes.probability, generatedAt: value } }
+      : { ...input, ...validTimes, [field]: value };
+    assert.throws(() => evaluateTradePermission(changed, policy), /valid ISO timestamp/, field);
+  }
+
+  const collapsedFutureSource = {
+    ...input,
+    generatedAt,
+    sourceGeneratedAt: laterSourceAt,
+    probability: { ...probability, generatedAt: "2026-07-13T05:00:02.123Z" }
+  };
+  assert.throws(() => evaluateTradePermission(collapsedFutureSource, policy), /valid ISO timestamp/);
+  assert.equal(evaluateTradePermission({ ...input, ...validTimes }, policy).decision, "PERMIT");
+});
+
+test("rejects out-of-range wall-clock and unusable UTC-offset components", () => {
+  for (const generatedAt of [
+    "2026-03-02T24:00:00.000Z",
+    "2026-03-02T05:00:02.000+14:01",
+    "2026-03-02T05:00:02.000-14:01",
+    "2026-03-02T05:00:02.000+15:00",
+    "2026-03-02T05:00:02.000-15:00",
+    "2026-03-02T05:00:02.000+24:00",
+    "2026-03-02T05:00:02.000-00:00"
+  ]) {
+    assert.throws(() => evaluateTradePermission({ ...input, generatedAt }, policy), /valid ISO timestamp/, generatedAt);
+  }
+});
+
+test("accepts the maximum ISO UTC offsets with minute precision", () => {
+  for (const offset of ["+14:00", "-14:00"]) {
+    const result = evaluateTradePermission({
+      ...input,
+      generatedAt: `2026-07-13T05:00:02.000${offset}`,
+      sourceGeneratedAt: `2026-07-13T05:00:01.000${offset}`,
+      probability: { ...probability, generatedAt: `2026-07-13T05:00:00.000${offset}` }
+    }, policy);
+    assert.equal(result.decision, "PERMIT", offset);
+    assert.equal(result.expiresAt, offset === "+14:00"
+      ? "2026-07-12T15:00:32.000Z"
+      : "2026-07-13T19:00:32.000Z");
+  }
+});
+
+test("accepts valid leap-day ISO timestamps with an explicit UTC offset", () => {
+  const result = evaluateTradePermission({
+    ...input,
+    generatedAt: "2028-02-29T14:00:02.000+09:00",
+    sourceGeneratedAt: "2028-02-29T14:00:01.000+09:00",
+    probability: { ...probability, generatedAt: "2028-02-29T14:00:00.000+09:00" }
+  }, policy);
+  assert.equal(result.decision, "PERMIT");
+  assert.equal(result.expiresAt, "2028-02-29T05:00:32.000Z");
+});
+
 test("rejects mismatched probability market", () => {
   assert.throws(() => evaluateTradePermission({
     ...input,
