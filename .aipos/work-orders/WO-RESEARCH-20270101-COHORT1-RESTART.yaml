@@ -16,6 +16,7 @@ change:
   - "scripts/offline-cohort1-evalue-power.js (new): synthetic pass rates of the registered test."
   - "tests/alpha-lab-cohort1-continuity-retry.test.js: its sleep stub is a shell function now, as the file stub did not work on Windows."
   - "tests/alpha-lab-cohort1-restart.test.js (new): runs the real step scripts with stubs and invented prices."
+  - "docs/operations/market-structure-enable-guide.md: a pointer to the owner decision of 2027-01-02."
 not_changed:
   - "scripts/alpha-lab/cohort1.js, the registration, the universe, thresholds, costs, the receipt check, permissions, triggers, action pins, host, limits, capital. No receipt is created, no workflow was started, no price of the 56 markets was read."
 safety:
@@ -26,6 +27,7 @@ safety:
   realTransferAuthority: false
   aiAuthority: ZERO_AUTHORITY
 authority_impact: none
+owner_decision: "2027-01-02 KST, all five questions of section 4 as recommended: the restart is allowed (this lifts the decision of 2026-12-17 for cohort 1 only), cohort 1 is the next direction, the three further departures from the registration are allowed, the recorder may read the daily candles that V2 and RET48 keep unread, and the owner creates the receipt personally on GitHub. Agents do not create it."
 deadline: "2027-01-10: the last safe scheduled run before KRW-WAVES stops trading (2027-01-11 15:00 KST)."
 validation:
   - "node --test tests/alpha-lab-cohort1*.test.js tests/alpha-lab-status-publisher-workflow.test.js; pnpm run preflight; tsc; type-safety audit."
