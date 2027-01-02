@@ -1,0 +1,35 @@
+id: WO-EXEC-20270102-SPOT-LOSS-LEFT
+title: "What the spot account may still lose today, from the position ledger and the prices of now"
+status: IN_PROGRESS
+priority: P1
+owner: nusa-development
+base_branch: main
+base_sha: 54b6a798e4537cbd8006766c87025570739c4774
+depends_on: WO-EXEC-20270102-SPOT-RECOVERY (branch claude/spot-recovery at baaf0067), which depends on PR 3784
+authority_impact: none
+owner_approval: "2027-01-02 22:26 KST: OWNER direction: orders and fills, agreement of balances and ledger, risk, recovery and checks of the venue connection come first. Loss limits, live activation and real orders stay with the OWNER."
+scope:
+  - apps/execution/src/spot-loss-left.ts
+  - apps/execution/src/index.ts (one export)
+  - tests/spot-loss-left.test.js
+  - tests/helpers/spot-invented-account.js (a round can take its loss limit from the books)
+exclusions:
+  - No limit is chosen and none has a default. No rule on losses in a row, on drawdown or on a halt; those of the risk gateway are not touched and not replaced.
+  - No caller in a running program, no change to a CORE file.
+why: "planSpotSignals needs lossLeftRaw, what the account may lose from now on. Nothing in the spot path made it: the PAPER gateway keeps its own sum inside, in floating point and of sales only. Of sales only it is too much: the round takes off what a holding can lose from the price of now to its stop, and what it has lost from its buy to now was counted nowhere."
+rules:
+  - "left = limit + result of the sales of the Korean day - what the holdings are below what was paid for them. Not below 0 and not above the limit: a gain makes up for a loss of the same day, as in the PAPER gateway, and raises nothing."
+  - "A holding that is above its cost makes up for nothing. An older holding counts with all it has lost since it was bought, so that neither midnight nor its sale changes the sum. This is the careful choice; the OWNER or CORE may define the day otherwise."
+  - "An entry has the time at which its order was made. Of sales made shortly before midnight (fillWithinMs, given by the caller) the losses count for the new day too."
+  - "Not known is not 0 and not the limit: an open order, an execution that is not booked or has no fee, a ledger that cannot be or differs from the holdings, no bid. The caller then gives the round 0n: no buy, every sale goes."
+  - "It never throws, because the stops of the same round must not wait for it."
+verification:
+  - "tests/spot-loss-left.test.js, 7 tests: by hand, midnight, 24 unknown or broken inputs, 300 random ledgers against the arithmetic of the existing ledger"
+  - "Invented days through the whole path, with falling prices, two strategies and two markets and a limit of 2,000 KRW: in 270 worlds of 73 hours no day lost more; the worst lost 1,996 KRW. With the sales of the day alone the same worlds break the limit"
+  - "63 deliberate faults in the compiled module; the 4 left add or take off 0"
+  - full tsc, type-safety audit, preflight
+known_limits:
+  - "The limit holds when a sale brings at least the stop less the slippage that the round was told. A fall through the stop loses more; lossAtGapRaw of the size says how much."
+  - "Coins that belong to no strategy have no known cost. The round counts all they are worth as risk, and what they have lost already is not in the sum."
+  - "A market in which an order is open makes the loss unknown for all markets. planSpotSignals buys nothing then anyway."
+independent_review: "None yet."

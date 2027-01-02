@@ -96,9 +96,10 @@ class Account {
     if (again) { const before = JSON.stringify([...this.memory], big), same = await this.settle(false); assert.deepEqual(same.holdings, read.holdings); assert.deepEqual(same.bookings, []); assert.equal(JSON.stringify([...this.memory], big), before, "the same facts twice change nothing"); }
     return read;
   }
-  async round(answers, { die = null, cash, limits = {} } = {}) {
+  async round(answers, { die = null, cash, limits = {}, dayLimitRaw = null } = {}) {
     const nowMs = this.venue.now, read = await this.settle(), held = (id, m) => read.holdings.find((h) => h.strategyId === id && h.market === m)?.heldRaw ?? 0n, account = x.upbitAccountFacts(this.venue.accounts(), read.inFlight); assert.deepEqual(account.lockedElsewhere, []);
-    const r = x.planSpotSignals({ nowMs, maxQuoteAgeMs: 5_000, exitLeadMs: 0, freeCashRaw: cash ?? account.freeCashRaw, maxExposureRaw: krw(2_000_000), lossLeftRaw: krw(5_000_000), maxSlippageBps: 0n, exitSlippageBps: 100n, gapBps: 1_000n, maxDepthShareBps: 5_000n, toleranceRaw: 0n, maxOrders: 10,
+    const loss = this.loss = dayLimitRaw === null ? null : this.lossLeft(dayLimitRaw);
+    const r = x.planSpotSignals({ nowMs, maxQuoteAgeMs: 5_000, exitLeadMs: 0, freeCashRaw: cash ?? account.freeCashRaw, maxExposureRaw: krw(2_000_000), lossLeftRaw: loss === null ? krw(5_000_000) : loss.leftRaw ?? 0n, maxSlippageBps: 0n, exitSlippageBps: 100n, gapBps: 1_000n, maxDepthShareBps: 5_000n, toleranceRaw: 0n, maxOrders: 10,
       strategies: this.ids.map((strategyId) => ({ strategyId, sellsBySignal: true, maxAnswerAgeMs: 2 * MIN, maxEntryDelayMs: 3 * MIN, horizonMs: HOUR, maxOrderRaw: krw(100_000), maxLossRaw: krw(5_000), ...limits, parts: this.markets.map((market) => { const { opened, lastEntrySignalAtMs } = this.kept(strategyId, market); return { market, heldRaw: held(strategyId, market), opened, lastEntrySignalAtMs, signal: answers(strategyId, market, held(strategyId, market), opened) }; }) })),
       markets: this.markets.map((m) => facts(this.venue, m, { positionRaw: account.positions.find((p) => p.market === m)?.positionRaw ?? 0n, orderInFlight: read.inFlight.includes(m) })) });
     const planned = x.spotExecutionIntents(r, nowMs); for (const p of r.parts) this.memory.set(`${p.strategyId} ${p.market}`, x.rememberSpotRound(this.kept(p.strategyId, p.market), p, planned.some(({ intent }) => intent.side === "BUY" && intent.strategyId === p.strategyId && intent.market === p.market)));
@@ -106,6 +107,8 @@ class Account {
     const records = []; for (const { intent } of planned) { let e = await this.service.createIntent(intent); this.known.push(e.executionId); this.made(e.executionId); if (die !== "made") { await this.service.approveRisk(e.executionId, "synthetic"); await this.service.queue(e.executionId); e = await this.service.submit(e.executionId); } records.push(e); }
     return { r, planned, read, records };
   }
+  /** What may still be lost today, from the same books and the same prices as the round. */
+  lossLeft(dayLimitRaw, read = this.seen(), more = {}) { return x.spotLossLeft({ accountId: "w", entries: this.entries.list(), read, bids: this.markets.map((market) => ({ market, bidRaw: krw(this.venue.price.get(market)) })), nowMs: this.venue.now, dayLimitRaw, fillWithinMs: MIN, ...more }); }
   /** Every coin belongs to a strategy, and every KRW is in the account, in a result or still paid in. Rounding costs at most two units a booking. */
   check(start) {
     const read = this.seen(); for (const m of this.markets) assert.equal(total(read.holdings.filter((h) => h.market === m).map((h) => h.heldRaw)), this.venue.coins.get(m) ?? 0n);
