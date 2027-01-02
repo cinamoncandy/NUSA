@@ -2,7 +2,8 @@
  * Can this decision be sent to a KRW spot market as an order, and can the position it opens be sold again?
  *
  * Pure and without authority: it reads no clock, calls no network, places nothing and approves nothing. It only blocks, or shapes an order that the
- * venue's published rules accept. Risk, TradePermission and the execution boundary still decide on their own. Anything unknown or stale blocks.
+ * venue's published rules accept. Risk, TradePermission and the execution boundary still decide on their own. Anything unknown or stale blocks,
+ * but a market sell does not ask for a tick, a warning or a caution.
  *
  * Every price, quantity and KRW amount is a bigint scaled by SPOT_SCALE (1e-8), so no rounding happens in floating point.
  */

@@ -9,7 +9,7 @@ import type { SpotExitDecision } from "./spot-exit-decision";
  * of a holding, and a market gets at most one order a round, made from the part of whoever has to act: what must be sold first, then a cut, then one buy.
  * Nothing is netted and no part is ever sold for another strategy.
  *
- * Pure and without authority. Which strategy comes first, every target, stop and limit is the caller's; none has a default. planSpotRebalance makes the orders.
+ * Pure and without authority. Priority, targets, stops and limits are the caller's; none has a default. planSpotRebalance makes the orders.
  */
 export interface SpotStrategySlice {
   readonly strategyId: string;
@@ -41,7 +41,7 @@ export interface SpotStrategyMarket {
 }
 
 export interface SpotStrategyInput {
-  /** The time of this round. A context of another time is left over from an earlier round or wrong, and its market counts as one without facts. */
+  /** The time of this round. The market of a context of another time counts as one without facts. */
   readonly nowMs: number;
   /** In order of priority, over all markets. */
   readonly slices: readonly SpotStrategySlice[];
@@ -68,9 +68,9 @@ export interface SpotStrategyPlan {
   /** One for every slice, in the order given. */
   readonly slices: readonly SpotSliceOutcome[];
   readonly plan: SpotRebalancePlan;
-  /** For every leg of the plan the strategies whose parts it is made of, and how much is sold of what has to go as a whole; null for a cut down to a target or a buy. */
+  /** For every leg of the plan the strategies whose parts it is made of, and how much of what has to go is meant to be sold, before the order rounds it down to whole steps; null for a cut down to a target or a buy. */
   readonly legs: readonly { readonly market: string; readonly strategyIds: readonly string[]; readonly saleRaw: bigint | null }[];
-  /** Markets whose holding is not the sum of its parts: position minus parts. Nothing is bought there. */
+  /** Markets whose holding is not the sum of its parts: position minus parts. Nothing is bought there and nothing cut, a target of 0 included; what has to go still goes. */
   readonly differences: readonly { readonly market: string; readonly differenceRaw: bigint }[];
   /** Nothing to send, nothing waiting, nothing blocked, no difference and no order in flight. */
   readonly complete: boolean;
@@ -85,13 +85,14 @@ const fail = (code: string): never => { throw new Error(`SPOT_STRATEGIES_${code}
 /**
  * How much of a sale too large for one order goes first, the better amount before the other. As much as one order takes, but what stays must be worth a tenth more
  * than the smallest order, so that it can still be sold after a small fall. Where the largest order is not much above the smallest that cannot always be had: then
- * equal pieces, if each is worth that much, and otherwise as much as one order takes, which leaves a rest worth less than the smallest order.
+ * equal pieces, if each is worth that much, and otherwise as much as one order takes, which leaves a rest worth less than the smallest order. All in whole steps.
  */
 function piecesOf(saleRaw: bigint, { rules, quote }: SpotContext): readonly bigint[] {
-  const mostRaw = (rules.maxTotalRaw * SPOT_SCALE) / quote.bidRaw, safeRaw = (rules.minTotalRaw * 11n * SPOT_SCALE + 10n * quote.bidRaw - 1n) / (10n * quote.bidRaw);
+  const step = rules.quantityStepRaw!, whole = (raw: bigint): bigint => raw - (raw % step), up = (a: bigint, b: bigint): bigint => whole((a + b - 1n) / b + step - 1n);
+  const allRaw = whole(saleRaw), mostRaw = whole((rules.maxTotalRaw * SPOT_SCALE) / quote.bidRaw), safeRaw = up(rules.minTotalRaw * 11n * SPOT_SCALE, 10n * quote.bidRaw);
   if (mostRaw === 0n) return [];
-  const count = (saleRaw + mostRaw - 1n) / mostRaw, evenRaw = (saleRaw + count - 1n) / count, allButRaw = saleRaw - safeRaw;
-  return mostRaw >= 2n * safeRaw ? [allButRaw < mostRaw ? allButRaw : mostRaw, mostRaw] : evenRaw >= safeRaw ? [evenRaw, mostRaw] : [mostRaw, evenRaw];
+  const count = (allRaw + mostRaw - 1n) / mostRaw, evenRaw = up(allRaw, count), allButRaw = allRaw - safeRaw;
+  return mostRaw >= 2n * safeRaw ? [allButRaw < mostRaw ? allButRaw : mostRaw, mostRaw] : whole(allRaw / count) >= safeRaw ? [evenRaw, mostRaw] : [mostRaw, evenRaw];
 }
 
 export function planSpotStrategies(input: SpotStrategyInput): SpotStrategyPlan {
@@ -102,8 +103,8 @@ export function planSpotStrategies(input: SpotStrategyInput): SpotStrategyPlan {
   if (new Set(input.slices.map((s) => JSON.stringify([s.strategyId, s.market]))).size !== input.slices.length) fail("SLICE_REPEATED");
   if (input.slices.some((s) => !input.markets.some((m) => m.market === s.market))) fail("MARKET_MISSING");
 
-  // A strategy that answers nonsense is not understood; that is its own trouble and must not hold back the stops of the others. Nor must a market without facts,
-  // or a value that only a buy or a cut needs. Everything stops, with an error, only when who holds what, the time or the number of orders is not known.
+  // A strategy that answers nonsense must not hold back the stops of the others. Nor must a market without facts, or a value that only a buy or a cut needs.
+  // Everything stops, with an error, only when who holds what, the time or the number of orders is not known.
   const freeCashRaw = nonNegative(input.freeCashRaw) ? input.freeCashRaw : 0n, slippageKnown = nonNegative(input.maxSlippageBps), maxSlippageBps = slippageKnown ? input.maxSlippageBps : 0n;
   const toleranceKnown = nonNegative(input.toleranceRaw), toleranceRaw = toleranceKnown ? input.toleranceRaw : 0n; let inFlight = false;
   const answer = (index: number): SpotExitDecision["action"] => { const { exit, heldRaw } = input.slices[index]!; return object(exit) && (["HOLD", "EXIT"].includes(exit.action) || (exit.action === "FLAT" && heldRaw === 0n)) ? exit.action : "UNKNOWN"; };
@@ -151,9 +152,10 @@ export function planSpotStrategies(input: SpotStrategyInput): SpotStrategyPlan {
     const wish = (i: number): { readonly i: number; readonly leg: SpotTargetLeg; readonly result: SpotLegOutcome } => {
       const leg = legOf(i), result = probe(leg);
       if (result.status !== "BLOCKED" || result.side !== "SELL" || result.reason !== "ABOVE_MAXIMUM_TOTAL") return { i, leg, result };
-      const bidRaw = context!.quote.bidRaw;
+      // The planner rounds down to whole steps. Almost a step on top keeps it this piece also where one unit of KRW is many units of the coin.
+      const bidRaw = context!.quote.bidRaw, moreRaw = context!.rules.quantityStepRaw! - 1n;
       for (const pieceRaw of piecesOf(leg.positionRaw - (leg.targetRaw * SPOT_SCALE) / bidRaw, context!)) {
-        const first = leg.targetRaw === 0n ? { ...leg, positionRaw: pieceRaw } : { ...leg, targetRaw: ((leg.positionRaw - pieceRaw) * bidRaw + SPOT_SCALE - 1n) / SPOT_SCALE }, part = probe(first);
+        const first = leg.targetRaw === 0n ? { ...leg, positionRaw: pieceRaw } : { ...leg, targetRaw: ((leg.positionRaw - pieceRaw - moreRaw) * bidRaw + SPOT_SCALE - 1n) / SPOT_SCALE }, part = probe(first);
         if (part.status === "ORDER") return { i, leg: first, result: part };
       }
       return { i, leg, result };
@@ -174,7 +176,7 @@ export function planSpotStrategies(input: SpotStrategyInput): SpotStrategyPlan {
     }
   }
 
-  // What must be sold comes before every cut, so a small number of orders cannot be used up by cuts. After that the priority of the strategies counts.
+  // What must be sold comes before every cut. After that the priority of the strategies counts.
   chosen.sort((a, b) => a.rank - b.rank || a.parts[0]! - b.parts[0]!);
   chosen.forEach(({ parts }, leg) => { for (const i of parts) put(i, { status: "PLANNED", leg }); });
   const plan = planSpotRebalance({ freeCashRaw, legs: chosen.map((c) => c.leg), toleranceRaw, maxSlippageBps, maxOrders: input.maxOrders });
