@@ -3,7 +3,7 @@ current_spot_strategy_orders_20270102:
   status: READY_FOR_REVIEW
   base_sha: 54b6a798e4537cbd8006766c87025570739c4774
   branch: claude/spot-entry-size
-  finding: "Nothing turned loss limits and a stop into an amount, a reached stop into a sale, or several strategies in one market into orders that hide no stop. The first independent review (65563ea6) failed it: some sales that had to go were never sent."
-  validation: "Every finding reproduced, fixed and tested; the scripts of the review run clean on the new code. Full tsc, type-safety and preflight pass. Exact-head CI and the second independent review pending."
-  next: "Second independent review, approval of a second account and a separate yes of the owner, then CORE decides the call site (issue 3772)."
+  finding: "Nothing turned loss limits and a stop into an amount, a reached stop into a sale, or several strategies in one market into orders that hide no stop. Two independent reviews (65563ea6, a8cdfb32) failed it: some sales that had to go were not sent, halved without need, or could be sent twice."
+  validation: "Every finding reproduced, fixed and tested; the scripts of both reviews run clean on the new code. Full tsc, type-safety and preflight pass. The new head has not been reviewed."
+  next: "An independent review of the new head, if the owner allows a third one; approval of a second account and a separate yes of the owner, then CORE decides the call site (issue 3772)."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

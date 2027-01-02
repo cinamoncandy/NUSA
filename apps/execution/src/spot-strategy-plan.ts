@@ -29,7 +29,10 @@ export interface SpotStrategyMarket {
   readonly market: string;
   /** What the account holds, as the venue says. */
   readonly positionRaw: bigint;
-  /** Whether an order is open or its result unknown. null when that is not known, which counts as true. */
+  /**
+   * True while an order is open, its result is unknown, or any of its fills is not yet in `heldRaw` of the slices: a stop that was filled and is not in the books
+   * would be sold a second time, out of coins that nobody claims or that another strategy just bought. null when that is not known, which counts as true.
+   */
   readonly orderInFlight: boolean | null;
   /** The value all strategies together may hold here after a buy. Unknown counts as 0. */
   readonly maxHoldingRaw: bigint;
@@ -80,12 +83,15 @@ const sum = (values: readonly bigint[]): bigint => values.reduce((a, b) => a + b
 const fail = (code: string): never => { throw new Error(`SPOT_STRATEGIES_${code}`); };
 
 /**
- * How much of a sale too large for one order may go first, the better amount before the other. The last two pieces are made equal: a small rest could become too
- * small to be sold as the price falls. When half is too small to be sold itself, as much as one order takes goes, and a rest that cannot be sold is left.
+ * How much of a sale too large for one order goes first, the better amount before the other. As much as one order takes, but what stays must be worth a tenth more
+ * than the smallest order, so that it can still be sold after a small fall. Where the largest order is not much above the smallest that cannot always be had: then
+ * equal pieces, if each is worth that much, and otherwise as much as one order takes, which leaves a rest worth less than the smallest order.
  */
 function piecesOf(saleRaw: bigint, { rules, quote }: SpotContext): readonly bigint[] {
-  const mostRaw = (rules.maxTotalRaw * SPOT_SCALE) / quote.bidRaw;
-  return saleRaw > 2n * mostRaw ? [mostRaw] : [(saleRaw + 1n) / 2n, mostRaw];
+  const mostRaw = (rules.maxTotalRaw * SPOT_SCALE) / quote.bidRaw, safeRaw = (rules.minTotalRaw * 11n * SPOT_SCALE + 10n * quote.bidRaw - 1n) / (10n * quote.bidRaw);
+  if (mostRaw === 0n) return [];
+  const count = (saleRaw + mostRaw - 1n) / mostRaw, evenRaw = (saleRaw + count - 1n) / count, allButRaw = saleRaw - safeRaw;
+  return mostRaw >= 2n * safeRaw ? [allButRaw < mostRaw ? allButRaw : mostRaw, mostRaw] : evenRaw >= safeRaw ? [evenRaw, mostRaw] : [mostRaw, evenRaw];
 }
 
 export function planSpotStrategies(input: SpotStrategyInput): SpotStrategyPlan {
@@ -124,8 +130,7 @@ export function planSpotStrategies(input: SpotStrategyInput): SpotStrategyPlan {
     let taken: Waiting | null = null, noBuy: Blocked | null = differenceRaw !== 0n ? "PARTS_DIFFER" : unknown.length > 0 ? "EXIT_UNKNOWN" : slippageKnown ? null : "INVALID_INPUT";
     const take = (rank: number, parts: readonly number[], leg: SpotTargetLeg, others: Waiting): void => { taken = others; chosen.push({ rank, parts, leg }); };
 
-    // Everything that has to go is one sale. When less is held than the parts say, what the parts that stay claim is not touched: a sale already filled but not yet
-    // booked must not take theirs. Between parts that all have to go it does not matter whose coins are left.
+    // Everything that has to go is one sale. When less is held than the parts say, what the parts that stay claim is not touched. Between parts that all have to go it does not matter whose coins are left.
     if (selling.length > 0) {
       const wantedRaw = sum(selling.map(held)), leftRaw = positionRaw - sum(rest.map(held)), saleRaw = wantedRaw < leftRaw ? wantedRaw : leftRaw;
       const sale = (quantityRaw: bigint): SpotTargetLeg => ({ market, targetRaw: 0n, positionRaw: quantityRaw, stopPriceRaw: null, latestExitAtMs: 0, context });

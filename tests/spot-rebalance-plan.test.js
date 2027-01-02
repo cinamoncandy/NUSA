@@ -56,6 +56,12 @@ test("priority is kept when the cash or the number of orders runs out", () => {
   assert.equal(plan(legs, 100_000, { maxOrders: 0 }).orders.length, 0);
 });
 
+test("without a known tick a holding on its target is on target, a sale goes, and a buy is blocked with its money kept back", () => {
+  const leg = (market, targetRaw, held, rules = {}) => { const c = context(market, 1_000); return { market, targetRaw: krw(targetRaw), positionRaw: raw(held), stopPriceRaw: raw(900), latestExitAtMs: NOW + DAY, context: { ...c, rules: { ...c.rules, ...rules } } }; }, run = (...legs) => x.planSpotRebalance({ freeCashRaw: krw(150_000), legs, toleranceRaw: krw(1_000), maxSlippageBps: 0n, maxOrders: 9 }), says = (r) => r.legs.map((l) => [l.status, l.side, l.reason].filter(Boolean).join(" ")), no = { tickBands: null };
+  const on = run(leg("KRW-AAA", 100_000, 100, no)); assert.deepEqual([says(on), on.complete], [["ON_TARGET"], true]); assert.deepEqual(says(run(leg("KRW-AAA", 50_000, 100, no))), ["ORDER SELL"]);
+  assert.deepEqual(says(run(leg("KRW-AAA", 100_000, 0, no), leg("KRW-BBB", 90_000, 0))), ["BLOCKED BUY INVALID_INPUT", "WAITING BUY FREE_CASH"]); assert.deepEqual(says(run(leg("KRW-AAA", 100_000, 100, no), leg("KRW-BBB", 90_000, 0))), ["ON_TARGET", "ORDER BUY"], "nothing has to be kept back for a holding that is there");
+});
+
 test("small differences are left alone, and nothing to do is complete", () => {
   const p = plan([leg("KRW-A", 100, 20_000, 209), leg("KRW-B", 100, 20_000, 191), leg("KRW-C", 100, 0)], 0); assert.deepEqual(short(p), ["KRW-A ON_TARGET", "KRW-B ON_TARGET", "KRW-C ON_TARGET"]); assert.equal(p.complete, true);
   assert.deepEqual(short(plan([leg("KRW-A", 100, 20_000, 260)], 0)), ["KRW-A ORDER SELL"]); assert.equal(plan([leg("KRW-A", 100, 0, 51)], 0, { toleranceRaw: krw(10_000) }).orders.length, 1, "selling everything ignores the tolerance");

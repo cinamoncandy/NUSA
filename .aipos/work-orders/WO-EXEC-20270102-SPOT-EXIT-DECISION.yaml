@@ -16,7 +16,7 @@ exclusions:
   - No caller, no wiring, no stop, holding time or lead time chosen. No order is built here.
   - No change to Risk, TradePermission, the execution boundary. Files of PR 3779 are changed in this pull request by WO-EXEC-20270102-SPOT-STRATEGY-PLAN, not by this work order.
 why: "The order check, the planner and the size all assume that a stop is carried out, but nothing turned a reached stop or an ended holding time into a target of 0."
-change: "decideSpotExit answers FLAT, HOLD, EXIT with a reason, or UNKNOWN with a reason. One certain reason to sell is enough, whatever else is missing. What the stop says is certain when a quote with both sides, seen while the position was held, has its bid at or below it. Without one, anything that could not be checked gives UNKNOWN, never HOLD. A sell once begun goes on until nothing is held, also when the price comes back after a part fill. A stop seen as reached stays reached when the quote gets old."
+change: "decideSpotExit answers FLAT, HOLD, EXIT with a reason, or UNKNOWN with a reason. One certain reason to sell is enough, whatever else is missing; without one, anything that could not be checked gives UNKNOWN, never HOLD. A sell once begun goes on until nothing is held, also when the price comes back after a part fill."
 verification:
   - "tests/spot-exit-decision.test.js, 7 tests: every edge, missing and old quotes, broken input in every place, and 400 invented runs from signal over size, plan, part fills and lost quotes to the sale"
   - "89 deliberate faults in the compiled module: 88 caught, the one left changes no result"
@@ -24,9 +24,8 @@ verification:
 known_limits:
   - "The caller has to keep the reason of an EXIT until nothing is held, and to ask again every round. Forgetting it lets a half sold position be held again when the price comes back."
   - "EXIT is a decision, not a sale. On a missing or old quote the order check still refuses to send. Whether a stop may be sent without a fresh quote is an open owner decision."
-  - "A part fill of a sell can leave a rest below the smallest order. It stays EXIT and the plan reports BELOW_MINIMUM_TOTAL; a person has to deal with it."
   - "A stop reached and left again between two quotes is not seen."
-  - "Of the recorded strategies only OFT states a stop, and OFT failed its test. Its tested stop looks at the close of a completed minute; this function looks at any bid. Used unchanged for OFT it would be another rule than the one that was tested."
-independent_review: "2027-01-02, head 65563ea6: FAIL. A broken age limit or time of opening hid a stop that the quote showed (F4). Fixed: the stop is looked at first, and a quote from now needs no time of opening."
+  - "The tested stop of OFT looks at the close of a completed minute; this function looks at any bid. Used for OFT it would be another rule than the one that was tested, and that one failed."
+independent_review: "2027-01-02, head 65563ea6: FAIL. A broken age limit or time of opening hid a stop that the quote showed (F4). Fixed: the stop is looked at first, and a quote from now needs no time of opening. Head a8cdfb32: FAIL for the plan, nothing found here."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function."
-next: "PR 3784 is open as a Draft. One more independent review on the new head, which the owner allowed on 2027-01-02, then the approval of a second account and a separate yes of the owner. CORE decides the call site (issue 3772)."
+next: "See WO-EXEC-20270102-SPOT-STRATEGY-PLAN."
