@@ -1,0 +1,16 @@
+current_live_usd_cent_validation_20270102:
+  work_order: WO-CORE-20270102-LIVE-USD-CENT-VALIDATION
+  status: DRAFT_PR_CI_RECHECK_REQUIRED_INDEPENDENT_REVIEW_PENDING
+  branch: WO-CORE-20270102-LIVE-USD-CENT-VALIDATION
+  issue: 3772
+  base_sha: 5befcf3125d6a140483bd937f4c632198aaac3d9
+  implementation_head: 9fdc7d604e9db300fbcaa8f7b08bec3327e399a9
+  pull_request: 3783
+  pull_request_state: OPEN_DRAFT
+  objective: "Correct exact-cent validation false rejects in the dormant fail-closed live transport request boundary."
+  authority_impact: execution-request-validation-only
+  local_validation: "PASS: 5/5 focused tests, 100,000/100,000 exact-cent grid, strict targeted TypeScript, all direct preflight components, safety/AIPOS checks, and diff check. `pnpm run preflight` itself could not start because pnpm attempted dependency installation and could not create its default home; no install or network dependency mutation was attempted."
+  exact_head_ci: PRIOR_HEAD_FAILED_PORTABILITY_FIXED_POST_FIX_HEAD_PENDING
+  independent_review: OWNER_DESIGNATED_NON_AUTHOR_REVIEW_REQUIRED
+  next: "Verify CI against PR #3783's head after the portability wording fix; keep Draft until it passes and an independent non-author validator is assigned and reviews it. Preserve request schema, default no-op transport, and authority gates."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

@@ -19,13 +19,18 @@ export class FailClosedLiveBrokerTransportAdapter implements LiveBrokerTransport
   }
 }
 
+function isPositiveExactCentAmount(value: number): boolean {
+  if (!Number.isFinite(value) || value <= 0) return false;
+  const cents = Math.round(value * 100);
+  return Number.isSafeInteger(cents) && cents > 0 && cents / 100 === value;
+}
+
 export function validateLiveTransportRequest(request: LiveTransportRequest): boolean {
   return (
     typeof request.ownerPrincipalId === "string" && request.ownerPrincipalId.length > 0 &&
     typeof request.market === "string" && request.market.length > 0 &&
     (request.side === "BUY" || request.side === "SELL") &&
-    Number.isFinite(request.requestedNotionalUsd) && request.requestedNotionalUsd > 0 &&
-    Number.isSafeInteger(request.requestedNotionalUsd * 100) &&
+    isPositiveExactCentAmount(request.requestedNotionalUsd) &&
     /^[a-f0-9]{64}$/.test(request.authorizationFingerprintSha256)
   );
 }
