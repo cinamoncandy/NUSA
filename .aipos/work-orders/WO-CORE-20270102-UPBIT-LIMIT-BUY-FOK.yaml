@@ -1,5 +1,5 @@
 id: WO-CORE-20270102-UPBIT-LIMIT-BUY-FOK
-title: Prevent partial Upbit limit buys from leaving below-minimum residual positions
+title: Prevent untradeable partial Upbit limit buys and close venue-canceled orders
 status: IN_PROGRESS
 priority: P1
 owner: nusa-development
@@ -16,13 +16,21 @@ owner_authorization: >-
   residual and recommends all-or-nothing small entries. No numeric size threshold
   is defined, so this bounded implementation applies FOK to every LIMIT BUY in
   the existing dormant Upbit adapter; it does not register or activate that adapter.
+  OWNER's 2027-01-02 follow-up on #3772 item 36 reports that Upbit's terminal
+  `cancel` result after an accepted FOK order is rejected by the execution
+  transition table and asks for the recovery fix alongside #3787.
 objective: >-
   Prevent a partially filled Upbit limit-buy entry from creating an untradeable
   below-minimum residual by mapping limit BUY requests to the venue-supported
-  fill-or-kill time-in-force, with synthetic-only regression coverage.
+  fill-or-kill time-in-force, and ensure an accepted order the venue later
+  reports as canceled becomes terminal in memory and durable recovery without
+  losing any returned fills.
 scope:
   - apps/desktop/src/exchange/upbitExecutionRestClient.ts
+  - apps/execution/src/durable-execution.ts
+  - packages/storage/src/durable-execution.ts
   - tests/upbit-execution-port.test.js
+  - tests/durable-execution-sqlite.test.js
   - .aipos/work-orders/WO-CORE-20270102-UPBIT-LIMIT-BUY-FOK.yaml
   - .aipos/state.d/current_upbit_limit_buy_fok_20270102.yaml
   - .aipos/handoffs/2027-01-02-upbit-limit-buy-fok.md
@@ -37,6 +45,9 @@ exclusions:
 invariants:
   - Every LIMIT BUY request mapped by the dormant adapter carries time_in_force=fok.
   - LIMIT SELL and both MARKET order mappings preserve their current request shape.
+  - A terminal CANCELED snapshot following ACCEPTED is recorded as CANCELED and is not resubmitted.
+  - Fills returned with a terminal cancel snapshot remain in the execution fill ledger and filled quantity.
+  - Each storage transition row exactly mirrors the canonical execution transition row.
   - The production/default adapter stays fail-closed and has no write authority.
   - Mutation behavior is exercised only through synthetic test doubles and fake endpoints.
   - No strategy provenance or execution lifecycle semantics are altered.
@@ -51,13 +62,15 @@ safety:
 acceptance:
   - Synthetic execution-port tests prove LIMIT BUY includes FOK in the normalized payload passed to a fake mutation client; the fail-closed production transport does not sign or send a write.
   - A regression proves LIMIT SELL remains unchanged and MARKET order mappings remain unchanged.
-  - Existing Upbit execution-port tests and strict changed-source typecheck pass.
+  - Recovery from an ACCEPTED order whose synthetic Upbit detail is terminal `cancel` returns CANCELED and removes it from the active set in memory and SQLite.
+  - Tests cover FOK limit buy, externally canceled limit sell, unfilled market sell, and market buy canceled after a fill; returned fills remain recorded.
+  - Existing execution/Upbit tests and strict changed-source typecheck pass.
   - Read-only/default production mutation guards continue to pass.
   - AIPOS YAML, drift, cross-AI, provenance, repository portability, and diff checks pass.
   - Exact-head CI passes; PR remains draft pending an independently designated non-author review.
 verification_commands:
-  - "node --test tests/upbit-execution-port.test.js"
-  - "pnpm exec tsc --noEmit --strict --noUnusedLocals --noUnusedParameters --target ES2022 --module NodeNext --moduleResolution NodeNext apps/desktop/src/exchange/upbitExecutionRestClient.ts"
+  - "node --test tests/durable-execution.test.js tests/durable-execution-sqlite.test.js tests/durable-execution-corruption.test.js tests/upbit-execution-port.test.js tests/upbit-execution-rest-branches.test.js tests/live-execution-boundary.test.js"
+  - "pnpm exec tsc --noEmit --strict --noUnusedLocals --noUnusedParameters --target ES2022 --module NodeNext --moduleResolution NodeNext apps/execution/src/durable-execution.ts packages/storage/src/durable-execution.ts apps/desktop/src/exchange/upbitExecutionRestClient.ts"
   - "node scripts/validate-restricted-live-governance.js"
   - "node scripts/validate-aipos-yaml.js"
   - "node scripts/validate-aipos-drift.js"
@@ -65,20 +78,25 @@ verification_commands:
   - "node scripts/validate-aipos-work-order-provenance.js"
   - "node scripts/validate-repository-portability.js"
   - "git diff --check"
-implementation_sha: c4aae624e8bb8d9389f83ddb9a8075f653b4c029
-local_validation_status: LOCAL_VALIDATED_PENDING_CI
+implementation_sha: aa47aaa5605b4ee1e01c8f2e8e531f7c0d7fea98
+local_validation_status: LOCAL_VALIDATED_PENDING_UPDATED_HEAD_CI_AND_INDEPENDENT_REVIEW
 local_validation:
   regression: RED_BEFORE_FIX_MISSING_FOK_GREEN_AFTER_FIX
-  focused_upbit_tests: PASS_19_OF_19
+  focused_upbit_tests: PASS_19_OF_19_ON_PREVIOUS_FOK_IMPLEMENTATION
+  followup_execution_upbit_tests: PASS_42_OF_42
+  cancellation_regression: "RED before fix: replayRecovery returned ACCEPTED for the first synthetic FOK cancel because the transition error was swallowed; GREEN after fix."
   changed_source_typecheck: PASS_STRICT_NO_UNUSED_TYPESCRIPT_5_9_3
   direct_preflight_components: PASS_RUNTIME_PORTABILITY_PLATFORM_INDEPENDENT_ANDROID_RESTRICTED_LIVE_SAFETY_ARCHITECTURE_AI_ZERO_AUTHORITY_AIPOS_YAML_DRIFT_CROSS_AI_PROVENANCE_REPOSITORY_TRUTH
+  followup_typecheck: PASS_STRICT_EXECUTION_STORAGE_AND_UPBIT_SOURCE_TYPESCRIPT_5_9_3
+  full_root_typecheck: "BLOCKED_ENV_MISSING_REACT_AND_ASYNC_STORAGE_TYPES; targeted typecheck passes."
   diff_check: PASS
-  aggregate_pnpm_preflight: PASS_WITH_DEPENDENCY_AUTO_INSTALL_DISABLED
+  aggregate_pnpm_preflight: NOT_RERUN_AFTER_FOLLOWUP
   dependency_note: "No package files changed. Existing TypeScript 5.9.3 from a sibling checkout was used for strict compile; the available js-yaml 4.3.2 is one patch below the lockfile's 4.3.3. pnpm auto-install was disabled only to run the repository's unchanged preflight scripts against these existing modules; exact-lockfile CI remains pending."
-  git_publication: PASS_EXISTING_BRANCH_UPDATED_VIA_GITHUB_API_LOCAL_GIT_INODE_LIMIT_REMAINS
+  git_publication: INITIAL_IMPLEMENTATION_PRESENT_IN_PR_BEFORE_FOLLOWUP
+  followup_publication: PENDING_PUBLICATION
 pull_request: 3787
 pull_request_base_sha_at_open: 0887d23a09c4e93a2bf47ca8bc52c796a941d79c
-mergeability_at_last_check: MERGEABLE
-exact_head_ci: PENDING_FINAL_DRAFT_PR_HEAD
-independent_review: PENDING_OWNER_DESIGNATED_NON_AUTHOR_REVIEW
-next: Verify exact-head CI for Draft PR #3787 and obtain the owner-designated independent non-author review; keep the adapter dormant and mutation-disabled.
+mergeability_at_last_check: MERGEABLE_AT_PREVIOUS_HEAD
+exact_head_ci: PENDING_UPDATED_HEAD
+independent_review: REQUESTED_SITINURJANNAH_BOT_NOT_SUBMITTED
+next: Publish the validated source change and AIPOS evidence to existing Draft PR #3787; verify exact-head CI and keep it Draft while independent review is pending.

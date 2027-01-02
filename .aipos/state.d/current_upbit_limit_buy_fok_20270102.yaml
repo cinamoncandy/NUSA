@@ -2,17 +2,18 @@ current_upbit_limit_buy_fok_20270102:
   work_order: WO-CORE-20270102-UPBIT-LIMIT-BUY-FOK
   issue: 3772
   status: IN_PROGRESS
-  local_validation_status: LOCAL_VALIDATED_PENDING_CI
+  local_validation_status: LOCAL_VALIDATED_PENDING_UPDATED_HEAD_CI_AND_INDEPENDENT_REVIEW
   branch: WO-CORE-20270102-UPBIT-LIMIT-BUY-FOK
   base_sha: 5befcf3125d6a140483bd937f4c632198aaac3d9
+  current_main_sha_at_followup: 0887d23a09c4e93a2bf47ca8bc52c796a941d79c
   authority_impact: dormant-upbit-order-request-semantics
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
-  implementation_sha: c4aae624e8bb8d9389f83ddb9a8075f653b4c029
+  implementation_sha: aa47aaa5605b4ee1e01c8f2e8e531f7c0d7fea98
   pull_request: 3787
   pull_request_base_sha_at_open: 0887d23a09c4e93a2bf47ca8bc52c796a941d79c
-  mergeability_at_last_check: MERGEABLE
-  evidence: "Implementation c4aae624e8bb8d9389f83ddb9a8075f653b4c029 fixes Issue #3772 item 7's missing FOK mapping for dormant LIMIT BUY requests. The regression failed before the fix and focused Upbit tests pass 19/19; direct preflight components pass."
-  preflight: "PASS using the repository's unchanged preflight scripts with pnpm dependency auto-install disabled; the workspace remains at 524287/524288 inodes."
-  dependency_note: "Strict TypeScript 5.9.3 and tests used existing sibling-workspace modules; available js-yaml is 4.3.2 while lockfile specifies 4.3.3. Exact-lockfile CI remains pending."
-  blocker: "PR #3787 exact-head CI is pending; no owner-designated independent reviewer has been requested or submitted a review. Local Git remains inode constrained with one free inode."
-  next: "Verify exact-head CI on Draft PR #3787 and obtain an owner-designated independent non-author review; do not merge or release."
+  mergeability_at_last_check: MERGEABLE_AT_PREVIOUS_HEAD
+  evidence: "PR #3787 head e03f28562ae0f633205f273482c54135fa32e77b had exact-head CI and five companion workflows PASS. The owner-requested follow-up from #3772 item 36 reproduced replayRecovery returning stale ACCEPTED after Upbit terminal cancel. Commit aa47aaa5605b4ee1e01c8f2e8e531f7c0d7fea98 adds the CANCELED edge to both execution and storage tables, strengthens row parity, and passes 42 relevant execution/Upbit tests plus targeted strict typecheck."
+  preflight: "Focused tests and changed-source typecheck PASS. Full root TypeScript compilation was blocked by absent React and AsyncStorage types in this environment; no dependency install was attempted."
+  dependency_note: "Existing sibling-workspace modules were linked temporarily into the disposable worktree for local validation; the symlink is untracked and no package files changed."
+  blocker: "The updated PR #3787 head has not yet received exact-head CI. The owner-designated reviewer sitinurjannah-bot is requested but has not submitted a review."
+  next: "Publish the tested follow-up and AIPOS evidence to existing Draft PR #3787, verify exact-head CI, and keep it Draft pending independent review. Do not merge or release."
