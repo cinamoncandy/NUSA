@@ -19,6 +19,7 @@ export * from "./spot-entry-size";
 export * from "./spot-exit-decision";
 export * from "./spot-strategy-plan";
 export * from "./spot-signal-round";
+export * from "./spot-strategy-memory";
 export * from "./rate-limit-manager";
 export * from "./clock-synchronization";
 export * from "./websocket-recovery";

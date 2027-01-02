@@ -10,17 +10,19 @@ authority_impact: none
 owner_approval: "2027-01-02: OWNER directive on connecting the existing strategies and tidying duplicates, section 2 (connect strategy signals to the shared order shape, conflicts for one market and for cash, separate positions, costs and results, missing and late data). Development and tests only."
 scope:
   - apps/execution/src/spot-signal-round.ts
-  - apps/execution/src/index.ts (one export)
+  - apps/execution/src/spot-strategy-memory.ts
+  - apps/execution/src/index.ts (two exports)
   - packages/core/src/spotStrategySignals.ts
   - tests/spot-signal-round.test.js
   - tests/spot-strategy-signals.test.js
+  - tests/spot-strategy-memory.test.js
 exclusions:
   - No caller in a running program, no wiring to PAPER, SHADOW or the server. The owner hold of 2026-12-28 on wiring the surge pullback to the server (PR 3725, PR 3738) is not touched.
   - No stop, limit, capital, age or threshold chosen. The only numbers in the rules are those of their registrations.
   - No change to Risk, TradePermission, the execution boundary, the scoring scripts or any file of PR 3784.
   - The surge-avoidance condition is not in any code; its registration asks for its own SHADOW test first. M1P has no registration and no data. S2 to S5 stay as recorded, without enough data.
 why: "planSpotStrategies takes an exit decision, a target and a stop for every strategy, and nothing made those from what a strategy says. RET48, the breadth filter and the three ranking rules existed only as scripts that score them."
-change: "planSpotSignals takes BUY, TARGET, SELL, HOLD or WAIT of every strategy and market, decides about every holding, sizes the buys one after the other with what is left of cash, exposure and loss, and hands all to planSpotStrategies. spotSignalOfPaperDecision reads the decisions of the PAPER evaluators. spotStrategySignals.ts holds the registered rules as signals."
+change: "planSpotSignals takes BUY, TARGET, SELL, HOLD or WAIT of every strategy and market, decides about every holding, sizes the buys one after the other with what is left of cash, exposure and loss, and hands all to planSpotStrategies. spotSignalOfPaperDecision reads the decisions of the PAPER evaluators. spotStrategySignals.ts holds the registered rules as signals. rememberSpotRound and rememberSpotFills are the two steps that change what has to be remembered of a strategy in a market: before an order is sent, and when its fills are known."
 strategy_states:
   surge_pullback: "connected to the plan and tested with its real evaluator; its study FAILED (-35.9 to -75.3 bp before costs)"
   ret48: "connected to the plan; no stop, so no buy is possible; decided 2028-03-31"
@@ -32,6 +34,7 @@ verification:
   - "tests/spot-strategy-signals.test.js: every hour and every day of invented prices, holes included, against signalTable and tradesFor (RET48), buildSeries (breadth) and buildRows and selectAt (ranking)"
   - "tests/spot-signal-round.test.js: the answer shape by hand, then the real surge-pullback evaluator from signal to sale (support, 2R, twelve minutes, part fill, late signal, missing minutes, another strategy in the same market), then 60 runs of four strategies in one account with the existing position ledger, where cash and every result add up exactly"
   - "317 deliberate faults in the two compiled modules, run on shortened copies of the tests. 48 went unnoticed at first; tests were added for ages exactly at the limit, two holdings with stops, ten markets with half of them above, a market without quote or rules, and closes that are no price (0, negative, not a number, infinite). 32 are left. They were read one by one: they give the same answer or the same order of markets, sit in comments or an error text, or round by one hundred-millionth of a KRW"
+  - "tests/spot-strategy-memory.test.js: the two steps by hand, then 150 runs of 120 rounds with orders in pieces, late, cancelled and never sent, and facts not looked at for a while"
   - full tsc, type-safety audit, preflight
 safety_choices:
   - "A strategy with broken settings or a market with broken facts buys nothing and does not hold back the sales of the others. Tested by breaking one value at a time, more than 1,000 cases."
