@@ -95,6 +95,18 @@ test("an earlier attempt that succeeded may hold observations, so the restart is
   assert.equal(unknown.output, "");
 });
 
+test("only the newest run may restart: an older failed run that is run again is refused", () => {
+  const newer = (number, over = {}) => ({ id: 1000 + number, run_number: number, run_attempt: 1, status: "completed", conclusion: "failure", ...over });
+  const older = { runNumber: 32, runAttempt: 2, earlier: { "999-1": "failure", "1033-1": "success" } };
+  const before = failedRuns(7, 31);
+  refused({ ...older, later: [newer(33, { run_attempt: 2 }), ...before] });
+  refused({ ...older, later: [newer(34), ...before] });
+  refused({ ...older, later: [newer(33, { status: "in_progress", conclusion: null }), ...before] });
+  refused({ ...older, later: [newer(33), ...before] });
+  const newest = find({ runNumber: 33, runAttempt: 2, later: failedRuns(7, 32), earlier: { "999-1": "failure" } });
+  assert.match(newest.output, /^restart=true$/m, "after several failures the newest run catches up alone");
+});
+
 test("a run that succeeded once is never repeated, also long after the first observation", () => {
   const ordinary = { previous: { id: 5, run_number: 31 }, runNumber: 32, anchor: "c".repeat(64) };
   refused({ ...ordinary, runAttempt: 2, earlier: { "999-1": "success" } }, /an earlier attempt of this run succeeded/);

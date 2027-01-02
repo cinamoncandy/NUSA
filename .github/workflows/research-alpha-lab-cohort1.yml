@@ -82,7 +82,8 @@ jobs:
           # One-time restart (docs/RESEARCH_AFTER_S2_S5_PLAN_2027-01-01.md, section 3). Run 6 is the only predecessor that may be further
           # back than N-1: its checkpoint holds no observation, so no history can be lost. Every run after it must still be listed and
           # must have failed; a deleted, cancelled or successful one is refused. A re-run replaces the conclusion of its run, so no earlier
-          # attempt of them may have succeeded either.
+          # attempt of them may have succeeded either. Only the newest listed run may restart: an older failed run that is run again must not
+          # record from the empty checkpoint a second time after a newer run has shown results. The newest run alone catches up every day.
           restart=false
           empty_run_id=47784473014
           empty_run_number=6
@@ -91,10 +92,11 @@ jobs:
             if [[ "$(jq -r '"\(.id) \(.run_number)"' <<< "$previous")" == "$empty_run_id $empty_run_number" ]]; then
               listed="$(gh_read gh api "repos/$GITHUB_REPOSITORY/actions/workflows/research-alpha-lab-cohort1.yml/runs?event=schedule&branch=main&per_page=100")"
               if jq -e --argjson first "$empty_run_number" --argjson current "$GITHUB_RUN_NUMBER" '
-                  [.workflow_runs[] | select(.run_number > $first and .run_number < $current)]
+                  all(.workflow_runs[]; .run_number <= $current) and
+                  ([.workflow_runs[] | select(.run_number > $first and .run_number < $current)]
                   | length == ($current - $first - 1)
                     and ([.[].run_number] | unique | length) == ($current - $first - 1)
-                    and all(.[]; .status == "completed" and .conclusion == "failure")' <<< "$listed" > /dev/null; then
+                    and all(.[]; .status == "completed" and .conclusion == "failure"))' <<< "$listed" > /dev/null; then
                 restart=true
                 later="$(jq -r --argjson first "$empty_run_number" --argjson current "$GITHUB_RUN_NUMBER" \
                   '.workflow_runs[] | select(.run_number > $first and .run_number < $current) | "\(.id) \(.run_attempt)"' <<< "$listed" | tr -d '\r')"
