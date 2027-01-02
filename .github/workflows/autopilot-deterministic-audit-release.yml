@@ -206,7 +206,6 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-      id-token: write
     env:
       GH_TOKEN: ${{ github.token }}
       PR_NUMBER: ${{ github.event.client_payload.pr_number }}
@@ -284,22 +283,8 @@ jobs:
           console.log(`Canonical P0 #903 serialization permits PR #${pull.number} to close active repair #${active.number}`);
           NODE
 
-      - name: Read reversed Worker release-control shadow 1
-        id: worker_check_1
-        continue-on-error: true
-        timeout-minutes: 1
-        env:
-          NUSA_RELEASE_CONTROL_URL: https://nusa-autopilot.desporin12.workers.dev/control-plane/release-check
-        run: |
-          set -euo pipefail
-          shadow="$RUNNER_TEMP/release-control-worker-shadow.js"
-          timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/scripts/release-control-worker-shadow.js?ref=$AUDITED_BASE" > "$shadow"
-          timeout 20 env -i PATH="$PATH" GITHUB_OUTPUT="$GITHUB_OUTPUT" ACTIONS_ID_TOKEN_REQUEST_URL="${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ACTIONS_ID_TOKEN_REQUEST_TOKEN="${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" NUSA_RELEASE_CONTROL_URL="$NUSA_RELEASE_CONTROL_URL" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" PR_NUMBER="$PR_NUMBER" EXPECTED_HEAD="$EXPECTED_HEAD" AUDITED_BASE="$AUDITED_BASE" node "$shadow"
-
       - name: Enforce authoritative release-control gate 1 from audited base
         id: release_gate_1
-        env:
-          WORKER_DECISION: ${{ steps.worker_check_1.outputs.decision }}
         run: |
           set -euo pipefail
           dir="$RUNNER_TEMP/release-control-gate-1"
@@ -319,37 +304,21 @@ jobs:
           test "$(wc -c < "$dir/release-control-gate.js")" -le 65536
           main_after_second_read="$(timeout 20 gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
           [[ "$main_after_second_read" =~ ^[0-9a-fA-F]{40}$ ]]
-          FIRST_FILE="$dir/first.json" SECOND_FILE="$dir/second.json" GATE_INPUT="$dir/input.json" WORKER_DECISION="${WORKER_DECISION:-UNAVAILABLE}" MAIN_AFTER_SECOND_READ="$main_after_second_read" node - <<'NODE'
+          FIRST_FILE="$dir/first.json" SECOND_FILE="$dir/second.json" GATE_INPUT="$dir/input.json" MAIN_AFTER_SECOND_READ="$main_after_second_read" node - <<'NODE'
           const fs = require('node:fs');
-          const cleanWorker = ['CLEAR', 'BLOCK'].includes(process.env.WORKER_DECISION) ? process.env.WORKER_DECISION : 'UNAVAILABLE';
           const input = {
             firstReadText: fs.readFileSync(process.env.FIRST_FILE, 'utf8'),
             secondReadText: fs.readFileSync(process.env.SECOND_FILE, 'utf8'),
             auditedBase: process.env.AUDITED_BASE,
             mainHeadAtSecondRead: process.env.MAIN_AFTER_SECOND_READ,
             identity: { repository: process.env.GITHUB_REPOSITORY, prNumber: Number(process.env.PR_NUMBER), headSha: process.env.EXPECTED_HEAD, baseSha: process.env.AUDITED_BASE },
-            worker: { reachable: cleanWorker !== 'UNAVAILABLE', decision: cleanWorker }
           };
           fs.writeFileSync(process.env.GATE_INPUT, JSON.stringify(input), { mode: 0o600 });
           NODE
           timeout 20 env -i PATH="$PATH" node "$dir/release-control-gate.js" "$dir/input.json"
 
-      - name: Read reversed Worker release-control shadow 2
-        id: worker_check_2
-        continue-on-error: true
-        timeout-minutes: 1
-        env:
-          NUSA_RELEASE_CONTROL_URL: https://nusa-autopilot.desporin12.workers.dev/control-plane/release-check
-        run: |
-          set -euo pipefail
-          shadow="$RUNNER_TEMP/release-control-worker-shadow.js"
-          timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/scripts/release-control-worker-shadow.js?ref=$AUDITED_BASE" > "$shadow"
-          timeout 20 env -i PATH="$PATH" GITHUB_OUTPUT="$GITHUB_OUTPUT" ACTIONS_ID_TOKEN_REQUEST_URL="${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ACTIONS_ID_TOKEN_REQUEST_TOKEN="${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" NUSA_RELEASE_CONTROL_URL="$NUSA_RELEASE_CONTROL_URL" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" PR_NUMBER="$PR_NUMBER" EXPECTED_HEAD="$EXPECTED_HEAD" AUDITED_BASE="$AUDITED_BASE" node "$shadow"
-
       - name: Enforce authoritative release-control gate 2 from audited base before merge
         id: release_gate_2
-        env:
-          WORKER_DECISION: ${{ steps.worker_check_2.outputs.decision }}
         run: |
           set -euo pipefail
           dir="$RUNNER_TEMP/release-control-gate-2"
@@ -369,16 +338,14 @@ jobs:
           test "$(wc -c < "$dir/release-control-gate.js")" -le 65536
           main_after_second_read="$(timeout 20 gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
           [[ "$main_after_second_read" =~ ^[0-9a-fA-F]{40}$ ]]
-          FIRST_FILE="$dir/first.json" SECOND_FILE="$dir/second.json" GATE_INPUT="$dir/input.json" WORKER_DECISION="${WORKER_DECISION:-UNAVAILABLE}" MAIN_AFTER_SECOND_READ="$main_after_second_read" node - <<'NODE'
+          FIRST_FILE="$dir/first.json" SECOND_FILE="$dir/second.json" GATE_INPUT="$dir/input.json" MAIN_AFTER_SECOND_READ="$main_after_second_read" node - <<'NODE'
           const fs = require('node:fs');
-          const cleanWorker = ['CLEAR', 'BLOCK'].includes(process.env.WORKER_DECISION) ? process.env.WORKER_DECISION : 'UNAVAILABLE';
           const input = {
             firstReadText: fs.readFileSync(process.env.FIRST_FILE, 'utf8'),
             secondReadText: fs.readFileSync(process.env.SECOND_FILE, 'utf8'),
             auditedBase: process.env.AUDITED_BASE,
             mainHeadAtSecondRead: process.env.MAIN_AFTER_SECOND_READ,
             identity: { repository: process.env.GITHUB_REPOSITORY, prNumber: Number(process.env.PR_NUMBER), headSha: process.env.EXPECTED_HEAD, baseSha: process.env.AUDITED_BASE },
-            worker: { reachable: cleanWorker !== 'UNAVAILABLE', decision: cleanWorker }
           };
           fs.writeFileSync(process.env.GATE_INPUT, JSON.stringify(input), { mode: 0o600 });
           NODE

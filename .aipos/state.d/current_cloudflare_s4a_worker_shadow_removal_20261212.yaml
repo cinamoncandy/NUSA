@@ -1,0 +1,23 @@
+current_cloudflare_s4a_worker_shadow_removal_20261212:
+  work_order: WO-OPS-20261212-CLOUDFLARE-S4A-WORKER-SHADOW-REMOVAL
+  status: OPEN_DRAFT_CHECKS_PENDING_OWNER_AUTHORIZED_READY_MERGE
+  branch: codex/wo-ops-20261212-cloudflare-s4a-worker-shadow-removal
+  base_branch: main
+  base_sha: 97f70a819ab355542e42c7e2ed7203590143ac98
+  pull_request: 3535
+  pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3535
+  pull_request_head_at_open: 917f6582696a0f87bc46e231f62244646e13d52d
+  latest_pr_head_before_status_update: 9df4bd2d9f621a94ad91771e64ab64924bcefc23
+  design_pr: 3534
+  owner_instruction: "OWNER replied `다음` to the explicit request to mark #3527/#3535 Ready and merge after exact-head checks, and to waive S4a non-author review if no eligible reviewer is available. This authorizes the S4a repository PR only; no deployment, secrets, or Cloudflare account/resource changes."
+  scope: "Remove Worker shadow calls/helper and id-token write; preserve Git-only gate and downstream dispatch behavior."
+  validation_status: "Remote exact-head checks for 9df4bd2d9f621a94ad91771e64ab64924bcefc23: PAPER and four restricted/broker checks passed; CI 48993493003 was in progress before this status update. A new exact-head check set is required for the status commit."
+  safety:
+    paper_only: true
+    live_authority: NONE
+    production_mutation_allowed: false
+    ai_authority: ZERO_AUTHORITY
+    secrets_read: false
+    cloudflare_mutation: NONE
+    merged_or_deployed: false
+  next: "Wait for all required exact-head checks on the resulting PR head. Then mark #3535 Ready and merge using the observed head SHA under OWNER authorization. Skip independent non-author review if none is eligible. Do not begin S4b/S4c before S4a merges."
