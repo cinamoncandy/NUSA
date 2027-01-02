@@ -11,13 +11,15 @@ scope:
   - docs/RESEARCH_PREREG_2027-01-01_RET48_DELAY_GAP_RISK.md
   - scripts/offline-ret48-delay-gap-risk.js
   - tests/offline-ret48-delay-gap-risk.test.js
+  - docs/research-data/ret48-delay-gap-risk-2027-01-01.json
 exclusions:
   - No mean return, excess, p-value or verdict of a rule is computed for output. The registered decision of 2028-03-31 is not anticipated.
   - No price after 2026-10-12. No rule, threshold, stop or limit is changed or proposed. The pinned study scripts are imported unchanged.
 verification:
-  - 6 tests on invented prices, committed before the calculation. The first run stopped while reading the data and gave no number; the reading was corrected and committed before the second run
-  - "Order of work, on branch claude/shadow-pipeline-test: registered in 238b544b30d39acad25a99290cc0167107268557, input reading corrected in e9fe191bb8038f5a2fe753bda27e33cd0cb71c8b, results in d3096eacfe88b972433d726ef6169cdc77581195, wording in d718fc5c386398e6cce859e194693166629c7a32. The files here are the ones of that branch, moved unchanged on 2027-01-02"
-independent_review: PENDING
+  - 6 tests on invented prices, committed before the calculation; 8 more after the review, which caught 29 of its 29 deliberate faults (12 before). The first run stopped while reading the data and gave no number; the reading was corrected and committed before the second run
+  - "Order of work, on branch claude/shadow-pipeline-test: registered in 238b544b30d39acad25a99290cc0167107268557, input reading corrected in e9fe191bb8038f5a2fe753bda27e33cd0cb71c8b, results in d3096eacfe88b972433d726ef6169cdc77581195, wording in d718fc5c386398e6cce859e194693166629c7a32. Script, test, document and results were moved unchanged on 2027-01-02; those commits are not in the history of this branch but stay reachable through pull request 3785"
+  - "2027-01-02, after the review: the skipped attempts of table B counted again with separate code, equal to all 8 published numbers, and split into missing exit and missing entry. Script and results unchanged; a new run gave the same file byte for byte"
+independent_review: "2027-01-02, by a separate agent of the same session, not Codex: PASS_WITH_NOTES at 3de24cd47a1f095ab32826664624b1f137c200df. One P2 (wrong heading in table B) and seven notes, all answered in the commit after it. That commit has no review yet."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Offline calculation on committed public data."
-finding: "Entering 1 to 3 hours later showed no detectable change. Randomly missing hours mainly change the exact entry hours in the scoring and move the average by a few basis points; this is not a statement about live behaviour. Markets held together move together. An unregistered estimate puts the trade count at 2028-03-31 near 212 to 247, closer to the floor of 200 than the 330 expected."
-next: "PR 3779 is merged. Open a PR when the owner says so."
+finding: "Entering 1 to 3 hours later showed no detectable change; a loss of 15 to 25 bp a trade cannot be excluded. Randomly missing hours mainly change the exact entry hours in the scoring and move the average by a few basis points; this is not a statement about live behaviour. Markets held together move together. An unregistered estimate puts the trade count at 2028-03-31 near 197 to 247, around the floor of 200 and below the 330 expected, so missing the floor is a realistic outcome."
+next: "Pull request 3786. Review of the last commit, then the approval and the release decision of the owner."
