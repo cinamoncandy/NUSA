@@ -113,3 +113,33 @@ test("the process is killed by the system at any moment, with its database on th
   }
   assert.ok(seen.kills > 2 * runs && seen.bought > runs && seen.shared > 0, JSON.stringify(seen)); if (process.env.SPOT_KILL_RUNS) console.log(JSON.stringify({ runs, ...seen }));
 });
+
+/** An account that holds A with its stop at 950, and a venue that answers the next orders with this error. `takes`: it has made the order all the same. */
+async function answering(status, name, { takes = false, held = true } = {}) {
+  const venue = new Venue(krw(1_000_000)), plain = venue.request, sent = []; let broken = false; venue.price.set(A, 1_000);
+  venue.request = async (...call) => { if (call[3] !== "POST") return plain(...call); sent.push(call[4].identifier); if (!broken) return plain(...call); if (takes) await plain(...call); throw rest.mapUpbitError(status, name === null ? null : { error: { name, message: "synthetic" } }, "x"); };
+  const account = new Account(venue, ["S"]), signal = buy(NOW, 950); if (held) { await account.round(() => signal); venue.fill(A, 100n, true); await account.settle(); venue.now += MIN; venue.price.set(A, 940); } sent.length = 0;
+  const next = async () => { const r = await account.round(() => (held ? say("HOLD", venue.now) : signal)); venue.now += 1_000; return r; };
+  return { venue, account, sent, next, breaks: (on) => { broken = on; } };
+}
+
+test("a stop that the venue refuses goes out again as a new order until it is taken, also when the price is back above it", async () => {
+  for (const [status, name] of [[400, "insufficient_funds_ask"], [401, "no_authorization_ip"], [403, "market_offline"]]) {
+    const { venue, account, sent, next, breaks } = await answering(status, name); breaks(true); await next(); await next(); venue.price.set(A, 1_200); await next(); breaks(false); const last = await next();
+    assert.deepEqual([sent.length, new Set(sent).size, last.records[0].side, last.records[0].state], [4, 4, "SELL", "ACCEPTED"], `${status} ${name}`); venue.fill(A, 100n, false); await account.settle(); assert.equal(venue.coins.get(A), 0n); assert.equal(account.kept("S", A).opened, null); account.check(krw(1_000_000));
+  }
+});
+
+test("an order of which nobody knows whether it was made is not sent a second time", async () => {
+  for (const [status, name] of [[429, null], [500, null], [400, "duplicated_identifier"]]) for (const held of [true, false]) for (const takes of [true, false]) {
+    const { venue, account, sent, next, breaks } = await answering(status, name, { takes, held }); breaks(true); const first = await next(); assert.equal(first.records[0].state, "SUBMISSION_UNKNOWN"); breaks(false);
+    for (let i = 0; i < 3; i++) { const r = await next(); if (r.read.inFlight.includes(A)) assert.deepEqual(r.planned, [], "the venue still has to say what became of it"); } if (!takes) continue;
+    assert.equal(sent.length, 1); venue.fill(A, 100n, true); await account.settle(); assert.ok(account.check(krw(1_000_000)), "found by its identifier, and booked");
+  }
+});
+
+test("a buy that the venue made although it refused it is not sent a second time, neither while it is open nor after it was filled", async () => {
+  const { venue, account, sent, next, breaks } = await answering(400, "validation_error", { takes: true, held: false }); breaks(true); assert.equal((await next()).records[0].state, "REJECTED"); breaks(false); assert.ok(venue.free < venue.cash);
+  for (let i = 0; i < 2; i++) assert.deepEqual((await next()).planned, [], "its money is locked"); venue.fill(A, 100n, true); assert.equal(venue.free, venue.cash); for (let i = 0; i < 2; i++) assert.deepEqual((await next()).planned, [], "its coins belong to nobody"); assert.equal(sent.length, 1);
+  assert.deepEqual(account.compare(krw(1_000_000)), { AAA: "MISMATCH", KRW: "MISMATCH" }, "nobody sells these coins at a stop, so somebody has to be told");
+});

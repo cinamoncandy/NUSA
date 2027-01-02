@@ -43,6 +43,8 @@ findings:
   - "All six states an order can be left in, against seven states of the order at the venue, in memory and on SQLite: after a restart it ends as the venue says. Left are the case above, and an order that the venue does not know (note 40)."
   - "Low: if a cancel is tried while the execution port is switched off, the order is SUBMISSION_UNKNOWN. An order still open at the venue without a fill then stays so, because there is no step from there to CANCEL_REQUESTED. The Upbit port itself never gets there. Told to CORE."
 known_limits:
+  - "An order whose outcome is unknown and that the venue never got keeps its market closed for good, stops too. One answer 429 (too many requests) or 500 to a stop is enough. The service has no way to close it (asked of CORE, notes 40 and 49)."
+  - "A sale that the venue made although our side called it refused, in a market with coins of somebody else, is sent a second time and sells theirs. The adapter calls every 4xx refused except 409, 429 and trouble with the identifier, so 408 and 418 too (note 49). A buy is not sent twice."
   - "The executions are found through the ledger (sourceTradeId) and the list of active ones, which has to be read before the recovery of the execution service runs. One that ended and was not booked when the process died is in neither. spotExpectedBalances then shows a mismatch (tested); the repository needs a read for ended executions (notes 40 and 41 to CORE)."
   - "All bookings of one execution have to be one transaction. A sale for two strategies that is booked for one of them only would count as booked."
   - "A stored memory that is only older than a decision to sell, and not than a buy, is not noticed."
