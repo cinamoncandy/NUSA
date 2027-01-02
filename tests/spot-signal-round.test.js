@@ -81,9 +81,29 @@ test("several buys of one round share what is left, and what is held counts firs
 test("broken input is refused as a whole, not guessed", () => {
   const good = () => round([strategy("S", [part(null)])], [facts(A, 1_000)]), bad = (change, code) => { const r = good(); assert.throws(() => x.planSpotSignals(change(r) ?? r), new RegExp(`SPOT_SIGNALS_${code}`)); }; x.planSpotSignals(good());
   for (const key of ["nowMs", "maxQuoteAgeMs", "exitLeadMs", "strategies", "markets", "freeCashRaw", "maxExposureRaw", "lossLeftRaw", "maxSlippageBps", "exitSlippageBps", "gapBps", "maxDepthShareBps", "toleranceRaw"]) for (const wrong of [undefined, null, -1, -1n, "1", NaN]) bad((r) => ({ ...r, [key]: wrong }), "INPUT_INVALID"); bad((r) => ({ ...r, exitSlippageBps: 10_000n }), "INPUT_INVALID"); bad(() => 5, "INPUT_INVALID");
-  for (const key of ["strategyId", "sellsBySignal", "maxAnswerAgeMs", "maxEntryDelayMs", "horizonMs", "maxOrderRaw", "maxLossRaw", "parts"]) for (const wrong of [undefined, null, -1, -1n, ""]) bad((r) => ({ ...r, strategies: [{ ...r.strategies[0], [key]: wrong }] }), "STRATEGY_INVALID"); bad((r) => ({ ...r, strategies: [null] }), "STRATEGY_INVALID");
+  for (const key of ["strategyId", "parts"]) for (const wrong of [undefined, null, -1, -1n, ""]) bad((r) => ({ ...r, strategies: [{ ...r.strategies[0], [key]: wrong }] }), "STRATEGY_INVALID"); bad((r) => ({ ...r, strategies: [null] }), "STRATEGY_INVALID");
   bad((r) => ({ ...r, strategies: [r.strategies[0], r.strategies[0]] }), "STRATEGY_REPEATED"); bad((r) => ({ ...r, strategies: [strategy("S", [null])] }), "PART_INVALID"); bad((r) => ({ ...r, strategies: [strategy("S", [part(null, { heldRaw: -1n })])] }), "PART_INVALID"); bad((r) => ({ ...r, strategies: [strategy("S", [part(null, { market: B })])] }), "MARKET_MISSING");
-  for (const m of [null, { ...facts(A, 1_000), positionRaw: -1n }, { ...facts(A, 1_000), context: 5 }, facts(A, 1_000, NOW - 1)]) bad((r) => ({ ...r, markets: [m] }), "MARKET_INVALID");
+  for (const m of [null, { ...facts(A, 1_000), positionRaw: -1n }, { ...facts(A, 1_000), market: "" }]) bad((r) => ({ ...r, markets: [m] }), "MARKET_INVALID"); bad((r) => ({ ...r, markets: [r.markets[0], r.markets[0]] }), "MARKET_REPEATED");
+});
+
+test("one value broken at a time: only a broken record of who holds what stops the round, everything else leaves the sale of another strategy alone", () => {
+  const C = "KRW-CCC", keep = (stop) => ({ openedAtMs: NOW - HOUR, stop, holdUntilMs: null, exiting: null }), wrong = [undefined, null, 0, -1, 5, NaN, "", "x", -1n, 0n, true, {}, []];
+  const make = () => round([strategy("BAD", [part({ action: "HOLD", signalAtMs: NOW }, { market: B, heldRaw: krw(50), opened: keep({ priceRaw: krw(900), watch: "QUOTE" }) }), part(buy(), { market: C })]), strategy("GOOD", [part({ action: "SELL", signalAtMs: NOW }, { heldRaw: krw(50), opened: keep(null) })])],
+    [facts(A, 1_000, NOW, { positionRaw: krw(50) }), facts(B, 1_000, NOW, { positionRaw: krw(50) }), facts(C, 1_000)], { lossLeftRaw: krw(200_000) });
+  const paths = [], walk = (o, path) => { for (const k of Object.keys(o)) { paths.push([...path, k]); if (o[k] !== null && typeof o[k] === "object") walk(o[k], [...path, k]); } }, whole = make(); walk(whole.strategies[0], ["strategies", 0]); for (const m of [1, 2]) walk(whole.markets[m], ["markets", m]);
+  const sells = (r, market) => r.plan.legs.some((leg, n) => leg.market === market && r.plan.plan.legs[n].status === "ORDER" && r.plan.plan.legs[n].side === "SELL"); assert.ok(sells(x.planSpotSignals(make()), A)); let went = 0, stopped = 0;
+  for (const path of paths) for (const value of wrong) {
+    const r = make(); let at = r; for (const k of path.slice(0, -1)) at = at[k]; at[path.at(-1)] = value; const name = path.join("."), record = /^strategies\.0\.(strategyId|parts(\.\d(\.(market|heldRaw))?)?)$|^markets\.\d\.(market|positionRaw)$/.test(name); let out = null;
+    try { out = x.planSpotSignals(r); } catch (error) { assert.ok(record, `${name} ${String(value)} ${error.stack}`); assert.match(error.message, /^SPOT_SIGNALS_[A-Z]+_(INVALID|MISSING)$/); stopped += 1; continue; }
+    went += 1; assert.ok(sells(out, A), `${name} ${String(value)}`);
+    if (/^strategies\.0\.(sellsBySignal|max|horizon)/.test(name)) { const ok = name.endsWith("sellsBySignal") ? value === true : name.endsWith("Ms") ? value === 0 || value === 5 : value === 0n; if (!ok) assert.deepEqual([out.parts[1].noEntry, out.parts[1].entry, out.parts[0].exit.action], ["STRATEGY_INVALID", null, "UNKNOWN"], `${name} ${String(value)}`); }
+  }
+  assert.ok(went > 1_000 && stopped > 50, `${went} ${stopped}`);
+  // With broken settings the stop, the time and a SELL still sell; a target is not followed.
+  for (const [signal, opened, want] of [[{ action: "HOLD", signalAtMs: NOW }, keep({ priceRaw: krw(1_000), watch: "QUOTE" }), "STOP_REACHED"], [null, { ...keep(null), holdUntilMs: NOW }, "MAX_HOLD_REACHED"], [{ action: "SELL", signalAtMs: NOW }, keep(null), "STRATEGY_EXIT"]]) assert.equal(one(part(signal, { heldRaw: krw(50), opened }), { more: { maxLossRaw: null } }).exit.reason, want);
+  assert.equal(one(part({ action: "TARGET", signalAtMs: NOW, targetRaw: krw(20_000) }, held()), { more: { maxEntryDelayMs: null } }).orders.length, 0);
+  // Facts of another moment are no facts: nothing is bought there, and a held market without facts stops every buy.
+  assert.equal(one(part(buy()), { market: { context: facts(A, 1_000, NOW - 1).context } }).noEntry, "MARKET_FACTS_MISSING");
 });
 
 test("what the PAPER evaluators say, in the shared shape", () => {

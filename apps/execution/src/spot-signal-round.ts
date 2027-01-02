@@ -9,6 +9,9 @@ import { planSpotStrategies, type SpotStrategyPlan, type SpotStrategySlice } fro
  *
  * Pure and without authority. It reads no clock, no market and no store, keeps nothing between rounds, and has no default for a limit, a stop or an age.
  * Risk, TradePermission and the execution boundary still decide on their own.
+ *
+ * A strategy with broken settings or a market with broken facts is its own trouble: it buys nothing, and the sales of all others go on. Only a broken record of
+ * who holds what, or broken limits of the account, stop the round with an error. That is an alarm, never "nothing to do".
  */
 export interface SpotSignalStop {
   readonly priceRaw: bigint;
@@ -83,7 +86,7 @@ export interface SpotSignalRound {
   readonly maxOrders: number;
 }
 
-type NoEntry = Extract<SpotEntrySize, { status: "BLOCKED" }>["reason"] | SpotOrderBlock | "SIGNAL_INVALID" | "SIGNAL_EARLY" | "SIGNAL_LATE" | "SIGNAL_USED" | "MARKET_FACTS_MISSING" | "ORDER_IN_FLIGHT";
+type NoEntry = Extract<SpotEntrySize, { status: "BLOCKED" }>["reason"] | SpotOrderBlock | "STRATEGY_INVALID" | "SIGNAL_INVALID" | "SIGNAL_EARLY" | "SIGNAL_LATE" | "SIGNAL_USED" | "MARKET_FACTS_MISSING" | "ORDER_IN_FLIGHT";
 export interface SpotSignalOutcome {
   readonly strategyId: string;
   readonly market: string;
@@ -102,25 +105,30 @@ const less = (limitRaw: bigint, usedRaw: bigint): bigint => (limitRaw > usedRaw 
 const fail = (code: string): never => { throw new Error(`SPOT_SIGNALS_${code}`); };
 const stopValid = (stop: unknown): stop is SpotSignalStop => object(stop) && nonNegative(stop["priceRaw"]) && stop["priceRaw"] > 0n && (stop["watch"] === "QUOTE" || stop["watch"] === "STRATEGY");
 
+const settingsValid = (s: SpotSignalStrategy): boolean => typeof (s.sellsBySignal as unknown) === "boolean" && [s.maxAnswerAgeMs, s.maxEntryDelayMs, s.horizonMs].every(time) && [s.maxOrderRaw, s.maxLossRaw].every(nonNegative);
+
 /** What a signal says about a part that is held: sell, go on, or not known. */
 function saysExit(part: SpotSignalPart, strategy: SpotSignalStrategy, nowMs: number): boolean | null {
-  const { signal, opened } = part, silent = strategy.sellsBySignal ? null : false;
+  const { signal, opened } = part, valid = settingsValid(strategy), silent = !valid || strategy.sellsBySignal ? null : false;
   if (!object(signal) || !time(signal.signalAtMs) || signal.signalAtMs > nowMs) return silent;
   // An answer from before the buy says nothing about this holding.
-  const late = opened !== null && signal.signalAtMs < opened.openedAtMs;
+  const late = object(opened) && signal.signalAtMs < opened.openedAtMs;
   if (signal.action === "SELL" || (signal.action === "TARGET" && signal.targetRaw === 0n)) return late ? silent : true;
-  if (!["HOLD", "BUY", "TARGET"].includes(signal.action) || nowMs - signal.signalAtMs > strategy.maxAnswerAgeMs) return silent;
+  if (!["HOLD", "BUY", "TARGET"].includes(signal.action) || !valid || nowMs - signal.signalAtMs > strategy.maxAnswerAgeMs) return silent;
   return false;
 }
 
 export function planSpotSignals(round: SpotSignalRound): SpotSignalPlan {
   if (!object(round) || !Array.isArray(round.strategies as unknown) || !Array.isArray(round.markets as unknown) || !time(round.nowMs) || !time(round.maxQuoteAgeMs) || !time(round.exitLeadMs)
     || ![round.freeCashRaw, round.maxExposureRaw, round.lossLeftRaw, round.maxSlippageBps, round.exitSlippageBps, round.gapBps, round.maxDepthShareBps, round.toleranceRaw].every(nonNegative) || round.exitSlippageBps >= 10_000n) fail("INPUT_INVALID");
-  const { nowMs, markets } = round;
-  for (const s of round.strategies) if (!object(s) || typeof s.strategyId !== "string" || s.strategyId === "" || typeof s.sellsBySignal !== "boolean" || ![s.maxAnswerAgeMs, s.maxEntryDelayMs, s.horizonMs].every(time) || ![s.maxOrderRaw, s.maxLossRaw].every(nonNegative) || !Array.isArray(s.parts as unknown)) fail("STRATEGY_INVALID");
+  const { nowMs } = round;
+  for (const s of round.strategies) if (!object(s) || typeof s.strategyId !== "string" || s.strategyId === "" || !Array.isArray(s.parts as unknown)) fail("STRATEGY_INVALID");
   if (new Set(round.strategies.map((s) => s.strategyId)).size !== round.strategies.length) fail("STRATEGY_REPEATED");
-  const byMarket = new Map(markets.map((m) => [object(m) ? m.market : fail("MARKET_INVALID"), m] as const));
-  for (const m of markets) if (!nonNegative(m.positionRaw) || (m.context !== null && (!object(m.context) || m.context.nowMs !== nowMs))) fail("MARKET_INVALID");
+  if (round.markets.some((m) => !object(m) || typeof m.market !== "string" || m.market === "" || !nonNegative(m.positionRaw))) fail("MARKET_INVALID");
+  if (new Set(round.markets.map((m) => m.market)).size !== round.markets.length) fail("MARKET_REPEATED");
+  // Facts that are broken or of another moment are facts that are missing.
+  const markets = round.markets.map((m): SpotSignalMarket => ({ ...m, orderInFlight: typeof m.orderInFlight === "boolean" ? m.orderInFlight : null, maxHoldingRaw: nonNegative(m.maxHoldingRaw) ? m.maxHoldingRaw : 0n, context: object(m.context) && m.context.nowMs === nowMs && [m.context.rules, m.context.state, m.context.quote, m.context.policy].every(object) ? m.context : null, book: object(m.book) ? m.book : null }));
+  const byMarket = new Map(markets.map((m) => [m.market, m] as const));
   const all = round.strategies.flatMap((strategy) => strategy.parts.map((part) => ({ strategy, part, facts: object(part) && nonNegative(part.heldRaw) ? byMarket.get(part.market) ?? fail("MARKET_MISSING") : fail("PART_INVALID") })));
 
   // What is held uses up the limits first. A part without a stop, and whatever belongs to no strategy, can lose all it is worth.
@@ -131,7 +139,7 @@ export function planSpotSignals(round: SpotSignalRound): SpotSignalPlan {
     // An order without a known end may already have spent any of this.
     if (orderInFlight !== false) held = "ORDER_IN_FLIGHT";
     if (positionRaw === 0n) continue;
-    if (context === null || !object(context.quote) || !nonNegative(context.quote.bidRaw) || !object(context.rules) || !nonNegative(context.rules.feePpm)) { held ??= "MARKET_FACTS_MISSING"; continue; }
+    if (context === null || !nonNegative(context.quote.bidRaw) || !nonNegative(context.rules.feePpm)) { held ??= "MARKET_FACTS_MISSING"; continue; }
     const bidRaw = context.quote.bidRaw, valueRaw = value(positionRaw, bidRaw), own = all.filter(({ part }) => part.market === market && part.heldRaw > 0n); let keptRaw = 0n;
     // Only when the parts are no more than the holding can what they bring at their stops be counted. A stop above the price brings no more than the price.
     if (own.reduce((sum, { part }) => sum + part.heldRaw, 0n) <= positionRaw) for (const { part } of own) if (object(part.opened) && stopValid(part.opened.stop)) {
@@ -141,17 +149,18 @@ export function planSpotSignals(round: SpotSignalRound): SpotSignalPlan {
   }
 
   const slices: SpotStrategySlice[] = [], parts = all.map(({ strategy, part, facts }): SpotSignalOutcome => {
-    const { strategyId } = strategy, { market, heldRaw, opened, signal } = part, { context, book } = facts, sells = heldRaw > 0n ? saysExit(part, strategy, nowMs) : false;
+    const { strategyId } = strategy, valid = settingsValid(strategy), { market, heldRaw, opened, signal } = part, { context, book } = facts, sells = heldRaw > 0n ? saysExit(part, strategy, nowMs) : false;
     // Without its memory a holding has no known stop and no known age: only a certain SELL is understood.
     const known = object(opened), stop = known ? opened.stop : null, broken = heldRaw > 0n && (!known || (stop !== null && !stopValid(stop)));
     const exit = decideSpotExit({ market, heldRaw, openedAtMs: known ? opened.openedAtMs : 0, stopPriceRaw: !broken && stop?.watch === "QUOTE" ? stop.priceRaw : null, holdUntilMs: known ? opened.holdUntilMs : null,
       strategyExit: broken && sells !== true ? null : sells, tradingEndsAtMs: facts.tradingEndsAtMs, exitLeadMs: round.exitLeadMs, exiting: known ? opened.exiting : null }, context?.quote ?? null, { nowMs, maxQuoteAgeMs: round.maxQuoteAgeMs });
-    let targetRaw: bigint | null = null, stopPriceRaw: bigint | null = null, latestExitAtMs = nowMs + strategy.horizonMs, entry: SpotSignalOutcome["entry"] = null, noEntry: NoEntry | null = null;
-    if (object(signal) && signal.action === "TARGET" && signal.targetRaw !== 0n && time(signal.signalAtMs) && signal.signalAtMs <= nowMs && nowMs - signal.signalAtMs <= strategy.maxEntryDelayMs) targetRaw = signal.targetRaw;
+    let targetRaw: bigint | null = null, stopPriceRaw: bigint | null = null, latestExitAtMs = valid ? nowMs + strategy.horizonMs : nowMs, entry: SpotSignalOutcome["entry"] = null, noEntry: NoEntry | null = null;
+    if (valid && object(signal) && signal.action === "TARGET" && signal.targetRaw !== 0n && time(signal.signalAtMs) && signal.signalAtMs <= nowMs && nowMs - signal.signalAtMs <= strategy.maxEntryDelayMs) targetRaw = signal.targetRaw;
     if (object(signal) && signal.action === "BUY" && heldRaw === 0n) {
       const { signalAtMs, entryFromMs, holdUntilMs, stop: wanted } = signal;
       latestExitAtMs = holdUntilMs ?? latestExitAtMs;
-      if (!time(signalAtMs) || !time(entryFromMs) || entryFromMs < signalAtMs || signalAtMs > nowMs || (holdUntilMs !== null && !(time(holdUntilMs) && holdUntilMs > nowMs)) || (wanted !== null && !stopValid(wanted)) || (part.lastEntrySignalAtMs !== null && !time(part.lastEntrySignalAtMs))) noEntry = "SIGNAL_INVALID";
+      if (!valid) noEntry = "STRATEGY_INVALID";
+      else if (!time(signalAtMs) || !time(entryFromMs) || entryFromMs < signalAtMs || signalAtMs > nowMs || (holdUntilMs !== null && !(time(holdUntilMs) && holdUntilMs > nowMs)) || (wanted !== null && !stopValid(wanted)) || (part.lastEntrySignalAtMs !== null && !time(part.lastEntrySignalAtMs))) noEntry = "SIGNAL_INVALID";
       else if (part.lastEntrySignalAtMs !== null && signalAtMs <= part.lastEntrySignalAtMs) noEntry = "SIGNAL_USED";
       else if (nowMs < entryFromMs) noEntry = "SIGNAL_EARLY";
       else if (nowMs - entryFromMs > strategy.maxEntryDelayMs) noEntry = "SIGNAL_LATE";
@@ -161,7 +170,7 @@ export function planSpotSignals(round: SpotSignalRound): SpotSignalPlan {
       else {
         // Buys of one round are sized one after the other, each with what the ones before it left.
         const size = sizeSpotEntry({ market, stopPriceRaw: wanted.priceRaw, latestExitAtMs, maxSlippageBps: round.maxSlippageBps, exitSlippageBps: round.exitSlippageBps, gapBps: round.gapBps, maxDepthShareBps: round.maxDepthShareBps, heldRaw: 0n, heldCostRaw: 0n,
-          limits: { freeCashRaw: cashRaw, maxOrderRaw: strategy.maxOrderRaw, maxPositionRaw: less(facts.maxHoldingRaw, object(context.quote) && nonNegative(context.quote.bidRaw) ? value(facts.positionRaw, context.quote.bidRaw) : facts.maxHoldingRaw), exposureLeftRaw: less(round.maxExposureRaw, exposureRaw), maxLossRaw: strategy.maxLossRaw, lossLeftRaw: less(round.lossLeftRaw, riskRaw) } }, context, book);
+          limits: { freeCashRaw: cashRaw, maxOrderRaw: strategy.maxOrderRaw, maxPositionRaw: less(facts.maxHoldingRaw, nonNegative(context.quote.bidRaw) ? value(facts.positionRaw, context.quote.bidRaw) : facts.maxHoldingRaw), exposureLeftRaw: less(round.maxExposureRaw, exposureRaw), maxLossRaw: strategy.maxLossRaw, lossLeftRaw: less(round.lossLeftRaw, riskRaw) } }, context, book);
         if (size.status === "BLOCKED") noEntry = size.reason;
         else { targetRaw = size.targetRaw; stopPriceRaw = wanted.priceRaw; cashRaw -= size.budgetRaw; exposureRaw += size.budgetRaw; riskRaw += size.lossAtStopRaw; entry = Object.freeze({ signalAtMs, size, opens: Object.freeze({ stop: wanted, holdUntilMs }) }); }
       }

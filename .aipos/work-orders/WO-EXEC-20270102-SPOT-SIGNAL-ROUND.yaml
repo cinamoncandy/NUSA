@@ -31,14 +31,15 @@ strategy_states:
 verification:
   - "tests/spot-strategy-signals.test.js: every hour and every day of invented prices, holes included, against signalTable and tradesFor (RET48), buildSeries (breadth) and buildRows and selectAt (ranking)"
   - "tests/spot-signal-round.test.js: the answer shape by hand, then the real surge-pullback evaluator from signal to sale (support, 2R, twelve minutes, part fill, late signal, missing minutes, another strategy in the same market), then 60 runs of four strategies in one account with the existing position ledger, where cash and every result add up exactly"
-  - "312 deliberate faults in the two compiled modules, run on shortened copies of the tests. 48 went unnoticed at first; tests were added for ages exactly at the limit, two holdings with stops, ten markets with half of them above, a market without quote or rules, and closes that are no price (0, negative, not a number, infinite). 32 are left. They were read one by one: they give the same answer or the same order of markets, sit in comments or an error text, or round by one hundred-millionth of a KRW"
+  - "317 deliberate faults in the two compiled modules, run on shortened copies of the tests. 48 went unnoticed at first; tests were added for ages exactly at the limit, two holdings with stops, ten markets with half of them above, a market without quote or rules, and closes that are no price (0, negative, not a number, infinite). 32 are left. They were read one by one: they give the same answer or the same order of markets, sit in comments or an error text, or round by one hundred-millionth of a KRW"
   - full tsc, type-safety audit, preflight
 safety_choices:
+  - "A strategy with broken settings or a market with broken facts buys nothing and does not hold back the sales of the others. Tested by breaking one value at a time, more than 1,000 cases."
   - "The registrations forbid computing a signal on prices still to be judged. The rules throw for such a time: RET48 from 2026-12-11 to 2028-03-31, breadth and ranking from 2026-12-05 to 2027-06-07T03:00Z. Tests use the year 2001 and invented prices."
   - "WAIT, a missing answer and an old HOLD are UNKNOWN for a holding, never HOLD. An old SELL still sells."
   - "No buy anywhere while an order has no known end or a held market has no known price."
 known_limits:
-  - "planSpotSignals throws for the whole round when one strategy, part or market is malformed, and the rules throw inside their blind span. A caller that does not catch this per strategy would stop the exits of all others."
+  - "A broken record of who holds what (a name, a market, a held amount) or broken limits of the account still stop the whole round with an error, and the rules throw inside their blind span. The caller has to catch the rules per strategy and treat a stopped round as an alarm."
   - "The support of the surge pullback sizes the buy but is not watched between two completed closes, because the tested rule looks at closes only. A fall within a minute, or while minutes are missing, can lose more than the size assumed."
   - "Nothing sells a surge-pullback holding by the clock when the bars stop for good; the answer then is UNKNOWN. A time limit as a second line is the caller's choice (holdUntilMs)."
   - "readSurgePullbackPositionContext reads all fills of a market and answers UNKNOWN when another strategy bought there. With several strategies it has to be given the fills of its own strategy."
