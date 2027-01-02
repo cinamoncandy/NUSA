@@ -1,5 +1,5 @@
 import type { PaperCandidateStrategySpec } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
-import { evaluatePaperCandidateStrategy } from "./paperCandidateStrategy";
+import { evaluatePaperCandidateStrategyWithV1 as evaluatePaperCandidateStrategy } from "./paperVolatilityCompressionCandidate";
 
 /**
  * Uncensored shadow of the owner baseline rule (SMA 5/20 on completed minute closes). It follows the SAME completed-minute bars the

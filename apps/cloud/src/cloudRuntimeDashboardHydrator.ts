@@ -4,7 +4,7 @@ import { runPortfolioEngineV10 } from "./portfolioEngineV10";
 import type { MobileDashboardApiInput } from "./mobileDashboardApi";
 import type { CloudDashboardStateProvider } from "./cloudDashboardStateProvider";
 import type { IntelligenceObservation } from "./marketIntelligenceFusion";
-import { evaluatePaperCandidateStrategy } from "./paperCandidateStrategy";
+import { evaluatePaperCandidateStrategyWithV1 as evaluatePaperCandidateStrategy } from "./paperVolatilityCompressionCandidate";
 
 export interface PaperCandidateBindingProvider {
   read(market: string, decisionAt: number): PaperCandidateExecutionBinding | undefined;
@@ -92,7 +92,7 @@ export class CloudRuntimeDashboardHydrator {
         const paperCandidateBinding = this.paperCandidateBindingProvider?.read(market, now);
         const paperCandidateStrategyDecision = paperCandidateBinding?.candidateStrategy == null
           ? undefined
-          : evaluatePaperCandidateStrategy(paperCandidateBinding.candidateStrategy, marketGroups.get(market) ?? [], now, market, this.paperCandidateMinuteCloses?.(market, now));
+          : evaluatePaperCandidateStrategy(paperCandidateBinding.candidateStrategy, marketGroups.get(market) ?? [], now, market, this.paperCandidateMinuteCloses?.(market, now), paperCandidateBinding, market);
         decisions.push(decideCio({
           symbol: market,
           now,

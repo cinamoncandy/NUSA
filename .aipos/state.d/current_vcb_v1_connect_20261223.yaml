@@ -1,0 +1,14 @@
+current_vcb_v1_connect_20261223:
+  work_order: WO-CORE-20261223-ISSUE-1813-V1-CONNECT
+  status: IN_PROGRESS
+  branch: WO-CORE-20261223-ISSUE-1813-V1-CONNECT
+  implementation_head: 9dac69be1bf609a32ad0ffa7031e55213bc3dd67
+  base_sha: 25e74b985d0e1060de9139567cd58a573fedc286
+  source: "Issue #1813 frozen V1; #1814 is closed/unmerged and is implementation reference only."
+  scope: "Connect exact nine-candidate V1 through the existing core strategy, Research robustness, and PAPER candidate paths."
+  data_access: "No market, canonical OOS, or holdout data read or run. Synthetic deterministic regression fixtures only."
+  local_validation: "After rebase to main 25e74b985d0e1060de9139567cd58a573fedc286: strict Cloud/Core/Desktop TypeScript build PASS (mobile excluded); focused tests PASS (149/149); runtime, portability, platform, Android, AIPOS YAML/drift/provenance, safety architecture, zero-authority, and git diff --check PASS. Resolved the shared binding conflict by keeping VCB and surge-pullback parameter allowlists. Synthetic fixtures only; no market/OOS/holdout data accessed."
+  prior_head_review: "7b105b0f4e4f23af94252faee61404d75dc077b5 had four findings, addressed in 3071cc0e. Review of 513f8ad2173bd8e44232384df136a54625fc0ad5 REJECTED with wrong-market malformed row filtering and candidate spec hash/code/cost binding validation findings, addressed in 1d9341e. Review of 1d9341e REJECTED with non-CHART observation validation and timestamp-free StrategyContext history findings, addressed in 8d5b275f. Review of 8d5b275f REJECTED because VCB candidate spec/code/cost fields were not tied to a verified binding fingerprint and selected price ordering could span streams; addressed in 5467fe39. Review of 5467fe39 REJECTED because it assumed all observation streams were chronologically sorted and minuteCloses lacked explicit market attribution. Latest local fixes limit ordering to selected chart prices, reject ambiguous mixed-market input, and require completed-bar market equality."
+  exact_head_ci: PENDING
+  next: "Finish focused tests and exact-head validation after rebasing onto main; keep PR Draft and do not merge or enable execution authority."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
