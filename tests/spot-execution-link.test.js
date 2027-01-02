@@ -52,7 +52,7 @@ class Account {
   restart() { this.service = new exec.ExecutionService(this.repo, new upbit.UpbitExchangeExecutionPort(new Client(this.venue)), true); }
   kept(id, m) { return this.memory.get(`${id} ${m}`) ?? x.EMPTY_SPOT_STRATEGY_MEMORY; }
   book(id, m) { return this.snapshots.get("w", id, m) ?? contracts.emptyStrategyPositionSnapshot("w", id, m); }
-  seen() { return x.readSpotExecutions(this.ids.flatMap((strategyId) => this.markets.map((market) => ({ strategyId, market, heldRaw: this.book(strategyId, market).baseQtyRaw }))), this.known.map((id) => ({ record: this.repo.get(id), fills: this.repo.fills(id), booked: this.booked.has(id) })), this.venue.now); }
+  seen() { return x.readSpotExecutions(this.ids.flatMap((strategyId) => this.markets.map((market) => ({ strategyId, market, heldRaw: this.book(strategyId, market).baseQtyRaw }))), this.known.map((id) => ({ record: this.repo.get(id), fills: this.repo.fills(id), lastReason: this.repo.transitions(id).at(-1).reasonCode, booked: this.booked.has(id) })), this.venue.now); }
   /** After a restart and before every round: ask the venue, book, and tell the memories. */
   async settle(again = true) {
     await this.service.replayRecovery(); const read = this.seen();
@@ -96,7 +96,7 @@ test("a planned order becomes an intent with exact decimals, in all four shapes,
 
 // ---- Reading executions, by hand.
 const fill = (quantity, price, more = {}) => ({ fillId: "f", executionId: "e1", exchangeTradeId: "t1", quantity, price, fee: null, feeCurrency: null, executedAt: "2001-01-08T09:00:05+09:00", ...more });
-const seen = (record, fills = [], booked = false) => ({ record: { executionId: "e1", strategyId: "S", signalId: null, market: A, side: "SELL", state: "FILLED", totalFee: "0", feeCurrency: "KRW", createdAt: "2001-01-08T00:00:00.000Z", ...record }, fills, booked });
+const seen = (record, fills = [], booked = false, lastReason = "RECONCILIATION_MATCH") => ({ lastReason, record: { executionId: "e1", strategyId: "S", signalId: null, market: A, side: "SELL", state: "FILLED", totalFee: "0", feeCurrency: "KRW", createdAt: "2001-01-08T00:00:00.000Z", ...record }, fills, booked });
 const BUY = { side: "BUY", signalId: x.spotSignalId("S", A, NOW), state: "CANCELED", totalFee: "1.000000001" };
 
 test("executions read by hand: what is held, what is booked, and the fee rounded against the account", () => {
@@ -116,6 +116,8 @@ test("executions read by hand: what is held, what is booked, and the fee rounded
 test("a fee that is not known keeps the money out of the books and nothing else, and what comes later waits behind it", () => {
   const next = { executionId: "e2", createdAt: "2001-01-08T00:01:00.000Z" }, later = (r = {}) => seen({ ...next, totalFee: "1", ...r }, [fill("1", "1000", { executionId: "e2", exchangeTradeId: "t9" })]);
   for (const bad of [{ totalFee: null }, { feeCurrency: null }, { feeCurrency: "BTC" }]) { const r = x.readSpotExecutions([], [seen({ ...BUY, ...bad }, [fill("3", "1000")]), later()], NOW); assert.deepEqual([r.feeUnknown, r.bookings, r.holdings[0].heldRaw, r.inFlight], [["e1"], [], krw(2), []]); }
+  const ends = (lastReason, fee = null) => x.readSpotExecutions([{ strategyId: "S", market: A, heldRaw: krw(2) }], [{ ...seen({ totalFee: "0.4" }, [fill("1", "1000", { fee: "0.4", feeCurrency: "KRW" }), fill("1", "1000", { exchangeTradeId: "t2", fee })]), lastReason }], NOW);
+  for (const reason of ["FILL_COMPLETE", null, undefined, ""]) assert.deepEqual([ends(reason).feeUnknown, ends(reason).bookings, ends(reason).holdings[0].heldRaw], [["e1"], [], 0n], String(reason)); assert.deepEqual(ends("FILL_COMPLETE", "0").feeUnknown, [], "every fill came with its own fee"); for (const reason of ["RECONCILIATION_MATCH", "CANCEL_RACE_FILLED"]) assert.equal(ends(reason).bookings.length, 1);
   const other = x.readSpotExecutions([{ strategyId: "S", market: B, heldRaw: krw(1) }], [seen({ ...BUY, totalFee: null }, [fill("3", "1000")]), later({ market: B })], NOW); assert.deepEqual(other.bookings.map((b) => b.executionId), ["e2"], "another market does not wait");
 });
 
@@ -189,10 +191,12 @@ test("two strategies in one market: each has its own part, one sale for both is 
   at(1_000); await account.round((id) => buy(venue.now, id === "S" ? 950 : 900)); await fillAll(); at(1_001); await account.round((id, _m, held) => (held > 0n ? say("HOLD", venue.now) : buy(venue.now, 900))); await fillAll(); const t = part("T"); at(940); const stop = await account.round(answers([])); assert.deepEqual(stop.planned.map((p) => p.strategyIds), [["S"]]); assert.equal(stop.r.parts[0].exit.reason, "STOP_REACHED"); await fillAll(); assert.equal(part("T"), t); assert.equal(part("S"), 0n);
 });
 
-test("a crash between the two saves of a completed sale leaves an end without a fee: it is reported, not booked as free", async () => {
-  const venue = new Venue(krw(1_000_000)), account = new Account(venue, ["S"]); venue.price.set(A, 1_000); await account.round(() => buy(NOW, 950)); venue.fill(A, 100n, true); venue.now += MIN; await account.round(() => say("SELL", venue.now)); venue.fill(A, 100n, false);
+for (const [name, first] of [["in one go", null], ["in pieces", 40n]]) for (const how of ["found by the recovery", "found by a cancel"]) test(`a sale filled ${name} whose end is saved without the last fee, ${how}: it is reported, not booked with too small a fee`, async () => {
+  const venue = new Venue(krw(1_000_000)), account = new Account(venue, ["S"]); venue.price.set(A, 1_000); await account.round(() => buy(NOW, 950)); venue.fill(A, 100n, true); venue.now += MIN; await account.round(() => say("SELL", venue.now)); const id = account.known.at(-1), held = account.book("S", A).baseQtyRaw; assert.ok(held > 0n);
+  if (first !== null) { venue.fill(A, first, false); await account.settle(); assert.equal(account.repo.get(id).state, "PARTIALLY_FILLED"); } const partFee = account.repo.get(id).totalFee; if (how === "found by a cancel") await account.service.requestCancel(id); venue.fill(A, 100n, false);
   const save = account.repo.save.bind(account.repo); account.repo.save = (record, transition) => { const done = save(record, transition); if (record.state === "FILLED") { account.repo.save = save; throw new Error("the process dies here"); } return done; };
-  const read = await account.settle(); const id = account.known.at(-1); assert.equal(account.repo.get(id).state, "FILLED"); assert.equal(account.repo.get(id).totalFee, null, "and no recovery looks at an execution that has ended"); assert.deepEqual([read.feeUnknown, read.inFlight, read.holdings[0].heldRaw], [[id], [], 0n]); assert.equal(account.book("S", A).baseQtyRaw > 0n, true); assert.equal(account.kept("S", A).opened, null);
+  const read = await account.settle(); assert.equal(account.repo.get(id).state, "FILLED"); assert.equal(account.repo.get(id).totalFee, partFee, "the fee of the first piece or none, and no recovery looks at an execution that has ended");
+  assert.deepEqual([read.feeUnknown, read.bookings, read.inFlight, read.holdings[0].heldRaw], [[id], [], [], 0n]); assert.equal(account.book("S", A).baseQtyRaw, held); assert.equal(account.kept("S", A).opened, null);
 });
 
 test("random worlds: pieces, lost answers, restarts, cancels, no money and clocks that differ, with two strategies in two markets", async () => {

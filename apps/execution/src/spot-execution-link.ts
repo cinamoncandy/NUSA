@@ -57,6 +57,8 @@ export function spotExecutionIntents({ parts, plan }: SpotSignalPlan, nowMs: num
 export interface SpotExecutionSeen {
   readonly record: ExecutionRecord;
   readonly fills: readonly ExecutionFill[];
+  /** `reasonCode` of its last transition; null when it cannot be read, and its fee then counts as not known. */
+  readonly lastReason: string | null;
   /** Whether `bookings` of this execution are in the ledger, and so in `booked`. */
   readonly booked: boolean;
 }
@@ -86,7 +88,7 @@ export interface SpotExecutionsRead {
   readonly neverSent: readonly string[];
   /** To be booked now, in this order. An execution is booked whole, once it has ended and its fee is known. */
   readonly bookings: readonly SpotBooking[];
-  /** Ended and filled, but the fee is not known. What was bought or sold counts; the money does not, and nothing later in that market is booked. */
+  /** Ended and filled, but the fee is not known, or only that of its first pieces. What was bought or sold counts; the money does not, and nothing later in that market is booked. */
   readonly feeUnknown: readonly string[];
 }
 
@@ -108,7 +110,7 @@ export function readSpotExecutions(booked: readonly SpotBooked[], executions: re
   const of = (strategyId: string, market: string) => { const key = JSON.stringify([strategyId, market]), found = holdings.get(key) ?? { strategyId, market, heldRaw: 0n, buy: null }; holdings.set(key, found); return found; };
   for (const { strategyId, market, heldRaw } of booked) { if (typeof heldRaw !== "bigint" || heldRaw < 0n || holdings.has(JSON.stringify([strategyId, market]))) fail("BOOKS_INVALID"); of(strategyId, market).heldRaw = heldRaw; }
   const inFlight = new Set<string>(), held = new Set<string>(), ids = new Set<string>(), neverSent: string[] = [], feeUnknown: string[] = [], bookings: SpotBooking[] = []; let before = "";
-  for (const { record, fills, booked: isBooked } of executions) {
+  for (const { record, fills, lastReason, booked: isBooked } of executions) {
     const { executionId, market, side, state, createdAt } = record, ended = ENDED.includes(state), strategies = strategiesOf(record.strategyId);
     if (ids.has(executionId) || createdAt < before || (side !== "BUY" && side !== "SELL") || (side === "BUY" && strategies.length > 1)) fail("RECORD_INVALID");
     if (inFlight.has(market) || (isBooked && (!ended || held.has(market)))) fail("ORDER_OF_EXECUTIONS");
@@ -122,7 +124,9 @@ export function readSpotExecutions(booked: readonly SpotBooked[], executions: re
       of(strategies[0]!, market).buy = Object.freeze({ signalId: record.signalId ?? fail("RECORD_INVALID"), firstFillAtMs: times.length === 0 ? null : Math.min(nowMs, ...times), ended });
     }
     if (isBooked || fills.length === 0) continue;
-    const parts = strategies.map((id) => of(id, market)), feeKnown = record.totalFee !== null && record.feeCurrency === market.split("-")[0];
+    // FILL_COMPLETE is saved from the fills alone, before the fee of the order: what stands there then is the fee of an earlier piece, or none.
+    const settled = typeof lastReason === "string" && lastReason !== "" && (lastReason !== "FILL_COMPLETE" || fills.every((f) => f.fee !== null));
+    const parts = strategies.map((id) => of(id, market)), feeKnown = settled && record.totalFee !== null && record.feeCurrency === market.split("-")[0];
     // A fee has more places than a KRW amount here. What is paid is rounded up, what is received down.
     const fee = feeKnown ? fraction(record.totalFee, "FEE_INVALID") : null, feeRaw = fee === null ? 0n : upOf(fee.value * SPOT_SCALE, fee.one);
     const amountRaw = side === "BUY" ? upOf(squares, SPOT_SCALE) + feeRaw : squares / SPOT_SCALE > feeRaw ? squares / SPOT_SCALE - feeRaw : 0n;
