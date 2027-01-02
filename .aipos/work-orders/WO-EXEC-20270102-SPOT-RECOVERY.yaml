@@ -12,7 +12,7 @@ scope:
   - apps/execution/src/spot-recovery.ts
   - apps/execution/src/spot-execution-link.ts (one function exported under a new name)
   - apps/execution/src/index.ts (one export)
-  - tests/spot-execution-link.test.js
+  - tests/spot-recovery.test.js, tests/spot-execution-link.test.js (the cases of a new process moved out of it), tests/helpers/spot-invented-account.js and spot-killed-process.js
 exclusions:
   - No storage. CORE decides where the text is kept and keeps the order of writes below.
   - No change to the execution service, its repository or any other CORE file. No caller in a running program.
@@ -32,9 +32,10 @@ write_order:
   - "3. All ledger lines of one sale are one transaction. The memory after the fills (rememberSpotFills) may follow in another one."
   - "4. After a start: read the ids, close what was never sent, ask the venue, recover the memories, and only then plan."
 verification:
-  - "tests/spot-execution-link.test.js, 25 tests, 9 of them new: a cold start with the stored memory at eight points of a trade gives the same memory; without it at four points, with and without the decision of the strategy; rows from before the last buy; 27 broken rows; and the findings below"
+  - "tests/spot-recovery.test.js, 10 tests: a cold start with the stored memory at eight points of a trade gives the same memory; without it at four points, with and without the decision of the strategy; rows from before the last buy; 27 broken rows; and the findings below"
   - "60 invented worlds of two strategies and two markets, every third on SQLite with cold starts in between: about 190 with a stored memory, equal to that of a process that had not ended, and about 260 without. What is held is the same, no stop belongs to another buy, no signal buys twice, no false mismatch of the account"
   - "The process dies at a write (SPOT_POWER set to 1 1 runs every one; the test takes each 23rd): 708 writes of 26 rounds with two strategies, buys in pieces, two stops, shared sales and a second buy, each once alone and once with a second death 1 to 11 writes later, 1,416 runs. No stop lost, no signal bought twice, nothing left unsold, every coin and the cash as the venue says. In 9 runs the cash waits for a fee that the service did not save (known, note 40). Without rule 2 or 3, or with unsent orders left open, the account shows the damage."
+  - "The process is killed by the system (SIGKILL) at a random moment, with its database in a file on a disk: 60 runs of 26 rounds, 833 kills, also during the start. Every account ended as the venue says. 25 orders had never reached the venue and 4 fees were not saved; both are known and need CORE. The test does 2 runs."
   - "121 deliberate faults in the compiled module: 115 caught, the six left change no result"
   - full tsc, type-safety audit, preflight
 findings:
@@ -46,6 +47,7 @@ known_limits:
   - "All bookings of one execution have to be one transaction. A sale for two strategies that is booked for one of them only would count as booked."
   - "A stored memory that is only older than a decision to sell, and not than a buy, is not noticed."
   - "RISK_APPROVED and QUEUED are closed in the test by writing the allowed changes to the repository, because the service has no method for it (asked of CORE)."
-  - "A death is an error at a write of an in-memory SQLite. A real loss of power on a disk was not tried."
+  - "No loss of power was tried: a killed process leaves what it has written to the operating system, a machine without power may not. SQLite is set to synchronous FULL against that."
+  - "An order that never reached the venue is closed in the test when the venue does not know it, by a change written to the repository. For a real venue CORE has to decide how long to wait first (note 40)."
   - "No real answer of the venue was used."
 independent_review: "None yet."
