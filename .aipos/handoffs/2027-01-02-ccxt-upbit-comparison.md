@@ -4,6 +4,7 @@ Work order: `WO-EXEC-20270102-CCXT-UPBIT-COMPARISON`
 Base main: `54b6a798e4537cbd8006766c87025570739c4774`
 Branch: `codex/WO-EXEC-20270102-CCXT-UPBIT-COMPARISON`
 Evidence commit: `98756fc071e413aa39ea18923698c18d9caf7ec3`
+Pull request: [#3788](https://github.com/cinamoncandy/NUSA/pull/3788), Draft/open
 
 ## Decision
 
@@ -25,4 +26,4 @@ The harness injects fake public/private endpoint methods; it makes no request to
 
 ## Next gate
 
-This evidence-only work order is `READY_FOR_REVIEW`. The evidence bundle is committed locally at `98756fc071e413aa39ea18923698c18d9caf7ec3`; the AIPOS commit field records that implementation commit. There is no remote push or PR, and no independent review is claimed. A non-author reviewer must review the evidence before any PR claims independent verification. Separately, #3787 needs its Windows timing-gate failure resolved with evidence and independent review. Any live transition remains blocked by WO-0051 until its human/environment evidence exists.
+This evidence-only work order is `READY_FOR_REVIEW`. The evidence bundle is committed at `98756fc071e413aa39ea18923698c18d9caf7ec3`, with later AIPOS/PR metadata commits on the same work branch. PR #3788 is draft/open; exact-head CI and independent review remain pending. No reviewer was designated for this PR. A non-author reviewer must review the evidence before it claims independent verification. Separately, #3787 needs its Windows timing-gate failure resolved with evidence and independent review. Any live transition remains blocked by WO-0051 until its human/environment evidence exists.

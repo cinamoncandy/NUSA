@@ -71,7 +71,8 @@ verification:
   - "Existing native adapter evidence: PR #3533 exact-head CI and required companion workflows passed; current main retains the dormant adapter, not live authority."
   - "CCXT real HTTP/signing/retry behavior, real exchange behavior, external account reconciliation, and production operations remain UNVERIFIED by design."
 independent_review: "PENDING. No reviewer was designated for a new PR in this task; no self-review or approval is claimed."
-pr: null
+pr: 3788
+pr_url: https://github.com/cinamoncandy/NUSA/pull/3788
 commit: 98756fc071e413aa39ea18923698c18d9caf7ec3
 merge: NOT_PERFORMED
 deployment: NOT_PERFORMED
