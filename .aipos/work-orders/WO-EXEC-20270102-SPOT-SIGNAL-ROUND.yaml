@@ -31,6 +31,7 @@ strategy_states:
   volatility_breakout_v1: "its decision shape is read; the strategy itself is in PR 3719"
   sma_donchian_rsi: "their decision shape is read; no stop, so no buy is possible"
 verification:
+  - "2027-01-02, after the first review of PR 3784: a limit or setting of the round that is broken used to stop the whole round with an error, a stop included. It now stops the buys only (ROUND_INVALID). A test breaks each of the ten values in turn beside a stop, a certain sale and a buy."
   - "tests/spot-strategy-signals.test.js: every hour and every day of invented prices, holes included, against signalTable and tradesFor (RET48), buildSeries (breadth) and buildRows and selectAt (ranking)"
   - "tests/spot-signal-round.test.js: the answer shape by hand, then the real surge-pullback evaluator from signal to sale (support, 2R, twelve minutes, part fill, late signal, missing minutes, another strategy in the same market), then 60 runs of four strategies in one account with the existing position ledger, where cash and every result add up exactly"
   - "317 deliberate faults in the two compiled modules, run on shortened copies of the tests. 48 went unnoticed at first; tests were added for ages exactly at the limit, two holdings with stops, ten markets with half of them above, a market without quote or rules, and closes that are no price (0, negative, not a number, infinite). 32 are left. They were read one by one: they give the same answer or the same order of markets, sit in comments or an error text, or round by one hundred-millionth of a KRW"

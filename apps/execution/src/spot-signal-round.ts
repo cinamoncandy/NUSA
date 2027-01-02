@@ -86,7 +86,7 @@ export interface SpotSignalRound {
   readonly maxOrders: number;
 }
 
-type NoEntry = Extract<SpotEntrySize, { status: "BLOCKED" }>["reason"] | SpotOrderBlock | "STRATEGY_INVALID" | "SIGNAL_INVALID" | "SIGNAL_EARLY" | "SIGNAL_LATE" | "SIGNAL_USED" | "MARKET_FACTS_MISSING" | "ORDER_IN_FLIGHT";
+type NoEntry = Extract<SpotEntrySize, { status: "BLOCKED" }>["reason"] | SpotOrderBlock | "ROUND_INVALID" | "STRATEGY_INVALID" | "SIGNAL_INVALID" | "SIGNAL_EARLY" | "SIGNAL_LATE" | "SIGNAL_USED" | "MARKET_FACTS_MISSING" | "ORDER_IN_FLIGHT";
 export interface SpotSignalOutcome {
   readonly strategyId: string;
   readonly market: string;
@@ -119,9 +119,10 @@ function saysExit(part: SpotSignalPart, strategy: SpotSignalStrategy, nowMs: num
 }
 
 export function planSpotSignals(round: SpotSignalRound): SpotSignalPlan {
-  if (!object(round) || !Array.isArray(round.strategies as unknown) || !Array.isArray(round.markets as unknown) || !time(round.nowMs) || !time(round.maxQuoteAgeMs) || !time(round.exitLeadMs)
-    || ![round.freeCashRaw, round.maxExposureRaw, round.lossLeftRaw, round.maxSlippageBps, round.exitSlippageBps, round.gapBps, round.maxDepthShareBps, round.toleranceRaw].every(nonNegative) || round.exitSlippageBps >= 10_000n) fail("INPUT_INVALID");
+  if (!object(round) || !Array.isArray(round.strategies as unknown) || !Array.isArray(round.markets as unknown) || !time(round.nowMs)) fail("INPUT_INVALID");
   const { nowMs } = round;
+  // A limit or a setting that is broken stops the buys of this round and nothing else: a stop does not need it.
+  const settled = [round.maxQuoteAgeMs, round.exitLeadMs].every(time) && [round.freeCashRaw, round.maxExposureRaw, round.lossLeftRaw, round.maxSlippageBps, round.exitSlippageBps, round.gapBps, round.maxDepthShareBps, round.toleranceRaw].every(nonNegative) && round.exitSlippageBps < 10_000n;
   for (const s of round.strategies) if (!object(s) || typeof s.strategyId !== "string" || s.strategyId === "" || !Array.isArray(s.parts as unknown)) fail("STRATEGY_INVALID");
   if (new Set(round.strategies.map((s) => s.strategyId)).size !== round.strategies.length) fail("STRATEGY_REPEATED");
   if (round.markets.some((m) => !object(m) || typeof m.market !== "string" || m.market === "" || !nonNegative(m.positionRaw))) fail("MARKET_INVALID");
@@ -134,11 +135,11 @@ export function planSpotSignals(round: SpotSignalRound): SpotSignalPlan {
   // What is held uses up the limits first. A part without a stop, and whatever belongs to no strategy, can lose all it is worth.
   const value = (quantityRaw: bigint, priceRaw: bigint): bigint => (quantityRaw * priceRaw) / SPOT_SCALE;
   const after = (raw: bigint, { rules }: SpotContext): bigint => raw - (raw * rules.feePpm + 999_999n) / 1_000_000n;
-  let cashRaw = round.freeCashRaw, exposureRaw = 0n, riskRaw = 0n, held: NoEntry | null = null;
+  let cashRaw = round.freeCashRaw, exposureRaw = 0n, riskRaw = 0n, held: NoEntry | null = settled ? null : "ROUND_INVALID";
   for (const { market, positionRaw, orderInFlight, context } of markets) {
     // An order without a known end may already have spent any of this.
     if (orderInFlight !== false) held = "ORDER_IN_FLIGHT";
-    if (positionRaw === 0n) continue;
+    if (positionRaw === 0n || !settled) continue;
     if (context === null || !nonNegative(context.quote.bidRaw) || !nonNegative(context.rules.feePpm)) { held ??= "MARKET_FACTS_MISSING"; continue; }
     const bidRaw = context.quote.bidRaw, valueRaw = value(positionRaw, bidRaw), own = all.filter(({ part }) => part.market === market && part.heldRaw > 0n); let keptRaw = 0n;
     // Only when the parts are no more than the holding can what they bring at their stops be counted. A stop above the price brings no more than the price.
@@ -178,7 +179,7 @@ export function planSpotSignals(round: SpotSignalRound): SpotSignalPlan {
     slices.push({ strategyId, market, heldRaw, exit, targetRaw, stopPriceRaw, latestExitAtMs });
     return Object.freeze({ strategyId, market, exit, entry, noEntry });
   });
-  const plan = planSpotStrategies({ slices, markets: markets.map(({ market, positionRaw, orderInFlight, maxHoldingRaw, context }) => ({ market, positionRaw, orderInFlight, maxHoldingRaw, context })), freeCashRaw: round.freeCashRaw, toleranceRaw: round.toleranceRaw, maxSlippageBps: round.maxSlippageBps, maxOrders: round.maxOrders });
+  const plan = planSpotStrategies({ nowMs, slices, markets: markets.map(({ market, positionRaw, orderInFlight, maxHoldingRaw, context }) => ({ market, positionRaw, orderInFlight, maxHoldingRaw, context })), freeCashRaw: round.freeCashRaw, toleranceRaw: round.toleranceRaw, maxSlippageBps: round.maxSlippageBps, maxOrders: round.maxOrders });
   return Object.freeze({ parts: Object.freeze(parts), plan });
 }
 

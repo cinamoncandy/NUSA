@@ -80,7 +80,7 @@ test("several buys of one round share what is left, and what is held counts firs
 
 test("broken input is refused as a whole, not guessed", () => {
   const good = () => round([strategy("S", [part(null)])], [facts(A, 1_000)]), bad = (change, code) => { const r = good(); assert.throws(() => x.planSpotSignals(change(r) ?? r), new RegExp(`SPOT_SIGNALS_${code}`)); }; x.planSpotSignals(good());
-  for (const key of ["nowMs", "maxQuoteAgeMs", "exitLeadMs", "strategies", "markets", "freeCashRaw", "maxExposureRaw", "lossLeftRaw", "maxSlippageBps", "exitSlippageBps", "gapBps", "maxDepthShareBps", "toleranceRaw"]) for (const wrong of [undefined, null, -1, -1n, "1", NaN]) bad((r) => ({ ...r, [key]: wrong }), "INPUT_INVALID"); bad((r) => ({ ...r, exitSlippageBps: 10_000n }), "INPUT_INVALID"); bad(() => 5, "INPUT_INVALID");
+  for (const key of ["nowMs", "strategies", "markets"]) for (const wrong of [undefined, null, -1, -1n, "1", NaN]) bad((r) => ({ ...r, [key]: wrong }), "INPUT_INVALID"); bad(() => 5, "INPUT_INVALID");
   for (const key of ["strategyId", "parts"]) for (const wrong of [undefined, null, -1, -1n, ""]) bad((r) => ({ ...r, strategies: [{ ...r.strategies[0], [key]: wrong }] }), "STRATEGY_INVALID"); bad((r) => ({ ...r, strategies: [null] }), "STRATEGY_INVALID");
   bad((r) => ({ ...r, strategies: [r.strategies[0], r.strategies[0]] }), "STRATEGY_REPEATED"); bad((r) => ({ ...r, strategies: [strategy("S", [null])] }), "PART_INVALID"); bad((r) => ({ ...r, strategies: [strategy("S", [part(null, { heldRaw: -1n })])] }), "PART_INVALID"); bad((r) => ({ ...r, strategies: [strategy("S", [part(null, { market: B })])] }), "MARKET_MISSING");
   for (const m of [null, { ...facts(A, 1_000), positionRaw: -1n }, { ...facts(A, 1_000), market: "" }]) bad((r) => ({ ...r, markets: [m] }), "MARKET_INVALID"); bad((r) => ({ ...r, markets: [r.markets[0], r.markets[0]] }), "MARKET_REPEATED");
@@ -190,4 +190,12 @@ test("surge pullback, RET48, a daily target and an invented rule in one account:
   }
   for (const k of ["OFT buy", "OFT STRATEGY_EXIT", "INVENTED buy", "INVENTED STOP_REACHED", "INVENTED MAX_HOLD_REACHED", "RET48 no stop", "DAILY STRATEGY_EXIT"]) assert.ok((seen[k] ?? 0) >= 10, `${k} ${JSON.stringify(seen)}`);
   assert.ok(!seen["RET48 buy"] && !seen["DAILY buy"], "a rule without a stop never bought");
+});
+
+test("a limit or setting of the round that is broken stops the buys and never a stop that is seen or a certain sale", () => {
+  const C = "KRW-CCC", D = "KRW-DDD", at = (action) => ({ action, signalAtMs: NOW }), sellers = strategy("S", [part(at("HOLD"), held({ stop: { priceRaw: krw(1_200), watch: "QUOTE" } })), part(at("SELL"), { ...held(), market: C })]), buyer = strategy("T", [part(buy(), { market: D })]);
+  const run = (more) => { const r = x.planSpotSignals(round([sellers, buyer], [facts(A, 1_000, NOW, { positionRaw: krw(50) }), facts(C, 1_000, NOW, { positionRaw: krw(50) }), facts(D, 1_000)], { lossLeftRaw: krw(1_000_000), ...more })); return [r.plan.plan.orders.filter((o) => o.side === "SELL").length, r.plan.plan.orders.length, r.parts[2].noEntry]; };
+  assert.deepEqual(run(), [2, 3, null]);
+  for (const key of ["maxQuoteAgeMs", "exitLeadMs", "freeCashRaw", "maxExposureRaw", "lossLeftRaw", "maxSlippageBps", "exitSlippageBps", "gapBps", "maxDepthShareBps", "toleranceRaw"]) for (const wrong of [undefined, null, -1, -1n, "1", NaN]) assert.deepEqual(run({ [key]: wrong }), [2, 2, "ROUND_INVALID"], `${key} ${String(wrong)}`);
+  assert.deepEqual(run({ exitSlippageBps: 10_000n }), [2, 2, "ROUND_INVALID"]);
 });
