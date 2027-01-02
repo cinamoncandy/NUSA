@@ -7,7 +7,7 @@ reviewer: independent_non_author
 owner_decision: >-
   Owner accepted the E1 implementation in chat on 2026-12-04 KST and then explicitly directed Codex to implement it. This authorizes one separate Draft implementation PR. Production checkpoint initialization, real registry modification, hypothesis registration, and experiments are not authorized. The accepted trust limitation is that file-pair consistency does not prove approval: local or unmerged results are advisory, and only an owner-reviewed merged state may support authoritative registration or budget decisions. Keep related PRs Draft until applicable review gates pass.
 related_work:
-  - "PR #3358 E4 programme ledger; review target 7ac57e4e006745e3285e6c789b2ebd0bff5c4b79 reported ACCEPT WITH P2. Its later synthetic regression additions cover terminal/retired alpha retention and row-digest/chain-link tampering; E4 single-open integration remains pending."
+  - "PR #3358 E4 programme ledger merged at 0e6c4bee88e9846c30e0860894876a47906cc20a with 6/6 exact-head workflows. Its strict-reader integration and TOCTOU follow-up are reflected in the merged state. GitHub formal review submissions: 0; do not call this independently approved."
   - "WO-RESEARCH-20261128-CODEX-ALPHA-LAB-ENGINE (E1 registry and E4 programme ledger)."
   - "WO-RESEARCH-20261130-CODEX-3361-FIRST-RUN-GUARD concerns the separate cross-section recorder; its genesis marker is not an E1 registry checkpoint and must not be reused as one."
   - "ADR-OPS-20261128-WORK-SPLIT assigns the Alpha Lab registry/admission core to Claude; Codex may update the E4 caller after the E1 reader contract is merged."
@@ -69,7 +69,7 @@ implementation_scope:
     - ".aipos/handoffs/2026-12-04-alpha-lab-registry-integrity.md"
   separate_followup:
     owner: "Codex, after the E1 strict-reader contract is merged"
-    required_change: "Update the existing E4 PR #3358 to remove lstatSync prechecking and call the anchored strict reader for explicit registry paths, passing a paired synthetic checkpoint in tests. This follow-up is required before the E4 TOCTOU finding can be closed."
+    required_change: "RESOLVED IN MERGED PR #3358: E4 uses the anchored strict reader and no longer performs the lstatSync precheck. Formal non-author review of the merged exact head remains absent."
   forbidden_paths:
     - "research/alpha-lab/registry/events.jsonl (the actual registry must not be read, generated, edited, truncated, or used as a test fixture by this implementation task)"
     - "research/alpha-lab/registry/anchor.json (production checkpoint initialization is a separate owner-authorized operation after the actual registry is audited; do not synthesize it from unseen production state)"
@@ -81,8 +81,8 @@ coordination:
   sequencing:
     - "Owner accepted this specification before code work started."
     - "Codex creates one separate Draft E1 implementation PR with synthetic fixtures only; a non-author independently reviews the exact head."
-    - "Codex updates E4 PR #3358 only after the strict reader API is available; #3358 remains Draft until its exact-head CI and independent review are complete."
-    - "Only after the reader is merged may an owner-authorized, separate PR establish the initial production checkpoint from an explicitly audited registry snapshot. That operation requires owner approval and must document the verified event count, tip hash and exact byte digest; it is not authorized by this work order."
+    - "PR #3358 E4 strict-reader integration is merged and exact-head CI is 6/6; formal non-author review remains outstanding."
+    - "The separate anchor-initialization change was later merged as PR #3461 (head b286ed328bad04340a3225012fbed3ebf34a4a83; merge 6e58bdb3841c508418b0759616b6830039c2e91f; exact-head workflows 6/6). This reconciliation did not inspect the registry/checkpoint content; formal independent review submissions remain zero."
     - "No hypothesis registration, verdict append, E4 programme admission, or performance-comparison experiment may rely on the registry until the checkpoint is established and independently verified."
 acceptance:
   synthetic_tests:
@@ -120,4 +120,10 @@ status_and_safety:
   aiAuthority: ZERO_AUTHORITY
   fail_closed: true
   network_in_tests: false
-next: "PR #3447 remains OPEN Draft at review baseline 396f75b65c7af73e94570a80f20d3f70673fb977. The supplied report came from the PR author's GitHub account, so it is technical feedback but not a non-author independent review. It disclosed a directory-name listing outside the requested boundary and reported no content reads; do not repeat the listing or inspect those paths. The reported production-anchor absence is unverified; do not inspect or initialize it. The bounded-read P3 is implemented in the local follow-up with a deterministic synthetic race regression. Repository preflight, strict AIPOS YAML, provenance, drift, cross-AI conformance, diff check, and the E1 registry suite pass locally. Push the bounded-read/doc follow-up, re-query exact-head CI, and request a true non-author review. Keep the PR Draft; do not mark Ready or merge. Keep local/unmerged registry/checkpoint pairs advisory only. Production checkpoint initialization remains a separate owner-authorized audited PR. Do not register hypotheses, append results, rely on E4 admission, or run algorithm experiments until E1 passes exact-head CI and a true independent review and the production checkpoint is separately initialized and independently verified. Keep PR #3358 Draft until E1 is merged and the E4 reader follow-up passes its own exact-head CI and independent review."
+next: "PR #3447, #3358, and #3461 are merged with 6/6 exact-head workflows each, but formal review submissions are zero. Keep independent acceptance and research admission blocked until a qualified non-author review is recorded. Do not inspect registry/checkpoint content here. No hypothesis registration, result append, or algorithm experiment until the owner preregistration, WIP/lease, data/runtime gates, and independent review are all complete."
+reconciliation_20261211:
+  verified_main_sha: f771fb1b6d345051809f1aa60b3380401cf7836f
+  pr_3447: "merged head ecf947737d6efab4d5514a969f9f668d7eb8ec8e; merge a8f2acf879e6631e0801704977111af2cffe0630; exact-head CI 6/6; formal reviews 0"
+  pr_3358: "merged head 0e6c4bee88e9846c30e0860894876a47906cc20a; merge 30bf63765c1140aa9b916916e77e507a9b884542; exact-head CI 6/6; formal reviews 0"
+  pr_3461: "merged head b286ed328bad04340a3225012fbed3ebf34a4a83; merge 6e58bdb3841c508418b0759616b6830039c2e91f; exact-head CI 6/6; formal reviews 0"
+  boundary: "Run metadata only; no production registry/checkpoint content, actual PAPER artifact, or protected data was accessed."

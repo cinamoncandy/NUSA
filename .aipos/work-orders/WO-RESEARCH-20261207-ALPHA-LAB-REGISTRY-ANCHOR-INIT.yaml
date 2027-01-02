@@ -1,10 +1,10 @@
 id: WO-RESEARCH-20261207-ALPHA-LAB-REGISTRY-ANCHOR-INIT
 title: "Alpha Lab E1: initialize the production registry anchor for the existing 3-row registry"
-status: IN_PROGRESS
+status: READY_FOR_REVIEW
 created: 2026-12-07
 implementation_branch: claude/alpha-lab-registry-anchor-init
 assignee: claude
-reviewer: owner
+reviewer: independent_non_author
 owner_decision: "2026-12-07: owner asked to proceed with the anchor PR after the status publisher failed with REGISTRY_CHECKPOINT_FILE_MISSING. WO-RESEARCH-20261204-ALPHA-LAB-REGISTRY-INTEGRITY had left production checkpoint initialization as a separate authorization; this is that separate step."
 objective: "Add research/alpha-lab/registry/anchor.json so the strict E1 reader accepts the existing, unmodified registry events.jsonl and the E5 status publisher stops failing closed."
 change:
@@ -26,3 +26,11 @@ acceptance:
   - "Independent non-author review: the anchor values match the committed events.jsonl, events.jsonl is unchanged, and nothing else changed. Reviewer recomputes sha256sum of events.jsonl and the row count and tail hash."
   - "A locally self-consistent pair is not proof of owner approval; the owner's approval is recorded in owner_decision above and in the PR."
 unverified: "The first-failure cause of the cohort1 recorder run 3 and the effect on the 2026-12-06 first signal are not addressed here."
+reconciliation_20261211:
+  pull_request: 3461
+  pull_request_state: CLOSED_MERGED
+  head_sha: b286ed328bad04340a3225012fbed3ebf34a4a83
+  merge_commit_sha: 6e58bdb3841c508418b0759616b6830039c2e91f
+  exact_head_ci: "6/6 successful workflow metadata: CI 15673, Actual PAPER workflow 11319, Broker 9661, Capability 9661, Activation 9670, Transport 9664. Artifact contents were not downloaded or inspected."
+  formal_review_submissions: 0
+  remaining_gate: "A qualified non-author must review the exact merged head against the acceptance criteria. The PR merge and CI do not constitute independent review; do not claim independent acceptance or strategy eligibility."
