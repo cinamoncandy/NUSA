@@ -1,0 +1,37 @@
+id: WO-EXEC-20270102-SPOT-STRATEGY-PLAN
+title: "Plan one round of spot orders when several strategies hold or want the same market"
+status: READY_FOR_REVIEW
+priority: P1
+owner: nusa-development
+base_branch: claude/bundle-order
+base_sha: ab950ea8be4208cbf04431ac37e0a6afd919c47b
+depends_on: PR 3779; in the same branch as WO-EXEC-20270102-SPOT-ENTRY-SIZE and WO-EXEC-20270102-SPOT-EXIT-DECISION
+authority_impact: none
+owner_approval: "2027-01-02: OWNER directive on completing the existing strategies, item 6 (conflicts when several strategies choose the same market), item 7 (interface for CORE) and item 8 (tests and fixes). Development and tests only."
+scope:
+  - apps/execution/src/spot-strategy-plan.ts
+  - apps/execution/src/index.ts (one export)
+  - tests/spot-strategy-plan.test.js
+exclusions:
+  - No caller and no wiring. No strategy, priority, target, stop or limit is chosen; none has a default.
+  - No change to Risk, TradePermission, the execution boundary or the files of PR 3779.
+  - The surge avoidance rule is not built in. Its registration keeps it out of all code until a SHADOW test of its own.
+why: "The planner takes one target a market. Adding the targets of two strategies can hide a stop: with a part of 15,000 KRW at its stop, a part of 500,000 KRW that goes on and a tolerance of 20,000, the planner answers ON_TARGET and complete. The first test shows it."
+change: "planSpotStrategies keeps one part for every strategy and market and gives a market at most one order a round: all parts that must be sold, then a cut, then the first buy that is possible, in the priority the caller states. A part is never sold for another strategy, also when a filled sale is not booked yet. Parts that do not add up to the position, an exit that could not be judged, or a blocked sale stop buys in that market; an order in flight stops everything there. shareSpotSale says who sold how much of a fill."
+verification:
+  - "tests/spot-strategy-plan.test.js, 11 tests: the hidden stop, order of actions, edges of the market limit, parts that differ, lost quotes, orders in flight, broken input, and 400 invented runs of 60 rounds with three strategies, two markets, part fills and sales booked a round late"
+  - "148 deliberate faults in the compiled module: 139 caught at first; a test was added for the two that could matter, the other seven change no result"
+  - "1.1 million calls with one or two broken values: only named errors, and never a sell above the position"
+  - full tsc, type-safety audit, preflight
+known_limits:
+  - "The caller has to keep the part of every strategy from the fills. Without that record this module cannot be used."
+  - "Money is not kept back for a buy that waits or is blocked inside this module, so a strategy with lower priority can take the cash in that round. Limits on loss and exposure are not touched by this."
+  - "A sale and a buy of the same market are never netted. The fee and the spread are paid twice; the price of that is that no part is booked at an invented price."
+  - "Of two strategies that want the same market the second waits a round or more, and then buys at a later price."
+  - "A rest below the smallest order stays until another part of that market has to be sold. A cut, or a target of 0 without an EXIT, does not take it along."
+  - "Two rules where one contains the other, such as RET48 at the 80 and the 90 percent limit, are one strategy. Given as two they would buy the same signal twice; this module cannot see it."
+  - "sizeSpotEntry looks at one part. Its maxPositionRaw, exposureLeftRaw and lossLeftRaw have to be reduced by the parts of the other strategies before it is asked."
+  - "No strategy has passed, and none of the current ones has a stop, so none of them could buy through this module."
+independent_review: "None yet."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function."
+next: "Review after PR 3779. Interface note to CORE on issue 3772."

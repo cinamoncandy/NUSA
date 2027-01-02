@@ -1,0 +1,111 @@
+"use strict";
+// Invented prices only.
+const test = require("node:test"), assert = require("node:assert/strict");
+const x = require("../dist/apps/execution/src/index.js");
+const { mulberry32 } = require("../scripts/lib/preregisteredStudyStats.js");
+const S = x.SPOT_SCALE, krw = (n) => BigInt(n) * S, NOW = 1_800_000_000_000, DAY = 86_400_000, AAA = "KRW-AAA", BBB = "KRW-BBB";
+const HOLD = { action: "HOLD", stopWatched: true }, EXIT = { action: "EXIT", reason: "STOP_REACHED" }, UNKNOWN = { action: "UNKNOWN", reason: "QUOTE_MISSING" };
+const context = (market, bid = 100, o = {}, now = NOW) => ({ rules: { market, tickBands: [{ minPriceRaw: 0n, tickRaw: S }], quantityStepRaw: 1n, minTotalRaw: krw(5_000), maxTotalRaw: krw(1_000_000), feePpm: 500n, observedAtMs: now, ...o.rules }, state: { market, warning: false, cautions: [], tradingEndsAtMs: null, observedAtMs: now, ...o.state },
+  quote: { market, bidRaw: krw(bid), askRaw: krw(bid + 1), observedAtMs: now, ...o.quote }, policy: { maxRulesAgeMs: DAY, maxMarketStateAgeMs: DAY, maxQuoteAgeMs: 5_000, blockingCautions: [] }, nowMs: now });
+const slice = (strategyId, held, target, o = {}) => ({ strategyId, market: AAA, heldRaw: krw(held), exit: HOLD, targetRaw: target === null ? null : krw(target), stopPriceRaw: krw(90), latestExitAtMs: NOW + DAY, ...o });
+const market = (held, o = {}) => ({ market: AAA, positionRaw: krw(held), orderInFlight: false, maxHoldingRaw: krw(1_000_000), context: context(o.market ?? AAA), ...o });
+const plan = (slices, markets, o = {}) => x.planSpotStrategies({ slices, markets: Array.isArray(markets) ? markets : [markets], freeCashRaw: krw(1_000_000), toleranceRaw: krw(1_000), maxSlippageBps: 100n, maxOrders: 9, ...o });
+const say = (r) => r.slices.map((s) => (s.status === "PLANNED" ? `${r.plan.legs[s.leg].status} ${r.plan.legs[s.leg].side}` : [s.status, s.reason].filter(Boolean).join(" "))), sold = (r, i = 0) => r.plan.orders[i].feasible.order.quantityRaw;
+
+test("why targets are not added: the stop of one strategy disappears in the amount of another", () => {
+  const tolerance = { toleranceRaw: krw(20_000) };
+  const merged = x.planSpotRebalance({ freeCashRaw: 0n, legs: [{ market: AAA, targetRaw: krw(500_000), positionRaw: krw(5_150), stopPriceRaw: krw(90), latestExitAtMs: NOW + DAY, context: context(AAA) }], maxSlippageBps: 0n, maxOrders: 9, ...tolerance });
+  assert.equal(merged.complete, true, "the planner alone sees nothing to do");
+  const r = plan([slice("A", 150, 15_000, { exit: EXIT }), slice("B", 5_000, 500_000)], market(5_150), tolerance);
+  assert.deepEqual(say(r), ["ORDER SELL", "NOTHING"]); assert.equal(sold(r), krw(150)); assert.deepEqual(r.legs, [{ market: AAA, strategyIds: ["A"], saleRaw: krw(150) }]); assert.equal(r.complete, false);
+});
+
+test("one order a market: what must be sold, then a cut, then the first buy that is possible", () => {
+  assert.deepEqual(say(plan([slice("A", 0, 50_000), slice("B", 200, 20_000, { exit: EXIT })], market(200))), ["WAITING SALE_FIRST", "ORDER SELL"], "no buy against a sale, whoever comes first");
+  assert.deepEqual(say(plan([slice("A", 200, 0, { exit: EXIT }), slice("B", 300, null, { exit: EXIT }), slice("C", 1_000, null)], market(1_500))), ["ORDER SELL", "ORDER SELL", "NOTHING"]);
+  assert.equal(sold(plan([slice("A", 200, 0, { exit: EXIT }), slice("B", 300, null, { exit: EXIT }), slice("C", 1_000, null)], market(1_500))), krw(500), "two stops go in one order");
+  assert.deepEqual(say(plan([slice("A", 0, 50_000), slice("B", 1_000, 60_000)], market(1_000))), ["WAITING SALE_FIRST", "ORDER SELL"]); assert.equal(sold(plan([slice("B", 1_000, 60_000)], market(1_000))), krw(400));
+  assert.deepEqual(say(plan([slice("A", 1_000, 50_000, { exit: EXIT }), slice("B", 1_000, 60_000)], market(2_000))), ["ORDER SELL", "WAITING SALE_FIRST"], "a stop comes before a cut");
+  assert.deepEqual(say(plan([slice("A", 0, 50_000), slice("B", 0, 60_000)], market(0))), ["ORDER BUY", "WAITING OTHER_STRATEGY_FIRST"]); assert.deepEqual(say(plan([slice("B", 0, 60_000), slice("A", 0, 50_000)], market(0))), ["ORDER BUY", "WAITING OTHER_STRATEGY_FIRST"], "the order given decides");
+  assert.deepEqual(say(plan([slice("A", 0, 50_000, { stopPriceRaw: krw(100) }), slice("B", 0, 60_000)], market(0))), ["BLOCKED STOP_ALREADY_REACHED", "ORDER BUY"]); assert.deepEqual(say(plan([slice("A", 0, 50_000, { stopPriceRaw: null }), slice("B", 500, 50_000)], market(500))), ["BLOCKED STOP_MISSING", "NOTHING"]);
+  assert.deepEqual(say(plan([slice("A", 0, 5_200), slice("B", 5_000, 500_000)], market(5_000))), ["BLOCKED UNSELLABLE_AT_STOP", "NOTHING"], "a part too small to be sold alone is not bought, however much another strategy holds");
+});
+
+test("a target of null leaves a part as it is; 0 sells it", () => {
+  const done = plan([slice("A", 500, null)], market(500)); assert.deepEqual(say(done), ["NOTHING"]); assert.equal(done.complete, true); assert.deepEqual(say(plan([slice("A", 500, 0), slice("B", 500, null)], market(1_000))), ["ORDER SELL", "NOTHING"]);
+  assert.deepEqual(say(plan([slice("A", 0, null, { exit: { action: "FLAT" } })], market(0))), ["NOTHING"]); assert.deepEqual(say(plan([slice("A", 0, 50_000, { exit: { action: "FLAT" } })], market(0))), ["ORDER BUY"]); assert.deepEqual(say(plan([slice("A", 0, 50_000, { exit: EXIT })], market(0))), ["NOTHING"], "no new buy while a sale is remembered");
+  // A strategy without a stop can be cut and sold, but never bought. Its other troubles keep their own names.
+  const free = (held, target, o) => plan([slice("A", held, target, { stopPriceRaw: null })], market(held, o)), cut = free(1_000, 60_000); assert.deepEqual(say(cut), ["ORDER SELL"]); assert.equal(cut.legs[0].saleRaw, null); assert.deepEqual(say(free(1_000, 0)), ["ORDER SELL"]);
+  assert.deepEqual(say(free(1_000, 60_000, { context: context(AAA, 100, { quote: { observedAtMs: NOW - 5_001 } }) })), ["BLOCKED QUOTE_STALE"]);
+});
+
+test("too much for one order is sold in parts, and a rest too small to sell stops nobody else", () => {
+  const r = plan([slice("A", 6_000, null, { exit: EXIT }), slice("B", 3_000, null, { exit: EXIT }), slice("C", 4_000, null, { exit: EXIT })], market(13_000)); assert.deepEqual(say(r), ["ORDER SELL", "ORDER SELL", "WAITING OTHER_STRATEGY_FIRST"]); assert.equal(sold(r), krw(9_000));
+  assert.deepEqual(say(plan([slice("A", 10, null, { exit: EXIT }), slice("B", 0, 50_000)], market(10))), ["BLOCKED BELOW_MINIMUM_TOTAL", "ORDER BUY"]);
+  const swept = plan([slice("A", 10, null, { exit: EXIT }), slice("B", 500, null, { exit: EXIT })], market(510)); assert.deepEqual(say(swept), ["ORDER SELL", "ORDER SELL"]); assert.equal(sold(swept), krw(510), "the small rest goes with the next sale");
+  assert.deepEqual(say(plan([slice("A", 11_000, null, { exit: EXIT }), slice("B", 0, 50_000)], market(11_000))), ["BLOCKED ABOVE_MAXIMUM_TOTAL", "BLOCKED SALE_BLOCKED"]);
+});
+
+test("when the parts are not what the venue says, nothing is bought and no other part is touched", () => {
+  const two = (position, o) => plan([slice("A", 1_000, null, { exit: EXIT }), slice("B", 1_000, 200_000)], market(position, o));
+  const less = two(1_400); assert.deepEqual(say(less), ["ORDER SELL", "WAITING SALE_FIRST"]); assert.equal(sold(less), krw(400)); assert.deepEqual(less.differences, [{ market: AAA, differenceRaw: -krw(600) }]);
+  assert.deepEqual(say(two(1_000)), ["BLOCKED PARTS_DIFFER", "BLOCKED PARTS_DIFFER"], "sold already but not booked: the same stop must not sell the part of B"); assert.deepEqual(say(two(500)), ["BLOCKED PARTS_DIFFER", "BLOCKED PARTS_DIFFER"]);
+  const more = two(2_500); assert.deepEqual(say(more), ["ORDER SELL", "WAITING SALE_FIRST"]); assert.equal(sold(more), krw(1_000)); assert.equal(sold(plan([slice("A", 1_000, null, { exit: EXIT })], market(900))), krw(900), "alone: everything there is");
+  assert.deepEqual(say(plan([slice("A", 0, 50_000), slice("B", 1_000, 50_000)], market(1_001))), ["BLOCKED PARTS_DIFFER", "BLOCKED PARTS_DIFFER"]); const nobody = plan([], market(5)); assert.equal(nobody.complete, false); assert.deepEqual(nobody.differences, [{ market: AAA, differenceRaw: krw(5) }]);
+});
+
+test("unknown facts stop buys, never a certain sale; an order in flight stops both", () => {
+  const three = (o) => plan([slice("A", 1_000, null, { exit: EXIT }), slice("B", 1_000, null, { exit: UNKNOWN }), slice("C", 0, 50_000)], market(2_000, o));
+  assert.deepEqual(say(three()), ["ORDER SELL", "BLOCKED EXIT_UNKNOWN", "WAITING SALE_FIRST"]); for (const orderInFlight of [true, null]) { const r = three({ orderInFlight }); assert.deepEqual(say(r), Array(3).fill("WAITING ORDER_IN_FLIGHT")); assert.equal(r.plan.orders.length, 0); }
+  assert.deepEqual(say(plan([slice("B", 1_000, 500_000, { exit: UNKNOWN }), slice("C", 0, 50_000)], market(1_000))), ["BLOCKED EXIT_UNKNOWN", "BLOCKED EXIT_UNKNOWN"]); assert.deepEqual(say(three({ context: null })), ["BLOCKED MARKET_FACTS_MISSING", "BLOCKED EXIT_UNKNOWN", "BLOCKED MARKET_FACTS_MISSING"]);
+  assert.deepEqual(say(three({ context: context(AAA, 100, { quote: { observedAtMs: NOW - 5_001 } }) })), ["BLOCKED QUOTE_STALE", "BLOCKED EXIT_UNKNOWN", "BLOCKED QUOTE_STALE"]);
+});
+
+test("all strategies together stay within the limit of a market", () => {
+  const at = (limit) => say(plan([slice("A", 1_000, null), slice("B", 0, 50_000)], market(1_000, { maxHoldingRaw: limit }))), spent = plan([slice("B", 0, 50_000)], market(0)).plan.orders[0].feasible.totalRaw;
+  assert.deepEqual(at(krw(100_000) + spent), ["NOTHING", "ORDER BUY"]); assert.deepEqual(at(krw(100_000) + spent - 1n), ["NOTHING", "BLOCKED HOLDING_LIMIT"]); assert.deepEqual(say(plan([slice("A", 1_000, null, { exit: EXIT })], market(1_000, { maxHoldingRaw: 0n }))), ["ORDER SELL"]);
+});
+
+test("over several markets: stops use the orders first, then the priority of the strategies", () => {
+  const b = (held) => market(held, { market: BBB }), list = [slice("A", 1_000, 50_000), slice("B", 1_000, null, { market: BBB, exit: EXIT })];
+  assert.deepEqual(say(plan(list, [market(1_000), b(1_000)], { maxOrders: 1 })), ["WAITING SELL", "ORDER SELL"]);
+  assert.deepEqual(say(plan([slice("A", 0, 60_000, { market: BBB }), slice("A", 0, 60_000)], [market(0), b(0)], { freeCashRaw: krw(70_000) })), ["ORDER BUY", "WAITING BUY"], "the order of the slices, not of the markets");
+});
+
+test("who sold what", () => {
+  const parts = [{ strategyId: "A", heldRaw: 5n }, { strategyId: "B", heldRaw: 7n }], share = (n) => x.shareSpotSale(n, parts).map((p) => p.soldRaw); assert.deepEqual([0n, 3n, 5n, 6n, 12n].map(share), [[0n, 0n], [3n, 0n], [5n, 0n], [5n, 1n], [5n, 7n]]);
+  assert.throws(() => share(13n), /SALE_ABOVE_PARTS/); for (const bad of [[-1n, parts], [1, parts], [1n, null], [1n, [null]], [1n, [{ strategyId: "", heldRaw: 1n }]], [1n, [parts[0], parts[0]]], [1n, [{ strategyId: "A", heldRaw: 1 }]]]) assert.throws(() => x.shareSpotSale(...bad), /SALE_INVALID/);
+});
+
+test("broken input is a named error", () => {
+  const s = slice("A", 1, 1), m = market(1); for (const [bad, code] of [[{ slices: null }, "INPUT"], [{ markets: {} }, "INPUT"], [{ slices: [null] }, "SLICE"], [{ slices: [, s] }, "SLICE"], [{ slices: [{ ...s, strategyId: "" }] }, "SLICE"], [{ slices: [{ ...s, heldRaw: -1n }] }, "SLICE"], [{ slices: [{ ...s, targetRaw: 5 }] }, "SLICE"], [{ slices: [{ ...s, targetRaw: undefined }] }, "SLICE"],
+    [{ slices: [{ ...s, exit: null }] }, "SLICE"], [{ slices: [{ ...s, exit: { action: "SELL" } }] }, "SLICE"], [{ slices: [{ ...s, exit: { action: "FLAT" } }] }, "SLICE"], [{ markets: [null] }, "MARKET"], [{ markets: [{ ...m, positionRaw: -1n }] }, "MARKET"], [{ markets: [{ ...m, orderInFlight: undefined }] }, "MARKET"], [{ markets: [{ ...m, maxHoldingRaw: null }] }, "MARKET"], [{ markets: [{ ...m, context: 5 }] }, "MARKET"]])
+    assert.throws(() => plan([s], m, bad), new RegExp(`SPOT_STRATEGIES_${code}_INVALID`), JSON.stringify(Object.keys(bad)) + code);
+  assert.throws(() => plan([s], [m, m]), /MARKET_REPEATED/); assert.throws(() => plan([s, s], m), /SLICE_REPEATED/); assert.throws(() => plan([s], [market(1, { market: BBB })]), /MARKET_MISSING/); assert.throws(() => x.planSpotStrategies(null), /INPUT_INVALID/);
+  for (const o of [{ freeCashRaw: -1n }, { toleranceRaw: 1 }, { maxOrders: -1 }]) assert.throws(() => plan([], [], o), /SPOT_REBALANCE_INPUT_INVALID/);
+});
+
+// Three strategies, two markets, part fills, lost quotes and sales booked a round late. Every strategy has its own book.
+test("400 invented runs: no part is sold for another, no stop disappears, and nothing is bought in doubt", () => {
+  const random = mulberry32(11), pick = (list) => list[Math.floor(random() * list.length)], seen = {}, count = (k) => { seen[k] = (seen[k] ?? 0) + 1; }, names = ["A", "B", "C"]; const fee = (v) => (v * 500n + 999_999n) / 1_000_000n;
+  for (let run = 0; run < 400; run += 1) {
+    const books = [AAA, BBB].flatMap((m) => names.map((strategyId) => ({ strategyId, market: m, heldRaw: 0n, want: pick([0, 20_000, 60_000, 150_000]), stop: pick([85, 90, 96]), exiting: null, opened: NOW }))), position = { [AAA]: 0n, [BBB]: 0n }, bid = { [AAA]: 100, [BBB]: 100 }, late = []; let cash = krw(300_000);
+    for (let step = 0; step < 60; step += 1) {
+      const now = NOW + step * 60_000, lost = {}; for (const m of [AAA, BBB]) { bid[m] = Math.max(50, bid[m] + pick([-2, -1, 0, 1])); lost[m] = random() < 0.15; }
+      const contexts = Object.fromEntries([AAA, BBB].map((m) => [m, context(m, bid[m], {}, now)]));
+      const slices = books.map((b) => { const exit = x.decideSpotExit({ market: b.market, heldRaw: b.heldRaw, openedAtMs: b.opened, stopPriceRaw: krw(b.stop), holdUntilMs: null, strategyExit: false, tradingEndsAtMs: null, exitLeadMs: 0, exiting: b.exiting }, lost[b.market] ? null : contexts[b.market].quote, { nowMs: now, maxQuoteAgeMs: 5_000 });
+        if (exit.action === "EXIT") b.exiting = exit.reason; else if (exit.action === "FLAT") b.exiting = null; return { strategyId: b.strategyId, market: b.market, heldRaw: b.heldRaw, exit, targetRaw: step < 40 ? (b.heldRaw > 0n ? pick([null, krw(b.want), krw(b.want / 2)]) : krw(b.want)) : null, stopPriceRaw: krw(b.stop), latestExitAtMs: now + DAY }; });
+      const flight = { [AAA]: random() < 0.1, [BBB]: false }, maxHoldingRaw = krw(200_000), markets = [AAA, BBB].map((m) => ({ market: m, positionRaw: position[m], orderInFlight: flight[m], maxHoldingRaw, context: lost[m] ? null : contexts[m] }));
+      const maxOrders = pick([1, 2]), r = plan(slices, markets, { freeCashRaw: cash, maxOrders }), wrong = new Set(r.differences.map((d) => d.market));
+      assert.equal(new Set(r.legs.map((l) => l.market)).size, r.legs.length); for (const o of r.plan.orders) { assert.ok(!flight[o.market] && !lost[o.market]); if (o.side === "BUY") { assert.ok(!wrong.has(o.market) && !slices.some((s) => s.market === o.market && (s.exit.action === "UNKNOWN" || (s.exit.action === "EXIT" && s.heldRaw * BigInt(bid[o.market]) >= krw(5_000) * 1n))), "a buy in doubt"); } }
+      slices.forEach((s, i) => { if (s.exit.action !== "EXIT") return; const o = r.slices[i]; if (o.status === "PLANNED") { const leg = r.plan.legs[o.leg]; assert.equal(leg.side, "SELL"); if (leg.status === "WAITING") { count("limit"); assert.ok(r.plan.orders.every((q) => q.side === "SELL")); } else count("sale"); } else { assert.ok(["WAITING ORDER_IN_FLIGHT", "WAITING OTHER_STRATEGY_FIRST", "BLOCKED PARTS_DIFFER", "BLOCKED MARKET_FACTS_MISSING", "BLOCKED BELOW_MINIMUM_TOTAL"].includes(`${o.status} ${o.reason}`), `${o.status} ${o.reason}`); count(o.reason); } });
+      while (late.length > 0) late.pop()(); // the sale of the round before is booked now
+      r.plan.legs.forEach((leg, i) => { if (leg.status !== "ORDER") return; const mine = books.filter((b) => b.market === leg.market && r.legs[i].strategyIds.includes(b.strategyId)), price = krw(bid[leg.market] + (leg.side === "BUY" ? 1 : 0));
+        if (leg.side === "BUY") { assert.equal(mine.length, 1); const amount = pick([1n, 2n]), v = leg.feasible.totalRaw / amount, q = (v * S) / price; cash -= v + fee(v); position[leg.market] += q; if (mine[0].heldRaw === 0n) mine[0].opened = now; mine[0].heldRaw += q; assert.ok((position[leg.market] * krw(bid[leg.market])) / S <= maxHoldingRaw); count("buy"); return; }
+        const others = books.filter((b) => b.market === leg.market && !mine.includes(b)).reduce((a, b) => a + b.heldRaw, 0n), q = leg.feasible.order.quantityRaw / pick([1n, 1n, 2n]); position[leg.market] -= q; cash += (q * price) / S - fee((q * price) / S); assert.ok(position[leg.market] >= others, "the part of another strategy was sold");
+        const book = () => { for (const s of x.shareSpotSale(q, mine.map(({ strategyId, heldRaw }) => ({ strategyId, heldRaw })))) mine.find((b) => b.strategyId === s.strategyId).heldRaw -= s.soldRaw; }; if (random() < 0.2) { late.push(book); count("late"); } else book(); });
+      assert.ok(cash >= 0n && position[AAA] >= 0n && position[BBB] >= 0n); if (late.length === 0) for (const m of [AAA, BBB]) assert.equal(position[m], books.filter((b) => b.market === m).reduce((a, b) => a + b.heldRaw, 0n));
+    }
+  }
+  for (const k of ["sale", "buy", "late", "limit", "ORDER_IN_FLIGHT", "PARTS_DIFFER", "MARKET_FACTS_MISSING", "BELOW_MINIMUM_TOTAL"]) assert.ok(seen[k] > 20, `${k} ${seen[k]}`);
+});
