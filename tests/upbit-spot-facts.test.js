@@ -1,5 +1,6 @@
 "use strict";
-// The answers of Upbit as facts. The examples are those of its reference (docs.upbit.com/kr, read 2027-01-02) with their own numbers; nothing was asked of the venue.
+// The answers of Upbit as facts. The examples are those of its reference (docs.upbit.com/kr, read 2027-01-02), nothing was asked of the venue.
+// Changed: the book of the reference is a grouped one (level 10000), which is refused here, so its level is 0 and its second price is invented.
 const test = require("node:test"), assert = require("node:assert/strict");
 const x = require("../dist/apps/execution/src/index.js"), spec = require("../dist/apps/cloud/src/researchVenueSpec.js");
 const S = x.SPOT_SCALE, krw = (n) => BigInt(n) * S, raw = (n) => x.spotRaw(n.toFixed(8)), M = "KRW-BTC", TIME = 1751606867762, NOW = TIME + 900, BANDS = spec.UPBIT_KRW_SPOT_SPEC.tickBands.value.map((b) => ({ minPriceRaw: raw(b.minPrice), tickRaw: raw(b.tick) }));
@@ -38,7 +39,7 @@ test("what is missing is named, and without the tick alone a sale goes on", () =
   for (const [key, name] of [["chance", "ORDER_RULES"], ["markets", "MARKET_STATE"], ["orderbook", "ORDER_BOOK"]]) for (const body of [null, {}, [], "x", 5]) { const f = facts({ [key]: body }); assert.deepEqual([f.missing, f.context], [[name], null], `${key} ${JSON.stringify(body)}`); }
   for (const body of [null, {}, [], [INSTRUMENTS[1]], edit(INSTRUMENTS, [0, "tick_size"], 1000), edit(INSTRUMENTS, [0, "tick_size"], "0"), edit(INSTRUMENTS, [0, "quote_currency"], "BTC"), [INSTRUMENTS[0], INSTRUMENTS[0]]]) { const f = facts({ instruments: body }); assert.deepEqual(f.missing, ["TICK"]); assert.deepEqual([buy(f), sell(f)], ["TICK_UNKNOWN", "FEASIBLE"]); }
   assert.equal(buy(facts({ instruments: edit(INSTRUMENTS, [0, "tick_size"], "100") })), "TICK_RULE_CONFLICT"); assert.deepEqual(facts({ chance: null, markets: null, instruments: null, orderbook: null }).missing, ["ORDER_RULES", "MARKET_STATE", "TICK", "ORDER_BOOK"]); for (const askedAtMs of [NaN, -1, undefined, "1"]) assert.equal(x.upbitMarketFacts(M, Object.fromEntries(Object.entries(answers()).map(([k, a]) => [k, { ...a, askedAtMs }])), SETTINGS, NOW).missing.length, 4);
-  for (const maxOrderRaw of [0n, krw(4_999), undefined, 5]) assert.deepEqual(facts({}, { maxOrderRaw }).missing, ["ORDER_RULES"]); assert.deepEqual(facts({}, { maxOrderRaw: krw(5_000) }).missing, []); assert.deepEqual(facts({ chance: edit(CHANCE, ["market", "max_total"], "4999") }).missing, ["ORDER_RULES"]); assert.deepEqual(facts({ chance: edit(CHANCE, ["market", "max_total"], "5000") }).missing, []);
+  assert.deepEqual(facts({ chance: edit(CHANCE, ["market", "max_total"], "4999") }).missing, ["ORDER_RULES"]); assert.deepEqual(facts({ chance: edit(CHANCE, ["market", "max_total"], "5000") }).missing, []);
   assert.deepEqual(x.upbitMarketFacts(M, Object.fromEntries(Object.entries(answers()).map(([k, a]) => [k, { ...a, askedAtMs: 0 }])), SETTINGS, NOW).missing, []);
 });
 
@@ -64,9 +65,29 @@ test("the account: what is free, what is ours in an order, and what somebody els
   for (const bad of [null, {}, "x", [null], [{}], [row("KRW", 5)], [row("KRW", "5", null)], [row("KRW", "-5")], [row("KRW", "1e3")], [row("", "5")], [row("btc", "5")], [row("BTC", "1"), row("BTC", "1")], [{ ...row("BTC", "1"), locked: undefined }]]) assert.equal(read(bad), null, JSON.stringify(bad));
 });
 
+const held = (heldRaw, stop) => ({ market: M, heldRaw, lastEntrySignalAtMs: null, signal: { action: "HOLD", signalAtMs: NOW }, opened: { openedAtMs: TIME - 1_000, stop: { priceRaw: krw(stop), watch: "QUOTE" }, holdUntilMs: null, exiting: null } });
+const strategy = (strategyId, ...parts) => ({ strategyId, sellsBySignal: true, maxAnswerAgeMs: 60_000, maxEntryDelayMs: 60_000, horizonMs: 60_000, maxOrderRaw: krw(100_000), maxLossRaw: krw(5_000), parts });
+const round = (markets, strategies, freeCashRaw = krw(1_000_000)) => x.planSpotSignals({ nowMs: NOW, maxQuoteAgeMs: 5_000, exitLeadMs: 0, strategies, markets: markets.map(([market, positionRaw, f]) => ({ market, positionRaw, orderInFlight: false, maxHoldingRaw: krw(1_000_000), tradingEndsAtMs: null, context: f.context, book: f.book })), freeCashRaw, maxExposureRaw: krw(1_000_000), lossLeftRaw: krw(1_000_000), maxSlippageBps: 0n, exitSlippageBps: 100n, gapBps: 1_000n, maxDepthShareBps: 5_000n, toleranceRaw: 0n, maxOrders: 5 });
+const sent = (r) => x.spotExecutionIntents(r, NOW).map(({ intent: i }) => [i.symbol ?? i.market, i.side, i.requestedQuantity]);
+
+test("no limit and no missing fact that only matters to a buy keeps a stop from being planned", () => {
+  const signal = { action: "BUY", signalAtMs: NOW, entryFromMs: NOW, stop: { priceRaw: krw(140_000_000), watch: "QUOTE" }, holdUntilMs: null }, types = (side, value) => ({ chance: edit(CHANCE, ["market", side], value) });
+  const stop = (f) => sent(round([[M, raw(0.001), f]], [strategy("S", held(raw(0.001), 149_000_000))])), entry = (f) => sent(round([[M, 0n, f]], [strategy("S", { market: M, heldRaw: 0n, lastEntrySignalAtMs: null, signal, opened: null })]));
+  assert.equal(stop(facts()).length, 1); assert.equal(entry(facts()).length, 1, "both work when nothing is wrong, or the rest proves nothing");
+  for (const [name, f] of [["limit 0", facts({}, { maxOrderRaw: 0n })], ["limit below the minimum", facts({}, { maxOrderRaw: krw(4_999) })], ["limit unknown", facts({}, { maxOrderRaw: undefined })], ["no tick", facts({ instruments: null })], ["no market buy", facts(types("bid_types", ["limit"]))], ["no market sale", facts(types("ask_types", ["limit"]))], ["types not stated", facts(types("bid_types", undefined))], ["types broken", facts(types("ask_types", "market"))]]) {
+    assert.deepEqual([stop(f).length, entry(f).length], [1, 0], name); assert.equal(stop(f)[0][1], "SELL");
+  }
+  assert.equal(facts({}, { maxOrderRaw: 0n }).context.rules.maxTotalRaw, krw(1_000_000_000)); assert.equal(buy(facts({}, { maxOrderRaw: 0n })), "MARKET_CAUTION"); assert.equal(facts({}, { maxOrderRaw: krw(5_000) }).context.rules.maxTotalRaw, krw(5_000)); assert.deepEqual(facts({}, { maxOrderRaw: krw(5_000) }).context.state.cautions, []); assert.deepEqual(POLICY.blockingCautions, ["PRICE_FLUCTUATIONS"]);
+  assert.deepEqual(facts({ ...types("bid_types", []) }, { maxOrderRaw: 0n }).context.state.cautions, ["ORDER_LIMIT_BELOW_MINIMUM", "MARKET_ORDERS_NOT_TAKEN"]);
+});
+
+test("a market whose answers are missing does not take the stop of another one with it", () => {
+  const E = "KRW-ETH", none = x.upbitMarketFacts(E, answers({ chance: null, orderbook: null }), SETTINGS, NOW); assert.deepEqual([none.context, none.book], [null, null]);
+  assert.deepEqual(sent(round([[E, krw(1), none], [M, raw(0.001), facts()]], [strategy("S", { ...held(krw(1), 149_000_000), market: E }, held(raw(0.001), 149_000_000))])), [[M, "SELL", "0.001"]]);
+});
+
 test("coins locked by hand: the stop still sells what is free, nothing is bought, and the other strategy keeps its part", () => {
-  const rows = [["KRW", "1000000", "0"], ["BTC", "0.0015", "0.0005"]].map(([currency, balance, locked]) => ({ currency, balance, locked })), a = x.upbitAccountFacts(rows, []), f = facts(), part = (heldRaw, stop) => ({ market: M, heldRaw, lastEntrySignalAtMs: null, signal: { action: "HOLD", signalAtMs: NOW }, opened: { openedAtMs: TIME - 1_000, stop: { priceRaw: krw(stop), watch: "QUOTE" }, holdUntilMs: null, exiting: null } });
-  const strategy = (strategyId, p) => ({ strategyId, sellsBySignal: true, maxAnswerAgeMs: 60_000, maxEntryDelayMs: 60_000, horizonMs: 60_000, maxOrderRaw: krw(100_000), maxLossRaw: krw(5_000), parts: [p] });
-  const r = x.planSpotSignals({ nowMs: NOW, maxQuoteAgeMs: 5_000, exitLeadMs: 0, strategies: [strategy("S", part(raw(0.0012), 149_000_000)), strategy("T", part(raw(0.0008), 1_000_000))], markets: [{ market: M, positionRaw: a.positions[0].positionRaw, orderInFlight: false, maxHoldingRaw: krw(1_000_000), tradingEndsAtMs: null, context: f.context, book: f.book }], freeCashRaw: a.freeCashRaw, maxExposureRaw: krw(1_000_000), lossLeftRaw: krw(1_000_000), maxSlippageBps: 0n, exitSlippageBps: 100n, gapBps: 1_000n, maxDepthShareBps: 5_000n, toleranceRaw: 0n, maxOrders: 5 });
+  const rows = [["KRW", "1000000", "0"], ["BTC", "0.0015", "0.0005"]].map(([currency, balance, locked]) => ({ currency, balance, locked })), a = x.upbitAccountFacts(rows, []), f = facts();
+  const r = round([[M, a.positions[0].positionRaw, f]], [strategy("S", held(raw(0.0012), 149_000_000)), strategy("T", held(raw(0.0008), 1_000_000))], a.freeCashRaw);
   const [sale] = x.spotExecutionIntents(r, NOW); assert.deepEqual([sale.intent.strategyId, sale.intent.side, sale.intent.requestedQuantity], ["S", "SELL", "0.0007"]); assert.equal(r.plan.differences[0].differenceRaw, -raw(0.0005));
 });

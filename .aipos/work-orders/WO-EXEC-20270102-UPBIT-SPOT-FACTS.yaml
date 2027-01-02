@@ -23,17 +23,20 @@ change: "upbitMarketFacts gives the context and the book of a market and the nam
 rules:
   - "An answer that cannot be understood is missing, never guessed. Without the tick alone, buys are blocked and sales at the market price go on."
   - "The higher of the two fees, rounded up. The larger of the two minimum amounts. The smaller of the maximum of the venue and that of Risk."
+  - "An order limit of Risk below the minimum of the venue, or unknown, stops buys only. The first version (ee83cf4c) dropped the rules then, which also kept a stop from being planned."
+  - "Buys stop when the venue does not say that it takes market buys and market sales for the market. A sale is still planned."
   - "A caution that stops a buy and is not named in the answer counts as raised. Otherwise a renamed field would switch the block off in silence. A sale goes on."
   - "The book is as old as the older of two clocks: that of the venue and our own when we asked."
   - "Coins locked while no order of ours is open are not counted as held, and the cash to spend is 0 until somebody has looked. A stop still sells what is free."
 verification:
-  - "tests/upbit-spot-facts.test.js: 8 tests with the documented examples, each value broken in turn"
+  - "tests/upbit-spot-facts.test.js: 10 tests with the documented examples, each value broken in turn; through planSpotSignals and spotExecutionIntents: a stop is planned under every one of these blocks while a buy is not, and a market without answers does not take the stop of another one with it. The level and the second price of the documented book are changed, because the documented one is grouped and is refused"
   - "tests/spot-execution-link.test.js: the 15 tests of the link pass with facts read from answers"
-  - "174 deliberate faults in the compiled module; those that stay unnoticed are in comments or give the same result"
+  - "184 deliberate faults in the compiled module; 21 stay unnoticed, in comments or with the same result"
   - full tsc, type-safety audit, preflight
 known_limits:
   - "No real answer was used. The documented examples are not proof of what the venue sends."
   - "The smallest step of a quantity is on none of the pages read. It stays with the caller, and null blocks every order."
+  - "The reference calls the timestamp of the book the time of the request. If it is the last change instead, or that clock is behind ours, a quiet market counts as stale and its stop is not planned. To be checked with a real answer."
   - "An end of trading was not found in any of the answers read. It stays with the caller."
   - "The documented entries of trades in an order carry no fee, only the order as a whole does."
 independent_review: "None yet."

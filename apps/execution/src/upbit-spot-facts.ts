@@ -23,13 +23,18 @@ export interface UpbitMarketAnswers {
 export interface UpbitMarketSettings {
   readonly tickBands: readonly SpotTickBand[];
   readonly quantityStepRaw: bigint | null;
-  /** What Risk allows for one order. The smaller of this and the maximum of the venue counts, for sales too: a larger one goes in pieces. So it is never the way to stop buying; below the minimum of the venue nothing can be sold either, and the rules count as missing. */
+  /**
+   * What Risk allows for one order. The smaller of this and the maximum of the venue counts, and a larger sale goes in pieces. When it is below the minimum of
+   * the venue, or unknown, nothing is bought. A sale is then still planned, up to the maximum of the venue: whether it may go is for Risk to say, not for a missing fact.
+   */
   readonly maxOrderRaw: bigint;
   readonly tradingEndsAtMs: number | null;
   readonly policy: SpotFeasibilityPolicy;
 }
 
 export type UpbitMissing = "ORDER_RULES" | "MARKET_STATE" | "TICK" | "ORDER_BOOK";
+/** Reasons of our own against a buy. They go into the context as cautions that stop a buy; a sale goes on. */
+export type UpbitBuyBlock = "ORDER_LIMIT_BELOW_MINIMUM" | "MARKET_ORDERS_NOT_TAKEN";
 export interface UpbitMarketFacts {
   /** null when nothing can be ordered: the rules, the state or the book are missing. Without the tick alone, buys are blocked and sales at the market price go on. */
   readonly context: SpotContext | null;
@@ -59,9 +64,10 @@ function rulesOf(answer: UpbitAnswer | null, market: string, settings: UpbitMark
   const { bid_fee, ask_fee } = answer.body, venue = answer.body["market"], { bid, ask } = venue;
   if (venue["id"] !== market || venue["state"] !== "active" || !object(bid) || !object(ask) || bid["currency"] !== "KRW") return null;
   const fees = [ppm(bid_fee), ppm(ask_fee)], least = [amount(bid["min_total"]), amount(ask["min_total"])], most = amount(venue["max_total"]);
-  if (fees[0] == null || fees[1] == null || least[0] == null || least[1] == null || most === null || typeof settings.maxOrderRaw !== "bigint" || settings.maxOrderRaw < larger(least[0], least[1]) || most < larger(least[0], least[1])) return null;
-  return Object.freeze({ market, tickBands: tick === null ? [] : settings.tickBands, ...(tick === null ? {} : { currentTickRaw: tick }), quantityStepRaw: settings.quantityStepRaw, minTotalRaw: larger(least[0], least[1]),
-    maxTotalRaw: most < settings.maxOrderRaw ? most : settings.maxOrderRaw, feePpm: larger(fees[0], fees[1]), observedAtMs: answer.askedAtMs });
+  if (fees[0] == null || fees[1] == null || least[0] == null || least[1] == null || most === null || most < larger(least[0], least[1])) return null;
+  const minTotalRaw = larger(least[0], least[1]), limited = typeof settings.maxOrderRaw === "bigint" && settings.maxOrderRaw >= minTotalRaw && settings.maxOrderRaw < most;
+  return Object.freeze({ market, tickBands: tick === null ? [] : settings.tickBands, ...(tick === null ? {} : { currentTickRaw: tick }), quantityStepRaw: settings.quantityStepRaw, minTotalRaw,
+    maxTotalRaw: limited ? settings.maxOrderRaw : most, feePpm: larger(fees[0], fees[1]), observedAtMs: answer.askedAtMs });
 }
 
 /** A caution that stops a buy and that the answer does not name (renamed, left out) is not known to be off, so it counts as raised: no buy, and a sale goes on. */
@@ -94,12 +100,23 @@ function bookOf(answer: UpbitAnswer | null, market: string): SpotBook | null {
   return Object.freeze({ market, asks: Object.freeze(asks), bids: Object.freeze(bids), observedAtMs: Math.min(entry["timestamp"], answer!.askedAtMs) });
 }
 
+/** Why nothing may be bought although every fact is there. A buy and the sale that ends it both go at the market price, so the venue has to take both. */
+function buyBlocks(answer: UpbitAnswer, rules: SpotVenueRules, settings: UpbitMarketSettings): UpbitBuyBlock[] {
+  const venue = (answer.body as { market: Record<string, unknown> }).market, { bid_types, ask_types } = venue, blocks: UpbitBuyBlock[] = [];
+  if (!(typeof settings.maxOrderRaw === "bigint" && settings.maxOrderRaw >= rules.minTotalRaw)) blocks.push("ORDER_LIMIT_BELOW_MINIMUM");
+  if (!(Array.isArray(bid_types) && bid_types.includes("price") && Array.isArray(ask_types) && ask_types.includes("market"))) blocks.push("MARKET_ORDERS_NOT_TAKEN");
+  return blocks;
+}
+
 export function upbitMarketFacts(market: string, answers: UpbitMarketAnswers, settings: UpbitMarketSettings, nowMs: number): UpbitMarketFacts {
   const instrument = entryOf(answers.instruments, market), tick = instrument?.["quote_currency"] === "KRW" ? amount(instrument["tick_size"]) : null;
   const rules = rulesOf(answers.chance, market, settings, tick), state = stateOf(answers.markets, market, settings), book = bookOf(answers.orderbook, market);
   const missing: UpbitMissing[] = []; if (rules === null) missing.push("ORDER_RULES"); if (state === null) missing.push("MARKET_STATE"); if (tick === null) missing.push("TICK"); if (book === null) missing.push("ORDER_BOOK");
   const quote = book === null ? null : Object.freeze({ market, bidRaw: book.bids[0]?.priceRaw ?? 0n, askRaw: book.asks[0]?.priceRaw ?? 0n, observedAtMs: book.observedAtMs });
-  return Object.freeze({ context: rules === null || state === null || quote === null ? null : Object.freeze({ rules, state, quote, policy: settings.policy, nowMs }), book, missing: Object.freeze(missing) });
+  if (rules === null || state === null || quote === null) return Object.freeze({ context: null, book, missing: Object.freeze(missing) });
+  const blocks = buyBlocks(answers.chance!, rules, settings), { policy } = settings;
+  return Object.freeze({ context: Object.freeze({ rules, quote, nowMs, state: blocks.length === 0 ? state : Object.freeze({ ...state, cautions: Object.freeze([...state.cautions, ...blocks]) }),
+    policy: blocks.length === 0 ? policy : Object.freeze({ ...policy, blockingCautions: Object.freeze([...policy.blockingCautions, ...blocks]) }) }), book, missing: Object.freeze(missing) });
 }
 
 export interface UpbitAccountFacts {

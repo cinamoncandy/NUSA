@@ -44,7 +44,7 @@ class Client extends upbit.UpbitOrderMutationRestClient { constructor(venue) { s
 const BANDS = spec.UPBIT_KRW_SPOT_SPEC.tickBands.value.map((b) => ({ minPriceRaw: raw(b.minPrice), tickRaw: raw(b.tick) }));
 function facts(venue, market, more) {
   const nowMs = venue.now, price = venue.price.get(market), answer = (body) => ({ body, askedAtMs: nowMs }), { context, book, missing } = x.upbitMarketFacts(market, {
-    chance: answer({ bid_fee: "0.0005", ask_fee: "0.0005", market: { id: market, state: "active", bid: { currency: "KRW", min_total: "5000" }, ask: { currency: market.slice(4), min_total: "5000" }, max_total: "1000000000" } }),
+    chance: answer({ bid_fee: "0.0005", ask_fee: "0.0005", market: { id: market, state: "active", bid_types: ["limit", "price"], ask_types: ["limit", "market"], bid: { currency: "KRW", min_total: "5000" }, ask: { currency: market.slice(4), min_total: "5000" }, max_total: "1000000000" } }),
     markets: answer([{ market, market_event: { warning: false, caution: { PRICE_FLUCTUATIONS: false } } }]), instruments: answer([{ market, quote_currency: "KRW", tick_size: "1" }]),
     orderbook: answer([{ market, timestamp: nowMs + venue.ahead, level: 0, orderbook_units: [{ ask_price: price + 1, bid_price: price, ask_size: 1e6, bid_size: 1e6 }] }]),
   }, { tickBands: BANDS, quantityStepRaw: 1n, maxOrderRaw: krw(1_000_000_000), tradingEndsAtMs: null, policy: { maxRulesAgeMs: HOUR, maxMarketStateAgeMs: HOUR, maxQuoteAgeMs: 5_000, blockingCautions: [] } }, nowMs); assert.deepEqual(missing, []);
