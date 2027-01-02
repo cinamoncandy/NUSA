@@ -45,7 +45,7 @@ export interface SpotEntrySizeRequest {
   readonly maxSlippageBps: bigint;
   /** How far below the stop the sell may be filled on average. The limits hold up to here. */
   readonly exitSlippageBps: bigint;
-  /** A worse exit to report. It limits nothing: a stop is not a guarantee. */
+  /** A worse exit to report. It limits nothing, and whether the position can still be sold there is not checked: a stop is not a guarantee. */
   readonly gapBps: bigint;
   /** The part of the resting orders this buy, and a sell of everything, may use. */
   readonly maxDepthShareBps: bigint;
@@ -143,8 +143,14 @@ export function sizeSpotEntry(request: SpotEntrySizeRequest, context: SpotContex
   if (low <= 0n) return blocked("NO_ROOM", boundBy);
 
   const amountRaw = low * SPOT_SCALE, budgetRaw = amountRaw + fee(amountRaw);
-  const feasible = evaluateSpotEntry({ market, type: "MARKET", budgetRaw, maxSlippageBps, stopPriceRaw, latestExitAtMs, heldRaw }, context);
-  if (feasible.status === "BLOCKED") return blocked(feasible.reason, feasible.reason === "BELOW_MINIMUM_TOTAL" || feasible.reason === "UNSELLABLE_AT_STOP" ? boundBy : null);
+  const checkAt = (exitRaw: bigint): SpotFeasibility => evaluateSpotEntry({ market, type: "MARKET", budgetRaw, maxSlippageBps, stopPriceRaw: exitRaw, latestExitAtMs, heldRaw }, context);
+  const feasible = checkAt(stopPriceRaw);
+  // The limits count a sell down to exitSlippageBps below the stop, so what is bought must still be sellable there too.
+  const worst = feasible.status === "BLOCKED" ? feasible : checkAt(exitAt(exitSlippageBps));
+  if (feasible.status === "BLOCKED" || worst.status === "BLOCKED") {
+    const { reason: why } = worst as Extract<SpotFeasibility, { status: "BLOCKED" }>;
+    return blocked(why, why === "BELOW_MINIMUM_TOTAL" || why === "UNSELLABLE_AT_STOP" ? boundBy : null);
+  }
   const loss = (belowStopBps: bigint): bigint => heldCostRaw + feasible.totalRaw + feasible.feeRaw - proceeds(heldRaw + feasible.quantityRaw, exitAt(belowStopBps));
   return Object.freeze({ status: "SIZED" as const, budgetRaw, targetRaw: heldValueRaw + budgetRaw, boundBy, feasible, lossAtStopRaw: loss(exitSlippageBps), lossAtGapRaw: loss(gapBps) });
 }

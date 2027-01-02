@@ -50,13 +50,18 @@ test("each limit binds alone, and is named", () => {
 
 test("a size too small for the venue or for the stop is blocked with the limit that caused it, never raised", () => {
   assert.equal(why(size(ask({ maxOrderRaw: krw(4_999) }))), "BLOCKED BELOW_MINIMUM_TOTAL MAX_ORDER"); assert.equal(why(size(ask({ maxOrderRaw: krw(5_100) }))), "BLOCKED UNSELLABLE_AT_STOP MAX_ORDER");
+  // 5,300 is worth 5,037 at the stop and 4,986 half a percent below it, where the limits still claim to hold.
+  assert.equal(size(ask({ maxOrderRaw: krw(5_300) })).status, "SIZED"); assert.equal(why(size(ask({ maxOrderRaw: krw(5_300) }, { exitSlippageBps: 100n, gapBps: 100n }))), "BLOCKED UNSELLABLE_AT_STOP MAX_ORDER");
   assert.equal(why(size(ask({ maxLossRaw: krw(100) }))), "BLOCKED BELOW_MINIMUM_TOTAL MAX_LOSS"); assert.equal(why(size(ask({ maxLossRaw: 0n }))), "BLOCKED NO_ROOM MAX_LOSS"); assert.equal(why(size(ask({ freeCashRaw: 0n }))), "BLOCKED NO_ROOM FREE_CASH");
   assert.equal(why(size(ask({ maxPositionRaw: krw(20_000) }, { heldRaw: krw(300), heldCostRaw: krw(30_000) }))), "BLOCKED NO_ROOM MAX_POSITION");
 });
 
 test("without a stop there is no size, and the checks before an order still hold", () => {
   assert.equal(why(size(ask({}, { stopPriceRaw: null }))), "BLOCKED STOP_MISSING"); assert.equal(why(size(ask({}, { stopPriceRaw: krw(100) }))), "BLOCKED STOP_ALREADY_REACHED"); assert.equal(why(size(ask(), setup({ state: { warning: true } }))), "BLOCKED MARKET_WARNING");
-  assert.equal(why(size(ask(), setup({ state: { cautions: ["PRICE"] } }))), "BLOCKED MARKET_CAUTION"); assert.equal(why(size(ask(), setup({ state: { tradingEndsAtMs: NOW + 1 } }))), "BLOCKED TRADING_ENDS_BEFORE_EXIT"); assert.equal(why(size(ask(), setup({ rules: { quantityStepRaw: null } }))), "BLOCKED QUANTITY_STEP_UNKNOWN");
+  assert.equal(why(size(ask(), setup({ state: { cautions: ["PRICE"] } }))), "BLOCKED MARKET_CAUTION"); assert.equal(why(size(ask(), setup({ state: { tradingEndsAtMs: NOW + 1 } }))), "BLOCKED TRADING_ENDS_BEFORE_EXIT");
+  // The stop has a known price step, the worst counted exit below it has none: no limit is the cause.
+  assert.deepEqual(size(ask({}, { exitSlippageBps: 100n, gapBps: 100n }), setup({ rules: { tickBands: [{ minPriceRaw: krw(96), tickRaw: S }] } })), { status: "BLOCKED", reason: "TICK_UNKNOWN", limit: null });
+  assert.equal(why(size(ask(), setup({ rules: { quantityStepRaw: null } }))), "BLOCKED QUANTITY_STEP_UNKNOWN");
   assert.equal(why(size(ask(), setup({ rules: { tickBands: [{ minPriceRaw: krw(97), tickRaw: S }] } }))), "BLOCKED TICK_UNKNOWN"); const old = setup(); old.context.nowMs = NOW + 5_001; assert.equal(why(size(ask(), old)), "BLOCKED QUOTE_STALE");
 });
 
@@ -70,7 +75,7 @@ test("broken requests and limits are refused with a reason, not an exception", (
   const { context, book } = setup(), bad = [undefined, null, 5, "5", [5n], -1n, NaN];
   for (const key of ["maxSlippageBps", "exitSlippageBps", "gapBps", "maxDepthShareBps", "heldRaw", "heldCostRaw"]) for (const value of bad) assert.equal(why(x.sizeSpotEntry(ask({}, { [key]: value }), context, book)), "BLOCKED INVALID_INPUT", key);
   for (const key of Object.keys(open)) for (const value of bad) assert.equal(why(x.sizeSpotEntry(ask({ [key]: value }), context, book)), "BLOCKED INVALID_INPUT", key);
-  for (const o of [{ maxSlippageBps: 10_000n }, { exitSlippageBps: 10_000n, gapBps: 10_000n }, { exitSlippageBps: 5n, gapBps: 4n }, { maxDepthShareBps: 0n }, { maxDepthShareBps: 10_001n }, { heldRaw: 1n }, { heldCostRaw: 1n }, { stopPriceRaw: 0n }, { stopPriceRaw: 96 }, { stopPriceRaw: undefined }, { latestExitAtMs: NOW }, { limits: null }]) assert.equal(why(x.sizeSpotEntry(ask({}, o), context, book)), "BLOCKED INVALID_INPUT");
+  for (const o of [{ maxSlippageBps: 10_000n }, { exitSlippageBps: 10_000n, gapBps: 10_000n }, { exitSlippageBps: 5n, gapBps: 4n }, { maxDepthShareBps: 0n }, { maxDepthShareBps: 10_001n }, { heldRaw: 1n }, { heldRaw: 1n, heldCostRaw: undefined }, { heldRaw: undefined, heldCostRaw: 1n }, { heldCostRaw: 1n }, { stopPriceRaw: 0n }, { stopPriceRaw: 96 }, { stopPriceRaw: undefined }, { latestExitAtMs: NOW }, { limits: null }]) assert.equal(why(x.sizeSpotEntry(ask({}, o), context, book)), "BLOCKED INVALID_INPUT");
   for (const value of [null, undefined, 1]) { assert.equal(why(x.sizeSpotEntry(value, context, book)), "BLOCKED INVALID_INPUT"); assert.equal(why(x.sizeSpotEntry(ask(), value, book)), "BLOCKED INVALID_INPUT"); } assert.ok(Object.isFrozen(size(ask())) && Object.isFrozen(size(ask({ maxLossRaw: 0n }))));
 });
 
@@ -90,6 +95,8 @@ test("random worlds: no fill within the stated slippage loses more than the limi
       const bought = ((amount * S) / fill / step) * step, back = sellAll(heldRaw + bought, exit, step, 500n), now = (heldRaw * bidRaw) / S; assert.ok(((heldRaw + bought) * bidRaw) / S <= limits.maxPositionRaw);
       assert.ok(heldCostRaw + spent - back <= limits.maxLossRaw, "whole position"); assert.ok(now + spent - back <= limits.lossLeftRaw, "from now on"); assert.ok(heldCostRaw + spent - back <= r.lossAtStopRaw, "the reported loss is the worst one"); if (fill === worst) assert.equal(r.lossAtStopRaw, heldCostRaw + spent - back);
     }
+    // What the worst fill leaves can be sold in one order at the stop and at the worst counted exit.
+    const least = heldRaw + ((amount * S) / worst / step) * step; for (const price of [stopBid, exit - (exit % x.tickAt(bands, exit))]) { const at = { ...context, quote: { ...context.quote, bidRaw: price, askRaw: price + x.tickAt(bands, price) } }; assert.equal(x.evaluateSpotExit({ market: "KRW-AAA", type: "MARKET", positionRaw: least, quantityRaw: least - (least % step) }, at).status, "FEASIBLE"); }
     // The book can fill it within the slippage: walk the levels.
     let left = amount; for (const l of book.asks) if (l.priceRaw <= worst) left -= (l.priceRaw * l.quantityRaw) / S; assert.ok(left <= 0n);
     const more = amount + S, fee = (a) => (a * 500n + 999_999n) / 1_000_000n, back = (a) => sellAll(heldRaw + ((a * S) / worst / step) * step, exit, step, 500n), sum = (list, ok, of) => (list.filter(ok).reduce((t, l) => t + of(l), 0n) * request.maxDepthShareBps) / 10_000n;
