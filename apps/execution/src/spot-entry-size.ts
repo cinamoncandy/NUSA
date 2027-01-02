@@ -3,9 +3,8 @@ import { SPOT_SCALE, evaluateSpotEntry, spotContextBlock, tickAt, type SpotConte
 /**
  * How much may a market buy spend, so that selling everything at the stop loses no more than the stated limits?
  *
- * Pure and without authority: it chooses no limit, no stop and no strategy, sends nothing and approves nothing. Every limit comes from the caller and none has
- * a default. The size is only ever cut: when the limits allow less than the venue accepts or less than can be sold at the stop, the buy is blocked, never raised
- * to the minimum. Risk, TradePermission and the execution boundary still decide on their own.
+ * Pure and without authority. Every limit comes from the caller and none has a default. The size is only ever cut: when the limits allow less than the venue accepts or less than can be sold at the stop, the buy is blocked, never raised
+ * to the minimum.
  *
  * All prices, quantities and KRW amounts are bigints scaled by SPOT_SCALE.
  */
