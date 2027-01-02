@@ -3,7 +3,7 @@
 // shapes of Upbit; no network, no key, no real price. The surge pullback is used because its answer carries a stop; it failed its own study and nothing here changes that.
 const test = require("node:test"), assert = require("node:assert/strict");
 const x = require("../dist/apps/execution/src/index.js"), exec = require("../dist/apps/execution/src/durable-execution.js"), upbit = require("../dist/apps/desktop/src/exchange/upbitExecutionRestClient.js"), rest = require("../dist/apps/desktop/src/exchange/upbitRestAdapter.js");
-const oft = require("../dist/apps/cloud/src/paperSurgePullbackContract.js"), contracts = require("../dist/packages/contracts/src/index.js"), storage = require("../dist/packages/storage/src/index.js"), durable = require("../dist/packages/storage/src/durable-execution.js"), { mulberry32 } = require("../scripts/lib/preregisteredStudyStats.js");
+const oft = require("../dist/apps/cloud/src/paperSurgePullbackContract.js"), contracts = require("../dist/packages/contracts/src/index.js"), storage = require("../dist/packages/storage/src/index.js"), durable = require("../dist/packages/storage/src/durable-execution.js"), spec = require("../dist/apps/cloud/src/researchVenueSpec.js"), { mulberry32 } = require("../scripts/lib/preregisteredStudyStats.js");
 const S = x.SPOT_SCALE, krw = (n) => BigInt(n) * S, raw = (n) => x.spotRaw(n.toFixed(8)), MIN = 60_000, HOUR = 60 * MIN, NOW = Date.UTC(2001, 0, 8), A = "KRW-AAA", B = "KRW-BBB", total = (list) => list.reduce((a, b) => a + b, 0n);
 const text = (r, places = 8) => { const one = 10n ** BigInt(places), rest = (r % one).toString().padStart(places, "0").replace(/0+$/, ""); return `${r / one}${rest && `.${rest}`}`; };
 
@@ -13,6 +13,10 @@ class Venue {
   // Money is kept with sixteen places, so that no result depends on a rounding of this venue.
   /** What no open buy has reserved, its fee included. */
   get free() { return this.cash - total([...this.orders.values()].filter((o) => o.side === "bid" && o.state === "wait").map((o) => o.left + (o.left * 5n) / 10_000n)); }
+  accounts() {
+    const row = (currency, all, locked) => ({ currency, balance: text(all - locked, currency === "KRW" ? 16 : 8), locked: text(locked, currency === "KRW" ? 16 : 8), avg_buy_price: "0", avg_buy_price_modified: false, unit_currency: "KRW" });
+    return [row("KRW", this.cash, this.cash - this.free), ...[...this.coins].map(([market, all]) => row(market.slice(4), all, total([...this.orders.values()].filter((o) => o.market === market && o.side === "ask" && o.state === "wait").map((o) => o.left))))];
+  }
   request = async (path, query, _signal, method = "GET", body) => {
     if (method === "POST") {
       this.posts += 1; if (this.orders.has(body.identifier)) throw rest.mapUpbitError(400, { error: { name: "identifier_not_unique", message: "synthetic" } }, "Bad Request");
@@ -36,11 +40,15 @@ class Venue {
 }
 class Client extends upbit.UpbitOrderMutationRestClient { constructor(venue) { super({ credentials: { accessKey: "a", secretKey: "s" }, baseUrl: "https://venue.test", enableMutationTransport: true, fetchImpl: () => { throw new Error("no network"); } }); this.request = venue.request; } }
 
-function facts(market, bid, nowMs, more = {}) {
-  const bidRaw = raw(bid), askRaw = raw(bid + 1);
-  return { market, positionRaw: 0n, orderInFlight: false, maxHoldingRaw: krw(1_000_000), tradingEndsAtMs: null, ...more,
-    context: { rules: { market, tickBands: [{ minPriceRaw: 0n, tickRaw: S }], quantityStepRaw: 1n, minTotalRaw: krw(5_000), maxTotalRaw: krw(1_000_000_000), feePpm: 500n, observedAtMs: nowMs }, state: { market, warning: false, cautions: [], tradingEndsAtMs: null, observedAtMs: nowMs }, quote: { market, bidRaw, askRaw, observedAtMs: nowMs }, policy: { maxRulesAgeMs: HOUR, maxMarketStateAgeMs: HOUR, maxQuoteAgeMs: 5_000, blockingCautions: [] }, nowMs },
-    book: { market, asks: [{ priceRaw: askRaw, quantityRaw: krw(1_000_000) }], bids: [{ priceRaw: bidRaw, quantityRaw: krw(1_000_000) }], observedAtMs: nowMs } };
+/** What the venue answers about a market, turned into facts by the code under test. */
+const BANDS = spec.UPBIT_KRW_SPOT_SPEC.tickBands.value.map((b) => ({ minPriceRaw: raw(b.minPrice), tickRaw: raw(b.tick) }));
+function facts(venue, market, more) {
+  const nowMs = venue.now, price = venue.price.get(market), answer = (body) => ({ body, askedAtMs: nowMs }), { context, book, missing } = x.upbitMarketFacts(market, {
+    chance: answer({ bid_fee: "0.0005", ask_fee: "0.0005", market: { id: market, state: "active", bid: { currency: "KRW", min_total: "5000" }, ask: { currency: market.slice(4), min_total: "5000" }, max_total: "1000000000" } }),
+    markets: answer([{ market, market_event: { warning: false, caution: { PRICE_FLUCTUATIONS: false } } }]), instruments: answer([{ market, quote_currency: "KRW", tick_size: "1" }]),
+    orderbook: answer([{ market, timestamp: nowMs + venue.ahead, level: 0, orderbook_units: [{ ask_price: price + 1, bid_price: price, ask_size: 1e6, bid_size: 1e6 }] }]),
+  }, { tickBands: BANDS, quantityStepRaw: 1n, maxOrderRaw: krw(1_000_000_000), tradingEndsAtMs: null, policy: { maxRulesAgeMs: HOUR, maxMarketStateAgeMs: HOUR, maxQuoteAgeMs: 5_000, blockingCautions: [] } }, nowMs); assert.deepEqual(missing, []);
+  return { market, orderInFlight: false, maxHoldingRaw: krw(1_000_000), tradingEndsAtMs: null, context, book, ...more };
 }
 
 /** One account: what CORE has to keep, and the order of the steps in one round. `signals(held)` gives each strategy its answer. */
@@ -61,11 +69,11 @@ class Account {
     if (again) { const before = JSON.stringify([...this.memory], big), same = await this.settle(false); assert.deepEqual(same.holdings, read.holdings); assert.deepEqual(same.bookings, []); assert.equal(JSON.stringify([...this.memory], big), before, "the same facts twice change nothing"); }
     return read;
   }
-  async round(answers, { die = null, cash = this.venue.free / S, limits = {} } = {}) {
-    const nowMs = this.venue.now, read = await this.settle(), held = (id, m) => read.holdings.find((h) => h.strategyId === id && h.market === m)?.heldRaw ?? 0n;
-    const r = x.planSpotSignals({ nowMs, maxQuoteAgeMs: 5_000, exitLeadMs: 0, freeCashRaw: cash, maxExposureRaw: krw(2_000_000), lossLeftRaw: krw(5_000_000), maxSlippageBps: 0n, exitSlippageBps: 100n, gapBps: 1_000n, maxDepthShareBps: 5_000n, toleranceRaw: 0n, maxOrders: 10,
+  async round(answers, { die = null, cash, limits = {} } = {}) {
+    const nowMs = this.venue.now, read = await this.settle(), held = (id, m) => read.holdings.find((h) => h.strategyId === id && h.market === m)?.heldRaw ?? 0n, account = x.upbitAccountFacts(this.venue.accounts(), read.inFlight); assert.deepEqual(account.lockedElsewhere, []);
+    const r = x.planSpotSignals({ nowMs, maxQuoteAgeMs: 5_000, exitLeadMs: 0, freeCashRaw: cash ?? account.freeCashRaw, maxExposureRaw: krw(2_000_000), lossLeftRaw: krw(5_000_000), maxSlippageBps: 0n, exitSlippageBps: 100n, gapBps: 1_000n, maxDepthShareBps: 5_000n, toleranceRaw: 0n, maxOrders: 10,
       strategies: this.ids.map((strategyId) => ({ strategyId, sellsBySignal: true, maxAnswerAgeMs: 2 * MIN, maxEntryDelayMs: 3 * MIN, horizonMs: HOUR, maxOrderRaw: krw(100_000), maxLossRaw: krw(5_000), ...limits, parts: this.markets.map((market) => { const { opened, lastEntrySignalAtMs } = this.kept(strategyId, market); return { market, heldRaw: held(strategyId, market), opened, lastEntrySignalAtMs, signal: answers(strategyId, market, held(strategyId, market), opened) }; }) })),
-      markets: this.markets.map((m) => facts(m, this.venue.price.get(m), nowMs, { positionRaw: this.venue.coins.get(m) ?? 0n, orderInFlight: read.inFlight.includes(m) })) });
+      markets: this.markets.map((m) => facts(this.venue, m, { positionRaw: account.positions.find((p) => p.market === m)?.positionRaw ?? 0n, orderInFlight: read.inFlight.includes(m) })) });
     const planned = x.spotExecutionIntents(r, nowMs); for (const p of r.parts) this.memory.set(`${p.strategyId} ${p.market}`, x.rememberSpotRound(this.kept(p.strategyId, p.market), p, planned.some(({ intent }) => intent.side === "BUY" && intent.strategyId === p.strategyId && intent.market === p.market)));
     if (die === "stored") return { r, planned, read, records: [] };
     const records = []; for (const { intent } of planned) { let e = await this.service.createIntent(intent); this.known.push(e.executionId); if (die !== "made") { await this.service.approveRisk(e.executionId, "synthetic"); await this.service.queue(e.executionId); e = await this.service.submit(e.executionId); } records.push(e); }

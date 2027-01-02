@@ -1,0 +1,41 @@
+id: WO-EXEC-20270102-UPBIT-SPOT-FACTS
+title: "The documented answers of Upbit as the rules, market state, book and balances that the order plan works with"
+status: IN_PROGRESS
+priority: P1
+owner: nusa-development
+base_branch: main
+base_sha: 54b6a798e4537cbd8006766c87025570739c4774
+depends_on: WO-EXEC-20270102-SPOT-EXECUTION-LINK (branch claude/spot-execution-link at dc29a8fd), which depends on PR 3784
+authority_impact: none
+owner_approval: "2027-01-02 21:07 KST: OWNER directive on strategy and order conditions: check price and quantity units, KRW order amounts, fees and missing money, and hand inputs, outputs, time rules and error handling to CORE. Orders, money movement and live activation stay with the OWNER."
+scope:
+  - apps/execution/src/upbit-spot-facts.ts
+  - apps/execution/src/index.ts (one export)
+  - tests/upbit-spot-facts.test.js
+  - tests/spot-execution-link.test.js (its invented venue now answers in the documented shape and its rules, book and balances are read by the new module)
+exclusions:
+  - No request to the venue, no key, no address. The caller asks and hands over the body with the time it asked.
+  - No change to the Upbit adapter or any other CORE file, and no choice between it and CCXT. The module is for the native answers only.
+  - No caller in a running program.
+why: "planSpotSignals needs rules, market state, a book and balances. Nothing turned an answer of the venue into them, so every test had typed them in by hand."
+source: "docs.upbit.com/kr, read 2027-01-02: orders/chance, accounts, market/all with details, orderbook/instruments, orderbook, krw-market-info. Read through a summary of each page, not byte for byte."
+change: "upbitMarketFacts gives the context and the book of a market and the names of what is missing. upbitAccountFacts gives the cash that can be spent, the coins held and the markets with coins locked by something that is not ours."
+rules:
+  - "An answer that cannot be understood is missing, never guessed. Without the tick alone, buys are blocked and sales at the market price go on."
+  - "The higher of the two fees, rounded up. The larger of the two minimum amounts. The smaller of the maximum of the venue and that of Risk."
+  - "A caution that stops a buy and is not named in the answer counts as raised. Otherwise a renamed field would switch the block off in silence. A sale goes on."
+  - "The book is as old as the older of two clocks: that of the venue and our own when we asked."
+  - "Coins locked while no order of ours is open are not counted as held, and the cash to spend is 0 until somebody has looked. A stop still sells what is free."
+verification:
+  - "tests/upbit-spot-facts.test.js: 8 tests with the documented examples, each value broken in turn"
+  - "tests/spot-execution-link.test.js: the 15 tests of the link pass with facts read from answers"
+  - "174 deliberate faults in the compiled module; those that stay unnoticed are in comments or give the same result"
+  - full tsc, type-safety audit, preflight
+known_limits:
+  - "No real answer was used. The documented examples are not proof of what the venue sends."
+  - "The smallest step of a quantity is on none of the pages read. It stays with the caller, and null blocks every order."
+  - "An end of trading was not found in any of the answers read. It stays with the caller."
+  - "The documented entries of trades in an order carry no fee, only the order as a whole does."
+independent_review: "None yet."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure functions."
+next: "Together with the execution link, after PR 3784 and the signal round are merged and the owner says so."
