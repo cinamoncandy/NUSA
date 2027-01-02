@@ -65,8 +65,18 @@ verification_commands:
   - "node scripts/validate-aipos-work-order-provenance.js"
   - "node scripts/validate-repository-portability.js"
   - "git diff --check"
-implementation_sha: PENDING
-pull_request: PENDING
-exact_head_ci: PENDING
+implementation_sha: c4aae624e8bb8d9389f83ddb9a8075f653b4c029
+local_validation_status: LOCAL_VALIDATED_PENDING_CI
+local_validation:
+  regression: RED_BEFORE_FIX_MISSING_FOK_GREEN_AFTER_FIX
+  focused_upbit_tests: PASS_19_OF_19
+  changed_source_typecheck: PASS_STRICT_NO_UNUSED_TYPESCRIPT_5_9_3
+  direct_preflight_components: PASS_RUNTIME_PORTABILITY_PLATFORM_INDEPENDENT_ANDROID_RESTRICTED_LIVE_SAFETY_ARCHITECTURE_AI_ZERO_AUTHORITY_AIPOS_YAML_DRIFT_CROSS_AI_PROVENANCE_REPOSITORY_TRUTH
+  diff_check: PASS
+  aggregate_pnpm_preflight: PASS_WITH_DEPENDENCY_AUTO_INSTALL_DISABLED
+  dependency_note: "No package files changed. Existing TypeScript 5.9.3 from a sibling checkout was used for strict compile; the available js-yaml 4.3.2 is one patch below the lockfile's 4.3.3. pnpm auto-install was disabled only to run the repository's unchanged preflight scripts against these existing modules; exact-lockfile CI remains pending."
+  git_publication: PASS_EXISTING_BRANCH_UPDATED_VIA_GITHUB_API_LOCAL_GIT_INODE_LIMIT_REMAINS
+pull_request: DRAFT_PR_PENDING_CREATION
+exact_head_ci: PENDING_DRAFT_PR_CREATION
 independent_review: PENDING_OWNER_DESIGNATED_NON_AUTHOR_REVIEW
-next: Implement the narrow limit-buy FOK mapping and synthetic regression; do not enable transport or request review without the owner-designated path.
+next: Open one Draft PR from the verified work-order branch. Keep the adapter dormant and mutation-disabled; exact-head CI and owner-designated independent review remain required.

@@ -16,9 +16,20 @@
 
 ## Progress
 
-- Branch claimed from current `main`; implementation and local validation are pending.
+- Branch claimed from current `main` at `5befcf3125d6a140483bd937f4c632198aaac3d9`.
+- Commit `c4aae624e8bb8d9389f83ddb9a8075f653b4c029` maps every dormant-adapter LIMIT BUY to `time_in_force=fok`; LIMIT SELL and MARKET mapping are unchanged.
+- The synthetic regression failed before the code change because FOK was absent, then the focused Upbit execution-port and REST-branch tests passed 19/19. Strict changed-source TypeScript compilation passed on TypeScript 5.9.3.
+- Direct runtime, portability, platform-independent-test, Android, restricted-LIVE, safety-architecture, AI-zero-authority, AIPOS YAML/drift/cross-AI/provenance, repository-truth, and diff validators passed.
+- The repository `pnpm run preflight` scripts pass when pnpm's automatic dependency installation is disabled and existing workspace modules are supplied. No dependency files or package manifests were changed. The direct AIPOS YAML parser available in the preinstalled sibling workspace is 4.3.2 while the lockfile requests 4.3.3; exact-lockfile validation remains outstanding.
+- The implementation commit and AIPOS evidence follow-up are published to the existing branch through the GitHub API. Local Git remains unable to stage/commit in this workspace (one free inode). No PR is open yet; exact-head CI and independent review are pending.
 - The related #3783 exact-head CI completed successfully, but its independent non-author review is still absent. That PR is separate and is not modified by this work.
 
 ## Next
 
-Implement the mapping and assert both the request payload and unchanged sell/market payloads using the existing synthetic execution-port tests. Keep any PR in Draft until exact-head CI and the owner-designated independent review pass.
+The implementation and AIPOS evidence are published to the existing work-order branch. The required repository preflight scripts passed with dependency auto-install disabled. Local Git remains inode constrained (1 free inode). Open one Draft PR from the verified branch; exact-head CI and an owner-designated independent review remain pending.
+
+## Other current core gates
+
+- #3759 and #3763 are OPEN/Draft at their exact recorded heads; their required workflow sets pass. Both have a reviewer request pending, but #3759's submitted reviews are dismissed and #3763 has no submitted review. No author-side review or approval was attempted.
+- #3725 remains OPEN/Draft and its exact-head CI failed; #3738 remains dependent on #3725 and has no pull-request workflow run. No source pin or qualification gate was changed.
+- #3783 is OPEN/Draft at `53afd2ca1a14d5359f2e70002963cc921300b9c7`; its exact-head workflows pass and no review is requested/submitted. It is independent of this FOK branch.
