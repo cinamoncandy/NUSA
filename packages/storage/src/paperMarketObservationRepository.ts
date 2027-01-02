@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import type { SqliteDatabase } from "./index";
 
 const TABLE = "paper_public_market_observations";
+/** Up to this many surplus rows are removed by an index walk; more than this is a one-off backlog and uses one full pass. */
+const INCREMENTAL_PRUNE_LIMIT = 256;
 const PENDING_TABLE = "research_paper_forward_period_pending";
 const MARKET = /^KRW-[A-Z0-9-]+$/;
 const SHA256 = /^[a-f0-9]{64}$/;
@@ -252,11 +254,40 @@ export class SqlitePaperMarketObservationRepository {
       }
     }
 
-    if (protectedFloor === undefined) {
-      this.db.connection.prepare(`DELETE FROM ${TABLE} WHERE observation_id IN (SELECT observation_id FROM ${TABLE} ORDER BY observed_at_ms DESC, market DESC, observation_id DESC LIMIT -1 OFFSET ?)`).run(this.maximumRows);
+    this.deleteOldestBeyondCap(protectedFloor);
+  }
+
+  /**
+   * Deletes exactly the rows older than the newest `maximumRows` (only rows before `floor` count when one is given), in the order
+   * (observed_at_ms, market, observation_id). This runs on every accepted ticker, normally to remove one row, so it must not sort the
+   * whole table: the oldest rows of each market come straight from the (market, observed_at_ms, observation_id) index and are merged.
+   */
+  private deleteOldestBeyondCap(floor: number | undefined): void {
+    const connection = this.db.connection;
+    const count = (sql: string, ...values: number[]): number => Number((connection.prepare(sql).get(...values) as { count?: number } | undefined)?.count ?? 0);
+    const total = count(`SELECT COUNT(*) AS count FROM ${TABLE}`);
+    if (total <= this.maximumRows) return;
+    const eligible = floor === undefined ? total : count(`SELECT COUNT(*) AS count FROM ${TABLE} WHERE observed_at_ms < ?`, floor);
+    const excess = eligible - this.maximumRows;
+    if (excess <= 0) return;
+    if (excess > INCREMENTAL_PRUNE_LIMIT) {
+      // A large backlog (a lowered cap or a released protection floor) is a one-off: one full pass is cheaper than merging it.
+      if (floor === undefined) connection.prepare(`DELETE FROM ${TABLE} WHERE observation_id IN (SELECT observation_id FROM ${TABLE} ORDER BY observed_at_ms DESC, market DESC, observation_id DESC LIMIT -1 OFFSET ?)`).run(this.maximumRows);
+      else connection.prepare(`DELETE FROM ${TABLE} WHERE observation_id IN (SELECT observation_id FROM ${TABLE} WHERE observed_at_ms < ? ORDER BY observed_at_ms DESC, market DESC, observation_id DESC LIMIT -1 OFFSET ?)`).run(floor, this.maximumRows);
       return;
     }
-
-    this.db.connection.prepare(`DELETE FROM ${TABLE} WHERE observation_id IN (SELECT observation_id FROM ${TABLE} WHERE observed_at_ms < ? ORDER BY observed_at_ms DESC, market DESC, observation_id DESC LIMIT -1 OFFSET ?)`).run(protectedFloor, this.maximumRows);
+    const nextMarket = connection.prepare(`SELECT market FROM ${TABLE} WHERE market > ? ORDER BY market LIMIT 1`);
+    const oldestOfMarket = connection.prepare(`SELECT observation_id, observed_at_ms FROM ${TABLE} WHERE market = ? AND observed_at_ms < ? ORDER BY observed_at_ms ASC, observation_id ASC LIMIT ?`);
+    const oldest: { readonly id: string; readonly market: string; readonly at: number }[] = [];
+    let row = nextMarket.get("") as { market?: unknown } | undefined;
+    while (row != null) {
+      const market = String(row.market);
+      for (const candidate of oldestOfMarket.all(market, floor ?? Number.MAX_SAFE_INTEGER, excess) as Array<Record<string, unknown>>) oldest.push({ id: String(candidate.observation_id), market, at: Number(candidate.observed_at_ms) });
+      row = nextMarket.get(market) as { market?: unknown } | undefined;
+    }
+    const compare = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0);
+    oldest.sort((left, right) => left.at - right.at || compare(left.market, right.market) || compare(left.id, right.id));
+    const remove = connection.prepare(`DELETE FROM ${TABLE} WHERE observation_id = ?`);
+    for (const candidate of oldest.slice(0, excess)) remove.run(candidate.id);
   }
 }

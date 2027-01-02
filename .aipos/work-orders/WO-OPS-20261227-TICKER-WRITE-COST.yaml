@@ -1,0 +1,26 @@
+schema_version: 1
+id: WO-OPS-20261227-TICKER-WRITE-COST
+title: "Make the synchronous writes of every accepted ticker cheap and give them a stall label"
+status: READY_FOR_REVIEW
+owner_request: 시스템 전체를 들여다보고 고친다 (2026-12-27)
+evidence:
+  measured:
+    - with the observation table at its 50000 row cap one append took 24.47 ms locally because the retention query scanned the index and sorted all rows for every ticker; it runs in every mode, COLLECT_ONLY included, without a work label
+    - the display-only PAPER learning history did 5220 disk syncs in 900 simulated ticks (synchronous FULL, insert and prune committed separately)
+    - host reading of 2026-12-26 (run 51870816165) had 209 stalls, 175 of them UNATTRIBUTED, 186 with I/O wait
+  hypothesis:
+    - part of the unattributed stalls is the observation write reading and sorting the whole table under disk pressure; not proven, the new labels will show it. The learning history is not a cause of that reading because the host was COLLECT_ONLY and wrote none
+scope:
+  - packages/storage/src/paperMarketObservationRepository.ts retention query only
+  - apps/cloud/src/eventLoopStallMonitor.ts two labels, apps/cloud/src/runtime.ts label use
+  - tests, and an explicit tap reporter in tests/nusa-control-cp11-mutations.test.js that failed on Node 24 Linux
+change:
+  - the surplus rows are found by an index walk per market and merged; the kept rows are identical, a backlog over 256 rows still uses the full pass
+  - not changed, apps/cloud/src/paperLearningObservability.ts is the pinned source of the REVIEW qualification record; its write cost (5220 to 68 syncs in a local trial) needs a change with requalification by its owner
+verification:
+  - after the change append 1.99 ms in the same measurement; 60 randomised retention rounds equal the old rule; full compiled and tests suites on Node 24, validate:full, eslint
+prediction:
+  - after a host release the next diagnose shows fewer UNATTRIBUTED stalls and names the ticker writes that remain
+host_release: needed for effect; owner decision, not requested here
+safety:
+  - PAPER_ONLY, no strategy, Risk, order, permission, schema or retention amount change
