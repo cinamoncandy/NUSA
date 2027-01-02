@@ -2,7 +2,8 @@
  * Can this decision be sent to a KRW spot market as an order, and can the position it opens be sold again?
  *
  * Pure and without authority: it reads no clock, calls no network, places nothing and approves nothing. It only blocks, or shapes an order that the
- * venue's published rules accept. Risk, TradePermission and the execution boundary still decide on their own. Anything unknown or stale blocks.
+ * venue's published rules accept. Risk, TradePermission and the execution boundary still decide on their own. Anything unknown or stale blocks,
+ * but a market sell does not ask for a tick, a warning or a caution.
  *
  * Every price, quantity and KRW amount is a bigint scaled by SPOT_SCALE (1e-8), so no rounding happens in floating point.
  */
@@ -140,10 +141,9 @@ function bandsValid(bands: unknown): bands is readonly SpotTickBand[] {
     && (i === 0 || (band.minPriceRaw > sorted[i - 1]!.minPriceRaw && band.minPriceRaw % sorted[i - 1]!.tickRaw === 0n)));
 }
 /** What the venue's rules must satisfy wherever they are used. An unknown quantity step is reported separately. */
-function rulesValid(rules: unknown): rules is SpotVenueRules {
-  return object(rules) && bandsValid(rules["tickBands"]) && positive(rules["minTotalRaw"]) && positive(rules["maxTotalRaw"]) && rules["maxTotalRaw"] >= rules["minTotalRaw"]
-    && typeof rules["feePpm"] === "bigint" && rules["feePpm"] >= 0n && rules["feePpm"] < PPM
-    && (rules["currentTickRaw"] === undefined || positive(rules["currentTickRaw"]));
+function rulesValid(rules: unknown, priced = true): rules is SpotVenueRules {
+  return object(rules) && (!priced || (bandsValid(rules["tickBands"]) && (rules["currentTickRaw"] === undefined || positive(rules["currentTickRaw"])))) && positive(rules["minTotalRaw"]) && positive(rules["maxTotalRaw"]) && rules["maxTotalRaw"] >= rules["minTotalRaw"]
+    && typeof rules["feePpm"] === "bigint" && rules["feePpm"] >= 0n && rules["feePpm"] < PPM;
 }
 
 /** The tick that applies at a price, or null when no band covers it or a band is broken. */
@@ -170,13 +170,13 @@ function fresh(observedAtMs: number, maxAgeMs: number, nowMs: number): boolean {
   return time(observedAtMs) && Number.isSafeInteger(maxAgeMs) && maxAgeMs > 0 && observedAtMs <= nowMs && nowMs - observedAtMs <= maxAgeMs;
 }
 
-/** What must hold before any order, buy or sell. */
-export function spotContextBlock(market: string, context: SpotContext): SpotOrderBlock | null {
+/** What must hold before any order, buy or sell. A market sell names no price, so a tick that is unknown, broken or contradicted does not matter to it, and nor does a warning or caution that cannot be read: `priced` is then false. */
+export function spotContextBlock(market: string, context: SpotContext, priced = true): SpotOrderBlock | null {
   if (!object(context)) return "INVALID_INPUT";
   const { rules, state, quote, policy, nowMs } = context;
-  if (!rulesValid(rules) || !object(state) || !object(quote) || !object(policy) || typeof market !== "string") return "INVALID_INPUT";
+  if (!rulesValid(rules, priced) || !object(state) || !object(quote) || !object(policy) || typeof market !== "string") return "INVALID_INPUT";
   if (!time(nowMs) || !/^KRW-[A-Z0-9]+$/.test(market)
-    || typeof state.warning !== "boolean" || !texts(state.cautions) || !texts(policy.blockingCautions)
+    || (priced && (typeof state.warning !== "boolean" || !texts(state.cautions) || !texts(policy.blockingCautions)))
     || (state.tradingEndsAtMs !== null && !time(state.tradingEndsAtMs))) return "INVALID_INPUT";
   if (rules.market !== market || state.market !== market || quote.market !== market) return "MARKET_MISMATCH";
   if (!fresh(rules.observedAtMs, policy.maxRulesAgeMs, nowMs)) return "RULES_STALE";
@@ -186,9 +186,9 @@ export function spotContextBlock(market: string, context: SpotContext): SpotOrde
   if (!positive(quote.bidRaw) || !positive(quote.askRaw) || quote.askRaw < quote.bidRaw) return "BOOK_INVALID";
   if (rules.quantityStepRaw === null || !positive(rules.quantityStepRaw)) return "QUANTITY_STEP_UNKNOWN";
   const tick = tickAt(rules.tickBands, quote.askRaw);
-  if (tick === null) return "TICK_UNKNOWN";
+  if (priced && tick === null) return "TICK_UNKNOWN";
   // Best bid and ask can sit in two bands, so the published tick has to match one of them.
-  if (rules.currentTickRaw !== undefined && rules.currentTickRaw !== tick && rules.currentTickRaw !== tickAt(rules.tickBands, quote.bidRaw)) return "TICK_RULE_CONFLICT";
+  if (priced && rules.currentTickRaw !== undefined && rules.currentTickRaw !== tick && rules.currentTickRaw !== tickAt(rules.tickBands, quote.bidRaw)) return "TICK_RULE_CONFLICT";
   if (state.tradingEndsAtMs !== null && nowMs >= state.tradingEndsAtMs) return "TRADING_ENDED";
   return null;
 }
@@ -250,7 +250,7 @@ export function evaluateSpotEntry(request: SpotEntryRequest, context: SpotContex
  */
 export function evaluateSpotExit(request: SpotExitRequest, context: SpotContext): SpotFeasibility {
   if (!object(request)) return blocked("INVALID_INPUT");
-  const reason = spotContextBlock(request.market, context);
+  const reason = spotContextBlock(request.market, context, request.type !== "MARKET");
   if (reason !== null) return blocked(reason);
   const { rules, quote } = context, step = rules.quantityStepRaw!;
   if (!positive(request.positionRaw) || !positive(request.quantityRaw)) return blocked("INVALID_INPUT");

@@ -66,7 +66,8 @@ export function planSpotRebalance(input: SpotRebalanceInput): SpotRebalancePlan 
   input.legs.forEach((leg, index) => {
     const { market, targetRaw, positionRaw, context } = leg;
     if (positionRaw === 0n && targetRaw === 0n) return put(index, { market, status: "ON_TARGET" });
-    const reason = context === null ? "MARKET_FACTS_MISSING" : spotContextBlock(market, context);
+    // Sells are market orders and need no tick. A buy is checked again with it.
+    const reason = context === null ? "MARKET_FACTS_MISSING" : spotContextBlock(market, context, false);
     if (reason !== null) {
       // Without facts the holding has no known value, so the whole target is kept back.
       if (targetRaw > 0n) buys.push({ index, missingRaw: targetRaw, blocked: true });

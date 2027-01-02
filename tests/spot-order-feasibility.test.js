@@ -74,17 +74,20 @@ test("warned, ending and named caution markets take no new buy, but a held posit
   assert.equal(reason(x.evaluateSpotExit(sell(), context({ state: { tradingEndsAtMs: NOW } }))), "TRADING_ENDED");
 });
 
-test("stale, future, mixed up or unknown facts block both sides", () => {
+test("stale, future, mixed up or unknown facts block both sides; only a market sell, which names no price, goes without a tick", () => {
   const cases = [
     [{ rules: { observedAtMs: NOW - DAY - 1 } }, "RULES_STALE"], [{ state: { observedAtMs: NOW - 600_001 } }, "MARKET_STATE_STALE"],
     [{ quote: { observedAtMs: NOW - 5_001 } }, "QUOTE_STALE"], [{ quote: { observedAtMs: NOW + 1 } }, "QUOTE_STALE"],
     [{ rules: { market: "KRW-BTC" } }, "MARKET_MISMATCH"], [{ state: { market: "KRW-BTC" } }, "MARKET_MISMATCH"], [{ quote: { market: "KRW-BTC" } }, "MARKET_MISMATCH"],
     [{ rules: { quantityStepRaw: null } }, "QUANTITY_STEP_UNKNOWN"], [{ rules: { tickBands: [] } }, "TICK_UNKNOWN"],
-    [{ rules: { currentTickRaw: raw(5) } }, "TICK_RULE_CONFLICT"], [{ rules: { currentTickRaw: null } }, "INVALID_INPUT"], [{ quote: { bidRaw: raw(1001) } }, "BOOK_INVALID"], [{ quote: { bidRaw: 0n } }, "BOOK_INVALID"], [{ quote: { askRaw: 0n } }, "BOOK_INVALID"], [{ rules: { feePpm: 1_000_000n } }, "INVALID_INPUT"],
+    [{ rules: { currentTickRaw: raw(5) } }, "TICK_RULE_CONFLICT"], [{ quote: { bidRaw: raw(1001) } }, "BOOK_INVALID"], [{ quote: { bidRaw: 0n } }, "BOOK_INVALID"], [{ quote: { askRaw: 0n } }, "BOOK_INVALID"], [{ rules: { feePpm: 1_000_000n } }, "INVALID_INPUT"],
   ];
   for (const [change, expected] of cases) {
     assert.equal(reason(x.evaluateSpotEntry(limitBuy(), context(change))), expected, `buy ${expected}`);
-    assert.equal(reason(x.evaluateSpotExit(sell(), context(change))), expected, `sell ${expected}`);
+    assert.equal(reason(x.evaluateSpotEntry(marketBuy(), context(change))), expected, `market buy ${expected}`);
+    assert.equal(reason(x.evaluateSpotExit(sell({ type: "LIMIT", limitPriceRaw: raw(990) }), context(change))), expected, `limit sell ${expected}`);
+    const free = expected.startsWith("TICK_"), out = x.evaluateSpotExit(sell(), context(change)); assert.equal(reason(out), free ? "FEASIBLE" : expected, `market sell ${expected}`);
+    if (free) assert.deepEqual(out, x.evaluateSpotExit(sell(), context()), "the same order as with a tick");
   }
   assert.equal(reason(x.evaluateSpotEntry(limitBuy({ limitPriceRaw: raw(100), stopPriceRaw: raw(95) }), context({ rules: { currentTickRaw: raw(0.1) }, quote: { bidRaw: raw(99.9), askRaw: raw(100) } }))), "FEASIBLE", "bid and ask in two bands");
 });
@@ -117,7 +120,8 @@ test("a buy whose stop the bid has already reached is refused: it would have to 
 });
 
 test("facts of the wrong shape are refused, not thrown", () => {
-  for (const c of [{}, { ...context(), quote: null }, context({ rules: { tickBands: undefined } }), context({ rules: { tickBands: {} } })]) { assert.equal(reason(x.evaluateSpotEntry(limitBuy(), c)), "INVALID_INPUT"); assert.equal(reason(x.evaluateSpotExit(sell(), c)), "INVALID_INPUT"); }
+  for (const c of [{}, { ...context(), quote: null }, context({ rules: { tickBands: undefined } }), context({ rules: { tickBands: {} } })]) { assert.equal(reason(x.evaluateSpotEntry(limitBuy(), c)), "INVALID_INPUT"); assert.equal(reason(x.evaluateSpotExit(sell({ type: "LIMIT", limitPriceRaw: raw(990) }), c)), "INVALID_INPUT"); assert.equal(reason(x.evaluateSpotExit(sell(), c)), c.quote ? "FEASIBLE" : "INVALID_INPUT", "only the tick is broken: a market sell goes"); }
+  for (const currentTickRaw of [null, 0n, -1n, 5]) { const c = context({ rules: { currentTickRaw } }); for (const [check, request] of [[x.evaluateSpotEntry, limitBuy()], [x.evaluateSpotEntry, marketBuy()], [x.evaluateSpotExit, sell({ type: "LIMIT", limitPriceRaw: raw(990) })]]) assert.equal(reason(check(request, c)), "INVALID_INPUT"); assert.deepEqual(x.evaluateSpotExit(sell(), c), x.evaluateSpotExit(sell(), context())); }
   assert.equal(reason(x.evaluateSpotExit(sell({ market: undefined }), context())), "INVALID_INPUT");
 });
 
@@ -139,10 +143,10 @@ test("no wrong value anywhere in the request or the facts throws, and none of th
   assert.ok(seen.BLOCKED > 2_000, JSON.stringify(seen));
 });
 
-test("a broken tick band blocks with INVALID_INPUT, also in the helpers", () => {
+test("a broken tick band blocks everything that names or checks a price with INVALID_INPUT, also in the helpers, and never a market sell", () => {
   const good = bands[0];
   for (const tickBands of [[null], [undefined], [, good], [good, null], [{}], [{ ...good, minPriceRaw: 0 }], [{ ...good, minPriceRaw: -1n }], [{ ...good, tickRaw: 1 }], [{ ...good, tickRaw: undefined }], [good, { ...good, tickRaw: good.tickRaw * 2n }]]) {
-    for (const [check, request] of [[x.evaluateSpotEntry, limitBuy()], [x.evaluateSpotEntry, marketBuy()], [x.evaluateSpotExit, sell()]]) assert.equal(reason(check(request, context({ rules: { tickBands } }))), "INVALID_INPUT");
+    for (const [check, request] of [[x.evaluateSpotEntry, limitBuy()], [x.evaluateSpotEntry, marketBuy()], [x.evaluateSpotExit, sell({ type: "LIMIT", limitPriceRaw: raw(990) })]]) assert.equal(reason(check(request, context({ rules: { tickBands } }))), "INVALID_INPUT"); assert.deepEqual(x.evaluateSpotExit(sell(), context({ rules: { tickBands } })), x.evaluateSpotExit(sell(), context()));
     assert.equal(x.tickAt(tickBands, raw(1000)), null); assert.equal(x.smallestSellableBudget(context({ rules: { tickBands } }).rules, raw(1000), raw(960)), null);
   }
   for (const flags of [[null], [1], [, "x"]]) for (const c of [context({ state: { cautions: flags } }), context({ policy: { ...policy, blockingCautions: flags } })]) assert.equal(reason(x.evaluateSpotEntry(limitBuy(), c)), "INVALID_INPUT", "a flag that cannot be read");
@@ -296,8 +300,8 @@ test("the exact edges: the oldest allowed fact, the largest order, a remainder w
 // Found by changing every operator of the compiled file one at a time: the code was right here, but no test would have noticed the check going missing.
 test("a check that can go missing unnoticed: warning flags, order kinds, prices and ages of the wrong kind", () => {
   const entry = (o, c = {}) => reason(x.evaluateSpotEntry(o, context(c))), exit = (o, c = {}) => reason(x.evaluateSpotExit(sell(o), context(c)));
-  for (const warning of [undefined, null, 0, "", "no"]) { assert.equal(entry(limitBuy(), { state: { warning } }), "INVALID_INPUT", `warning ${String(warning)}`); assert.equal(exit({}, { state: { warning } }), "INVALID_INPUT"); }
-  for (const cautions of [undefined, null, "PRICE_FLUCTUATIONS", [1]]) { assert.equal(entry(limitBuy(), { state: { cautions } }), "INVALID_INPUT"); assert.equal(entry(limitBuy(), { policy: { ...policy, blockingCautions: cautions } }), "INVALID_INPUT"); }
+  for (const warning of [undefined, null, 0, "", "no"]) { assert.equal(entry(limitBuy(), { state: { warning } }), "INVALID_INPUT", `warning ${String(warning)}`); assert.equal(exit({}, { state: { warning } }), "FEASIBLE", "a warning never stops a sale, so one that cannot be read does not either"); assert.equal(exit({ type: "LIMIT", limitPriceRaw: raw(1000) }, { state: { warning } }), "INVALID_INPUT"); }
+  for (const cautions of [undefined, null, "PRICE_FLUCTUATIONS", [1]]) { assert.equal(entry(limitBuy(), { state: { cautions } }), "INVALID_INPUT"); assert.equal(entry(limitBuy(), { policy: { ...policy, blockingCautions: cautions } }), "INVALID_INPUT"); for (const o of [{ state: { cautions } }, { policy: { ...policy, blockingCautions: cautions } }]) { assert.equal(exit({}, o), "FEASIBLE"); assert.equal(entry(marketBuy(), o), "INVALID_INPUT"); } }
   for (const market of ["", " "]) assert.equal(reason(x.evaluateSpotEntry(limitBuy({ market }), context({ rules: { market }, state: { market }, quote: { market } }))), "INVALID_INPUT", "a market without a name");
   for (const type of ["STOP", undefined, null]) assert.equal(exit({ type }), "INVALID_INPUT", `sell of kind ${type}`);
   for (const limitPriceRaw of [undefined, 0n, -1n, 999]) assert.equal(exit({ type: "LIMIT", limitPriceRaw }), "INVALID_INPUT"); assert.equal(exit({ limitPriceRaw: raw(999) }), "INVALID_INPUT", "a market sell has no limit");

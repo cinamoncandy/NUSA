@@ -1,0 +1,31 @@
+id: WO-EXEC-20270102-SPOT-EXIT-DECISION
+title: "Decide whether a held spot position has to be sold now, and say when that cannot be known"
+status: READY_FOR_REVIEW
+priority: P1
+owner: nusa-development
+base_branch: main
+base_sha: 54b6a798e4537cbd8006766c87025570739c4774
+depends_on: PR 3779
+authority_impact: none
+owner_approval: "2027-01-02: OWNER directive 005, items 1, 4, 5 and 8. Development and tests."
+scope:
+  - apps/execution/src/spot-exit-decision.ts
+  - apps/execution/src/index.ts (one export)
+  - tests/spot-exit-decision.test.js
+exclusions:
+  - No caller, no wiring, no stop, holding time or lead time chosen. No order is built here.
+  - No change to Risk, TradePermission or the execution boundary.
+why: "The order check, the planner and the size all assume that a stop is carried out, but nothing turned a reached stop or an ended holding time into a target of 0."
+change: "decideSpotExit answers FLAT, HOLD, EXIT with a reason, or UNKNOWN with a reason. One certain reason to sell is enough, whatever else is missing; without one, anything that could not be checked gives UNKNOWN, never HOLD. A sell once begun goes on until nothing is held, also when the price comes back after a part fill."
+verification:
+  - "tests/spot-exit-decision.test.js, 7 tests: every edge, missing and old quotes, broken input, and 400 invented runs from signal to sale"
+  - "89 deliberate faults in the compiled module: 88 caught, the one left changes no result"
+  - full tsc, type-safety audit, preflight
+known_limits:
+  - "The caller has to keep the reason of an EXIT until nothing is held, and to ask again every round."
+  - "EXIT is a decision, not a sale. On a missing or old quote the order check still refuses to send. Whether a stop may be sent without a fresh quote is an open owner decision."
+  - "A stop reached and left again between two quotes is not seen."
+  - "The tested stop of OFT looks at the close of a completed minute; this function looks at any bid."
+independent_review: "See WO-EXEC-20270102-SPOT-STRATEGY-PLAN. The first found that a broken age limit hid a stop; fixed. The next two found nothing here."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function."
+next: "See WO-EXEC-20270102-SPOT-STRATEGY-PLAN."

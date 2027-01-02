@@ -1,0 +1,33 @@
+id: WO-EXEC-20270102-SPOT-ENTRY-SIZE
+title: "How much a spot buy may spend so that a sell at the stop stays inside the loss limits"
+status: READY_FOR_REVIEW
+priority: P1
+owner: nusa-development
+base_branch: main
+base_sha: 54b6a798e4537cbd8006766c87025570739c4774
+depends_on: PR 3779
+authority_impact: none
+owner_approval: "2027-01-02: OWNER directive 005, items 2 to 6 and 8. Development and tests."
+scope:
+  - apps/execution/src/spot-entry-size.ts
+  - apps/execution/src/index.ts (one export)
+  - tests/spot-entry-size.test.js
+exclusions:
+  - No caller, no wiring, no limit, stop, capital or strategy chosen. Every limit is an input without a default.
+  - No change to Risk, TradePermission or the execution boundary.
+why: "planSpotRebalance takes a target amount as given and nothing turned loss limits and a stop into that amount."
+change: "sizeSpotEntry returns a whole-KRW market buy for which every stated limit holds when the buy fills at the worst stated price and everything is sold at the worst stated price below the stop, both fees included. It names the binding limit and the loss at the stop and at a stated gap below it. Too small for the venue or for the stop is blocked, never raised. What is held and what was paid for it count."
+verification:
+  - "tests/spot-entry-size.test.js, 9 tests: by hand, each limit alone, 6,000 random worlds recomputed independently, one chain from a signal to the stop sale"
+  - "172 deliberate faults in the compiled module. The 10 that no test notices change no result, or a fee by one hundred-millionth of a KRW."
+  - "Once: about 1.3 million allowed sizes with coarse steps, four fees, gaps in the book and holdings: no limit broken, all sellable at the stop and at the worst counted exit."
+  - full tsc, type-safety audit, preflight
+known_limits:
+  - "A stop is not a guarantee. Below the stated exit slippage the loss is larger than every limit; lossAtGapRaw says how much for one stated gap, if the position can still be sold there."
+  - "A market buy does not enforce maxSlippageBps at the venue. After a fill the loss has to be computed again from what was really paid and bought."
+  - "EXIT_DEPTH looks at the order book of now. At the stop it is usually thinner."
+  - "Limits over several markets are as good as what the caller has already taken off. Two buys of one round must be sized one after the other."
+  - "With a coarse quantity step it is not the largest amount, but 1.8 times smaller with a step of one whole coin, for example."
+independent_review: "See WO-EXEC-20270102-SPOT-STRATEGY-PLAN. Nothing wrong was found in the amounts."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function."
+next: "See WO-EXEC-20270102-SPOT-STRATEGY-PLAN."
