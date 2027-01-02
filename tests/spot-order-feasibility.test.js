@@ -74,7 +74,7 @@ test("warned, ending and named caution markets take no new buy, but a held posit
   assert.equal(reason(x.evaluateSpotExit(sell(), context({ state: { tradingEndsAtMs: NOW } }))), "TRADING_ENDED");
 });
 
-test("stale, future, mixed up or unknown facts block both sides", () => {
+test("stale, future, mixed up or unknown facts block both sides; only a market sell, which names no price, goes without a tick", () => {
   const cases = [
     [{ rules: { observedAtMs: NOW - DAY - 1 } }, "RULES_STALE"], [{ state: { observedAtMs: NOW - 600_001 } }, "MARKET_STATE_STALE"],
     [{ quote: { observedAtMs: NOW - 5_001 } }, "QUOTE_STALE"], [{ quote: { observedAtMs: NOW + 1 } }, "QUOTE_STALE"],
@@ -84,7 +84,10 @@ test("stale, future, mixed up or unknown facts block both sides", () => {
   ];
   for (const [change, expected] of cases) {
     assert.equal(reason(x.evaluateSpotEntry(limitBuy(), context(change))), expected, `buy ${expected}`);
-    assert.equal(reason(x.evaluateSpotExit(sell(), context(change))), expected, `sell ${expected}`);
+    assert.equal(reason(x.evaluateSpotEntry(marketBuy(), context(change))), expected, `market buy ${expected}`);
+    assert.equal(reason(x.evaluateSpotExit(sell({ type: "LIMIT", limitPriceRaw: raw(990) }), context(change))), expected, `limit sell ${expected}`);
+    const free = expected.startsWith("TICK_"), out = x.evaluateSpotExit(sell(), context(change)); assert.equal(reason(out), free ? "FEASIBLE" : expected, `market sell ${expected}`);
+    if (free) assert.deepEqual(out, x.evaluateSpotExit(sell(), context()), "the same order as with a tick");
   }
   assert.equal(reason(x.evaluateSpotEntry(limitBuy({ limitPriceRaw: raw(100), stopPriceRaw: raw(95) }), context({ rules: { currentTickRaw: raw(0.1) }, quote: { bidRaw: raw(99.9), askRaw: raw(100) } }))), "FEASIBLE", "bid and ask in two bands");
 });

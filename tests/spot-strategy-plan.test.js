@@ -106,6 +106,12 @@ test("a holding too large for one order is sold in pieces, and no small rest is 
   assert.deepEqual(say(plan([out("A", 200)], market(200, { context: context(AAA, 100, { rules: { maxTotalRaw: krw(9_000), minTotalRaw: krw(5_100) } }) }))), ["ORDER SELL"]); assert.deepEqual(say(plan([out("A", 100)], market(100, { context: context(AAA, 100, { rules: { maxTotalRaw: krw(9_000), minTotalRaw: krw(5_100) } }) }))), ["BLOCKED ABOVE_MAXIMUM_TOTAL"]);
 });
 
+test("without a known tick a stop and a cut still go, and nothing is bought", () => {
+  for (const [rules, why] of [[{ tickBands: [] }, "TICK_UNKNOWN"], [{ currentTickRaw: krw(5) }, "TICK_RULE_CONFLICT"]]) { const facts = { context: context(AAA, 100, { rules }) };
+    assert.deepEqual(say(plan([slice("A", 1_000, null, { exit: EXIT }), slice("B", 0, 50_000)], market(1_000, facts))), ["ORDER SELL", `BLOCKED ${why}`]); assert.deepEqual(say(plan([slice("B", 0, 50_000)], market(0, facts))), [`BLOCKED ${why}`]);
+    const cut = plan([slice("A", 1_000, 60_000)], market(1_000, facts)); assert.deepEqual(say(cut), ["ORDER SELL"]); assert.equal(sold(cut), krw(400)); }
+});
+
 test("a cut too large for one order goes in pieces down to its target", () => {
   const cut = (held, target, o) => plan([slice("A", held, target)], market(held, o)), first = cut(50_000, 1_000_000); assert.deepEqual(say(first), ["ORDER SELL"]); assert.equal(sold(first), krw(10_000)); assert.equal(first.legs[0].saleRaw, null);
   assert.equal(sold(cut(30_000, 1_000_000)), krw(10_000)); assert.equal(sold(cut(25_000, 1_000_000)), krw(7_500)); assert.equal(sold(cut(20_000, 1_000_000)), krw(10_000)); assert.equal(sold(cut(10_030, 0)), krw(5_015), "a target of 0 leaves no rest either");

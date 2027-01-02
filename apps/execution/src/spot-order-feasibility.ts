@@ -170,8 +170,8 @@ function fresh(observedAtMs: number, maxAgeMs: number, nowMs: number): boolean {
   return time(observedAtMs) && Number.isSafeInteger(maxAgeMs) && maxAgeMs > 0 && observedAtMs <= nowMs && nowMs - observedAtMs <= maxAgeMs;
 }
 
-/** What must hold before any order, buy or sell. */
-export function spotContextBlock(market: string, context: SpotContext): SpotOrderBlock | null {
+/** What must hold before any order, buy or sell. A market sell names no price, so a tick that is unknown or contradicted does not matter to it: `priced` is then false. */
+export function spotContextBlock(market: string, context: SpotContext, priced = true): SpotOrderBlock | null {
   if (!object(context)) return "INVALID_INPUT";
   const { rules, state, quote, policy, nowMs } = context;
   if (!rulesValid(rules) || !object(state) || !object(quote) || !object(policy) || typeof market !== "string") return "INVALID_INPUT";
@@ -186,9 +186,9 @@ export function spotContextBlock(market: string, context: SpotContext): SpotOrde
   if (!positive(quote.bidRaw) || !positive(quote.askRaw) || quote.askRaw < quote.bidRaw) return "BOOK_INVALID";
   if (rules.quantityStepRaw === null || !positive(rules.quantityStepRaw)) return "QUANTITY_STEP_UNKNOWN";
   const tick = tickAt(rules.tickBands, quote.askRaw);
-  if (tick === null) return "TICK_UNKNOWN";
+  if (priced && tick === null) return "TICK_UNKNOWN";
   // Best bid and ask can sit in two bands, so the published tick has to match one of them.
-  if (rules.currentTickRaw !== undefined && rules.currentTickRaw !== tick && rules.currentTickRaw !== tickAt(rules.tickBands, quote.bidRaw)) return "TICK_RULE_CONFLICT";
+  if (priced && rules.currentTickRaw !== undefined && rules.currentTickRaw !== tick && rules.currentTickRaw !== tickAt(rules.tickBands, quote.bidRaw)) return "TICK_RULE_CONFLICT";
   if (state.tradingEndsAtMs !== null && nowMs >= state.tradingEndsAtMs) return "TRADING_ENDED";
   return null;
 }
@@ -250,7 +250,7 @@ export function evaluateSpotEntry(request: SpotEntryRequest, context: SpotContex
  */
 export function evaluateSpotExit(request: SpotExitRequest, context: SpotContext): SpotFeasibility {
   if (!object(request)) return blocked("INVALID_INPUT");
-  const reason = spotContextBlock(request.market, context);
+  const reason = spotContextBlock(request.market, context, request.type !== "MARKET");
   if (reason !== null) return blocked(reason);
   const { rules, quote } = context, step = rules.quantityStepRaw!;
   if (!positive(request.positionRaw) || !positive(request.quantityRaw)) return blocked("INVALID_INPUT");
