@@ -8,6 +8,6 @@ current_ccxt_upbit_comparison_20270102:
   native_baseline: "PR #3533 merged the dormant native adapter; current main keeps submit/cancel disabled by default. PR #3787 remains a separate draft; focused local tests 42/42 pass, exact-head CI fails only the Windows research-candle-retention median threshold, and independent review is pending."
   independent_review: PENDING
   pull_request: null
-  commit: null
+  implementation_commit: 98756fc071e413aa39ea18923698c18d9caf7ec3
   next: "Independent review of the CCXT evidence if a PR is opened; separately unblock #3787 CI and review. No production credentials, live endpoint, order, deployment, activation, or server/database access."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

@@ -72,7 +72,7 @@ verification:
   - "CCXT real HTTP/signing/retry behavior, real exchange behavior, external account reconciliation, and production operations remain UNVERIFIED by design."
 independent_review: "PENDING. No reviewer was designated for a new PR in this task; no self-review or approval is claimed."
 pr: null
-commit: null
+commit: 98756fc071e413aa39ea18923698c18d9caf7ec3
 merge: NOT_PERFORMED
 deployment: NOT_PERFORMED
 activation: NOT_PERFORMED
