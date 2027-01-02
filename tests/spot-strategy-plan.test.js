@@ -46,6 +46,17 @@ test("too much for one order is sold in parts, and a rest too small to sell stop
   assert.deepEqual(say(plan([slice("A", 11_000, null, { exit: EXIT }), slice("B", 0, 50_000)], market(11_000))), ["BLOCKED ABOVE_MAXIMUM_TOTAL", "BLOCKED SALE_BLOCKED"]);
 });
 
+test("a part that cannot be sold never holds back the stop of another", () => {
+  const out = (id, held) => slice(id, held, null, { exit: EXIT }), large = plan([out("A", 11_000), out("B", 3_000)], market(14_000)); assert.deepEqual(say(large), ["BLOCKED ABOVE_MAXIMUM_TOTAL", "ORDER SELL"]); assert.equal(sold(large), krw(3_000));
+  const small = plan([out("A", 10), out("B", 10_000), slice("C", 0, 50_000)], market(10_010)); assert.deepEqual(say(small), ["BLOCKED BELOW_MINIMUM_TOTAL", "ORDER SELL", "WAITING SALE_FIRST"]); assert.equal(sold(small), krw(10_000));
+  const less = plan([out("A", 6_000), out("B", 6_000)], market(11_000)); assert.deepEqual(say(less), ["ORDER SELL", "WAITING OTHER_STRATEGY_FIRST"]); assert.equal(sold(less), krw(5_000), "what B still claims is not sold for A, although B has to go too");
+  const random = mulberry32(3); for (let run = 0; run < 2_000; run += 1) {
+    let parts = Array.from({ length: 1 + Math.floor(random() * 5) }, (_, i) => out(`S${i}`, [10, 30, 49, 50, 800, 3_000, 9_990, 10_000, 10_001, 14_000][Math.floor(random() * 10)])); const rounds = parts.length;
+    for (let round = 0; round < rounds; round += 1) { const all = parts.reduce((n, p) => n + p.heldRaw, 0n), r = plan(parts, market(0, { positionRaw: all })); if (r.plan.orders.length === 0) break; const ids = r.legs[0].strategyIds, mine = x.shareSpotSale(sold(r), parts.filter((p) => ids.includes(p.strategyId))); parts = parts.map((p) => ({ ...p, heldRaw: p.heldRaw - (mine.find((m) => m.strategyId === p.strategyId)?.soldRaw ?? 0n) })).filter((p) => p.heldRaw > 0n); }
+    for (const p of parts) assert.ok(p.heldRaw < krw(50) || p.heldRaw > krw(10_000), `a part that can be sold alone was left: ${p.heldRaw / S}`);
+  }
+});
+
 test("when the parts are not what the venue says, nothing is bought and no other part is touched", () => {
   const two = (position, o) => plan([slice("A", 1_000, null, { exit: EXIT }), slice("B", 1_000, 200_000)], market(position, o));
   const less = two(1_400); assert.deepEqual(say(less), ["ORDER SELL", "WAITING SALE_FIRST"]); assert.equal(sold(less), krw(400)); assert.deepEqual(less.differences, [{ market: AAA, differenceRaw: -krw(600) }]);

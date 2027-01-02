@@ -26,7 +26,7 @@ known_limits:
   - "EXIT is a decision, not a sale. On a missing or old quote the order check still refuses to send. Whether a stop may be sent without a fresh quote is an open owner decision."
   - "A part fill of a sell can leave a rest below the smallest order. It stays EXIT and the plan reports BELOW_MINIMUM_TOTAL; a person has to deal with it."
   - "A stop reached and left again between two quotes is not seen."
-  - "No strategy has passed; none of the current ones has a stop."
+  - "Of the recorded strategies only OFT states a stop, and OFT failed its test. Its tested stop looks at the close of a completed minute; this function looks at any bid. Used unchanged for OFT it would be another rule than the one that was tested."
 independent_review: "None yet."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function."
 next: "Review after PR 3779. Interface note to CORE on issue 3772."

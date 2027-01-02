@@ -107,23 +107,16 @@ export function planSpotStrategies(input: SpotStrategyInput): SpotStrategyPlan {
     let taken: Waiting | null = null, noBuy: Blocked | null = differenceRaw !== 0n ? "PARTS_DIFFER" : unknown.length > 0 ? "EXIT_UNKNOWN" : null;
     const take = (rank: number, parts: readonly number[], leg: SpotTargetLeg, others: Waiting): void => { taken = others; chosen.push({ rank, parts, leg }); };
 
-    if (selling.length > 0) {
-      // When less is held than the parts say, what the others claim stays untouched: a sale already filled but not yet booked must not be sold a second time.
-      const leftForSaleRaw = positionRaw - sum(rest.map(held));
-      for (let count = selling.length; count > 0 && taken === null; count -= 1) {
-        const parts = selling.slice(0, count), wantedRaw = sum(parts.map(held)), saleRaw = wantedRaw < leftForSaleRaw ? wantedRaw : leftForSaleRaw;
-        if (saleRaw <= 0n) { for (const i of parts) put(i, { status: "BLOCKED", reason: "PARTS_DIFFER" }); break; }
-        const leg: SpotTargetLeg = { market, targetRaw: 0n, positionRaw: saleRaw, stopPriceRaw: null, latestExitAtMs: 0, context }, result = probe(leg);
-        if (result.status === "ORDER") take(0, parts, leg, "SALE_FIRST");
-        // Too much for one order: fewer parts at once, the others next round.
-        else if (result.status === "BLOCKED" && result.reason === "ABOVE_MAXIMUM_TOTAL" && count > 1) put(selling[count - 1]!, { status: "WAITING", reason: "OTHER_STRATEGY_FIRST" });
-        else {
-          const reason = (result as Extract<SpotLegOutcome, { status: "BLOCKED" }>).reason; for (const i of parts) put(i, { status: "BLOCKED", reason });
-          // A rest too small to be sold alone does not stop the others. It is sold with the next part that has to go.
-          if (reason !== "BELOW_MINIMUM_TOTAL" || count < selling.length) noBuy ??= "SALE_BLOCKED";
-          break;
-        }
-      }
+    // As many parts as one order can take, from the first one on. A part that cannot be sold does not hold back the ones after it.
+    for (let first = 0; first < selling.length && taken === null; first += 1) for (let count = selling.length - first; count > 0; count -= 1) {
+      // When less is held than the parts say, what every other part claims stays untouched: a sale already filled but not yet booked must not be sold twice.
+      const parts = selling.slice(first, first + count), wantedRaw = sum(parts.map(held)), leftRaw = positionRaw - sum(all.filter((i) => !parts.includes(i)).map(held)), saleRaw = wantedRaw < leftRaw ? wantedRaw : leftRaw;
+      const leg: SpotTargetLeg = { market, targetRaw: 0n, positionRaw: saleRaw, stopPriceRaw: null, latestExitAtMs: 0, context }, result = saleRaw > 0n ? probe(leg) : null;
+      if (result !== null && result.status === "ORDER") { take(0, parts, leg, "SALE_FIRST"); break; }
+      const reason: Blocked = result !== null && result.status === "BLOCKED" ? result.reason : "PARTS_DIFFER";
+      put(parts[count - 1]!, count > 1 ? { status: "WAITING", reason: "OTHER_STRATEGY_FIRST" } : { status: "BLOCKED", reason });
+      // A rest too small to be sold alone does not stop a buy of the others. It is sold with the next part that has to go.
+      if (count === 1 && reason !== "BELOW_MINIMUM_TOTAL") noBuy ??= "SALE_BLOCKED";
     }
     // Two passes, so that a cut of any strategy comes before a buy of any other.
     const wants = wanting.map((i) => ({ i, result: probe(legOf(i)) })), sells = (r: SpotLegOutcome): boolean => r.status === "ORDER" && r.side === "SELL";
