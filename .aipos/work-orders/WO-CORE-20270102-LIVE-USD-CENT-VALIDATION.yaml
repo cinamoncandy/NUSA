@@ -1,6 +1,6 @@
 id: WO-CORE-20270102-LIVE-USD-CENT-VALIDATION
 title: Accept exact cent-valued notional requests without binary-fraction false rejects
-status: IN_PROGRESS
+status: READY_FOR_REVIEW
 priority: P1
 owner: nusa-development
 repository: cinamoncandy/NUSA
@@ -61,7 +61,17 @@ verification_commands:
   - "node scripts/validate-aipos-cross-ai-conformance.js"
   - "node scripts/validate-aipos-work-order-provenance.js"
   - "git diff --check"
-local_validation: PENDING
+implementation_sha: 9fdc7d604e9db300fbcaa8f7b08bec3327e399a9
+local_validation:
+  focused_tests: PASS_5_OF_5_ON_NODE_24_TYPESCRIPT_5_9_3_TRANSPILATION
+  full_cent_grid: PASS_100000_OF_100000
+  baseline_reproduction: PASS_9175_OF_100000_FALSE_REJECTIONS
+  targeted_typescript: PASS_STRICT_NO_EMIT
+  direct_preflight_components: PASS_RUNTIME_PORTABILITY_PLATFORM_INDEPENDENT_ANDROID
+  safety_contracts: PASS_SAFETY_ARCHITECTURE_AI_ZERO_AUTHORITY_RESTRICTED_LIVE
+  aipos_contracts: PASS_YAML_DRIFT_CROSS_AI_PROVENANCE
+  diff_check: PASS
+  pnpm_preflight_aggregator: BLOCKED_ENV_MISSING_ROOT_NODE_MODULES_AUTO_INSTALL_CANNOT_CREATE_DEFAULT_PNPM_HOME
 exact_head_ci: PENDING
-independent_review: PENDING
-next: "Implement and locally validate the cent predicate without changing the canonical order request schema or the fail-closed transport boundary."
+independent_review: PENDING_OWNER_DESIGNATED_NON_AUTHOR_REVIEW
+next: "Open a Draft PR with the exact-head local evidence; do not request or submit an independent review without the per-PR reviewer/validator assignment."

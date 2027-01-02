@@ -1,14 +1,14 @@
 current_live_usd_cent_validation_20270102:
   work_order: WO-CORE-20270102-LIVE-USD-CENT-VALIDATION
-  status: IN_PROGRESS
+  status: DRAFT_PR_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
   branch: WO-CORE-20270102-LIVE-USD-CENT-VALIDATION
   issue: 3772
   base_sha: 5befcf3125d6a140483bd937f4c632198aaac3d9
-  implementation_head: 5befcf3125d6a140483bd937f4c632198aaac3d9
+  implementation_head: 9fdc7d604e9db300fbcaa8f7b08bec3327e399a9
   objective: "Correct exact-cent validation false rejects in the dormant fail-closed live transport request boundary."
   authority_impact: execution-request-validation-only
-  local_validation: PENDING
+  local_validation: "PASS: 5/5 focused tests, 100,000/100,000 exact-cent grid, strict targeted TypeScript, all direct preflight components, safety/AIPOS checks, and diff check. `pnpm run preflight` itself could not start because pnpm attempted dependency installation and could not create its default home; no install or network dependency mutation was attempted."
   exact_head_ci: PENDING
-  independent_review: PENDING
-  next: "Implement focused cent validation and regression tests; preserve request schema, default no-op transport, and all authority gates."
+  independent_review: OWNER_DESIGNATED_NON_AUTHOR_REVIEW_REQUIRED
+  next: "Open/keep the PR Draft for exact-head CI and independent non-author review; do not change request schema, default no-op transport, or authority gates."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
