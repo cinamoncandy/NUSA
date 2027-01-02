@@ -140,10 +140,9 @@ function bandsValid(bands: unknown): bands is readonly SpotTickBand[] {
     && (i === 0 || (band.minPriceRaw > sorted[i - 1]!.minPriceRaw && band.minPriceRaw % sorted[i - 1]!.tickRaw === 0n)));
 }
 /** What the venue's rules must satisfy wherever they are used. An unknown quantity step is reported separately. */
-function rulesValid(rules: unknown): rules is SpotVenueRules {
-  return object(rules) && bandsValid(rules["tickBands"]) && positive(rules["minTotalRaw"]) && positive(rules["maxTotalRaw"]) && rules["maxTotalRaw"] >= rules["minTotalRaw"]
-    && typeof rules["feePpm"] === "bigint" && rules["feePpm"] >= 0n && rules["feePpm"] < PPM
-    && (rules["currentTickRaw"] === undefined || positive(rules["currentTickRaw"]));
+function rulesValid(rules: unknown, priced = true): rules is SpotVenueRules {
+  return object(rules) && (!priced || (bandsValid(rules["tickBands"]) && (rules["currentTickRaw"] === undefined || positive(rules["currentTickRaw"])))) && positive(rules["minTotalRaw"]) && positive(rules["maxTotalRaw"]) && rules["maxTotalRaw"] >= rules["minTotalRaw"]
+    && typeof rules["feePpm"] === "bigint" && rules["feePpm"] >= 0n && rules["feePpm"] < PPM;
 }
 
 /** The tick that applies at a price, or null when no band covers it or a band is broken. */
@@ -170,11 +169,11 @@ function fresh(observedAtMs: number, maxAgeMs: number, nowMs: number): boolean {
   return time(observedAtMs) && Number.isSafeInteger(maxAgeMs) && maxAgeMs > 0 && observedAtMs <= nowMs && nowMs - observedAtMs <= maxAgeMs;
 }
 
-/** What must hold before any order, buy or sell. A market sell names no price, so a tick that is unknown or contradicted does not matter to it: `priced` is then false. */
+/** What must hold before any order, buy or sell. A market sell names no price, so a tick that is unknown, broken or contradicted does not matter to it: `priced` is then false. */
 export function spotContextBlock(market: string, context: SpotContext, priced = true): SpotOrderBlock | null {
   if (!object(context)) return "INVALID_INPUT";
   const { rules, state, quote, policy, nowMs } = context;
-  if (!rulesValid(rules) || !object(state) || !object(quote) || !object(policy) || typeof market !== "string") return "INVALID_INPUT";
+  if (!rulesValid(rules, priced) || !object(state) || !object(quote) || !object(policy) || typeof market !== "string") return "INVALID_INPUT";
   if (!time(nowMs) || !/^KRW-[A-Z0-9]+$/.test(market)
     || typeof state.warning !== "boolean" || !texts(state.cautions) || !texts(policy.blockingCautions)
     || (state.tradingEndsAtMs !== null && !time(state.tradingEndsAtMs))) return "INVALID_INPUT";

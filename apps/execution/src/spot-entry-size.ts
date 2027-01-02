@@ -134,7 +134,7 @@ export function sizeSpotEntry(request: SpotEntrySizeRequest, context: SpotContex
     ["VENUE_MAXIMUM", (a) => a <= rules.maxTotalRaw && value(heldRaw, stopBidRaw) + a <= rules.maxTotalRaw],
   ];
   // A whole number of KRW that every limit allows while the next one breaks the binding limit. The amount found is always checked itself. With a coarse
-  // quantity step the loss falls a little each time one more step is bought, so a slightly larger amount could fit too; it is not looked for.
+  // quantity step the loss falls a little each time one more step is bought, so a larger amount, sometimes a much larger one, could fit too; it is not looked for.
   let low = -1n, high = rules.maxTotalRaw / SPOT_SCALE + 1n, boundBy: SpotEntryLimitName = "VENUE_MAXIMUM";
   while (high - low > 1n) {
     const middle = (low + high) / 2n, broken = fits.find(([, ok]) => !ok(middle * SPOT_SCALE));

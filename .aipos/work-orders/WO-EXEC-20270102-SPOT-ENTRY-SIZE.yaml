@@ -4,7 +4,7 @@ status: READY_FOR_REVIEW
 priority: P1
 owner: nusa-development
 base_branch: main
-base_sha: 0887d23a09c4e93a2bf47ca8bc52c796a941d79c
+base_sha: 54b6a798e4537cbd8006766c87025570739c4774
 depends_on: PR 3779 (the order check and the order planner); this branch contains its commits
 authority_impact: none
 owner_approval: "2027-01-02: OWNER directive 005, items 2 to 6 and 8 (order conditions, cash and holdings, partial fills, costs and liquidity, loss risk and position size, isolated tests). Development and tests only."
@@ -14,9 +14,9 @@ scope:
   - tests/spot-entry-size.test.js
 exclusions:
   - No caller, no wiring, no limit, stop, capital or strategy chosen. Every limit is an input without a default.
-  - No change to Risk, TradePermission, the execution boundary or the files of PR 3779.
+  - No change to Risk, TradePermission, the execution boundary. Files of PR 3779 are changed in this pull request by WO-EXEC-20270102-SPOT-STRATEGY-PLAN, not by this work order.
 why: "planSpotRebalance takes a target amount as given and nothing turned loss limits and a stop into that amount. apps/desktop/src/paper/positionSizing.ts has a risk model, but in floating point, without fees, fill slippage, the tick below the stop, holdings or the order book, and nothing calls it."
-change: "sizeSpotEntry returns the largest whole-KRW market buy for which every stated limit holds when the buy fills at the worst stated price and everything is sold at the worst stated price below the stop, both fees included. It names the binding limit, reports the loss at the stop and at a stated gap below it, and passes the result through evaluateSpotEntry at the stop and at the worst counted exit. Too small for the venue or for the stop is blocked, never raised. What is held and what was paid for it count, so a top-up after a part fill stays inside the same limit."
+change: "sizeSpotEntry returns a whole-KRW market buy for which every stated limit holds, the largest one with a fine quantity step, when the buy fills at the worst stated price and everything is sold at the worst stated price below the stop, both fees included. It names the binding limit, reports the loss at the stop and at a stated gap below it, and passes the result through evaluateSpotEntry at the stop and at the worst counted exit. Too small for the venue or for the stop is blocked, never raised. What is held and what was paid for it count, so a top-up after a part fill stays inside the same limit."
 verification:
   - "tests/spot-entry-size.test.js, 9 tests: two amounts checked by hand, each limit binding alone, 6,000 random worlds on the official tick table recomputed independently of the module, one chain from a signal over a part fill and a top-up to the stop sale"
   - "172 deliberate faults in the compiled module. The 10 that no test notices were read one by one: the search bounds, a default value, checks that are repeated later with the same answer, and a rounding of fees by one hundred-millionth of a KRW"
@@ -29,9 +29,9 @@ known_limits:
   - "A market buy does not enforce maxSlippageBps at the venue. After a fill the loss has to be computed again from what was really paid and bought."
   - "EXIT_DEPTH looks at the order book of now. The book at the time of the stop is unknown and usually thinner."
   - "Limits over several markets (EXPOSURE_LEFT, LOSS_LEFT) are as good as what the caller has already taken off. Two buys of one round must be sized one after the other."
-  - "With a coarse quantity step a slightly larger amount could fit too."
+  - "With a coarse quantity step it is not the largest amount. The review found one 1.8 times as large with a step of one whole coin, and about 200 of 300,000 inputs blocked although an amount fitted. This errs to the smaller side; with steps of 1e-8 and 1e-4 it found none."
   - "Market buys only, like planSpotRebalance."
   - "No strategy has passed. A strategy without a stop, such as RET48 as registered, gets no size (STOP_MISSING)."
-independent_review: "None yet."
+independent_review: "2027-01-02, head 65563ea6: FAIL. Nothing wrong in the amounts; the wording about a coarse quantity step was too weak (F6) and is corrected."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function."
-next: "PR 3779 is merged. Open a PR when the owner says so. Interface note to CORE on issue 3772."
+next: "PR 3784 is open as a Draft. One more independent review on the new head, which the owner allowed on 2027-01-02, then the approval of a second account and a separate yes of the owner. CORE decides the call site (issue 3772)."

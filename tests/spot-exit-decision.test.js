@@ -74,3 +74,9 @@ test("from a signal to an empty account: size, buy, part fills, gaps in the quot
   for (const a of ["FLAT", "HOLD", "EXIT", "UNKNOWN"]) assert.ok(count[a] > 100, `${a} ${count[a]}`); for (const r of ["STOP_REACHED", "MAX_HOLD_REACHED"]) assert.ok(stops.includes(r), r);
   assert.ok(kept > 0, "a part sale can leave a rest that is too small to sell: reported, not hidden");
 });
+
+test("a stop that the quote shows is certain, whatever is wrong with the age limit; a quote from now needs no time of opening", () => {
+  for (const maxQuoteAgeMs of [undefined, null, -1, NaN, "5"]) { const c = { nowMs: NOW, maxQuoteAgeMs }; assert.equal(say(holding(), quote(96), c), "EXIT STOP_REACHED"); assert.equal(say(holding(), quote(80, { observedAtMs: NOW - 60_000 }), c), "EXIT STOP_REACHED"); assert.equal(say(holding(), quote(97), c), "UNKNOWN INVALID_INPUT"); assert.equal(say(holding(), null, c), "UNKNOWN INVALID_INPUT"); }
+  for (const openedAtMs of [undefined, null, "5", -1, NOW + 1]) { assert.equal(say(holding({ openedAtMs }), quote(96)), "EXIT STOP_REACHED"); assert.equal(say(holding({ openedAtMs }), quote(97)), "UNKNOWN INVALID_INPUT"); assert.equal(say(holding({ openedAtMs }), quote(80, { observedAtMs: NOW - 1 })), "UNKNOWN INVALID_INPUT", "it may be from before the purchase"); assert.equal(say(holding({ openedAtMs }), null), "UNKNOWN INVALID_INPUT"); }
+  assert.equal(say(holding(), quote(80, { observedAtMs: NOW - DAY - 1 })), "UNKNOWN QUOTE_BEFORE_ENTRY"); assert.equal(say(holding({ stopPriceRaw: 0n }), quote(80)), "UNKNOWN INVALID_INPUT");
+});
