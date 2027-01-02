@@ -1,0 +1,13 @@
+current_ccxt_upbit_comparison_20270102:
+  work_order: WO-EXEC-20270102-CCXT-UPBIT-COMPARISON
+  status: READY_FOR_REVIEW
+  branch: codex/WO-EXEC-20270102-CCXT-UPBIT-COMPARISON
+  base_sha: 54b6a798e4537cbd8006766c87025570739c4774
+  finding: "Pinned CCXT 4.6.0 method-level Upbit KRW spot mock comparison passed 10/10. KEEP_NATIVE: native NUSA adapter plus durable unknown-outcome and identifier reconciliation already fits the core boundary; CCXT would not replace those contracts, has generic price precision/no aggregate fetchMyTrades/fetchOrders, and adds 6 runtime dependencies / 72,411,982 unpacked bytes."
+  source_integrity: "npm tarball SHA-512 and upstream package/js/src/upbit.js SHA-256 verified by the repeatable evidence script."
+  native_baseline: "PR #3533 merged the dormant native adapter; current main keeps submit/cancel disabled by default. PR #3787 remains a separate draft; focused local tests 42/42 pass, exact-head CI fails only the Windows research-candle-retention median threshold, and independent review is pending."
+  independent_review: PENDING
+  pull_request: null
+  commit: null
+  next: "Independent review of the CCXT evidence if a PR is opened; separately unblock #3787 CI and review. No production credentials, live endpoint, order, deployment, activation, or server/database access."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

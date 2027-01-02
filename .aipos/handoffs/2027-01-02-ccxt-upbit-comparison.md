@@ -1,0 +1,27 @@
+# CCXT vs native Upbit adapter — 2027-01-02
+
+Work order: `WO-EXEC-20270102-CCXT-UPBIT-COMPARISON`
+Base main: `54b6a798e4537cbd8006766c87025570739c4774`
+Branch: `codex/WO-EXEC-20270102-CCXT-UPBIT-COMPARISON`
+
+## Decision
+
+Keep NUSA's native Upbit implementation; do not add CCXT to the application dependency graph. CCXT 4.6.0 covers common Upbit spot order mappings, but it does not replace NUSA's durable idempotency, identifier-based recovery, fail-closed execution boundary, or reconciliation integration. Its parsed tick precision remains generic, and its unified `fetchOrders` and `fetchMyTrades` capabilities are absent. The published MIT package also adds six runtime dependencies and 72,411,982 unpacked bytes.
+
+## Reproducible evidence
+
+Run `.aipos/evidence/run-ccxt-upbit-4.6.0-mock-contract.sh`. It downloads the exact npm tarball, verifies the registry integrity (`sha512-0eBGoU4nTcYCEmUyx2he4WOdsAevSS9HIJ4aHhZUVDXzG9xBS8Yb9wvcQCe8hIkg/vHlKdMM4q1ZXVU14F59Qg==`), extracts `package/js/src/upbit.js`, verifies its SHA-256 (`413ced146333fdf530912c9b9e395c3a9ac1d903226cd05a9cc46f122186a329`), then runs 10 synthetic method-level tests. Latest result: 10/10 passed.
+
+The harness injects fake public/private endpoint methods; it makes no request to `api.upbit.com`, has no private keys, and does not exercise CCXT's real HTTP signing or retry layer. These are package-method contract checks, not exchange integration or live readiness evidence.
+
+## NUSA and PR state
+
+- Native adapter work is already merged in #3533. `upbitRestAdapter.ts` remains read-only; `upbitExecutionRestClient.ts` contains dormant mapping; `durable-execution.ts` owns persistent client IDs and ambiguous-result reconciliation. Production/default submission remains disabled.
+- #3787 is an independent open draft, head `0cfcccf5a6a6829f43701c0f21df5c81b11b7893`. Its six focused native Upbit/execution files passed locally 42/42. Exact-head CI run `53292620958` failed in the Windows `research-candle-retention` timing gate (78.9804 ms median against 30 ms); its companion workflows passed. Independent review has not been submitted. It is currently mergeable against main, but neither that CI failure nor its review is resolved here.
+- #3784 is Claude-owned, open as draft, and its feasibility helper remains unconnected. No Claude-owned files were touched.
+- Other current open-PR gates: #3783 exact-head CI and companions pass, review not observed; #3759 CI and companions pass but its three prior non-author reviews are DISMISSED; #3763 CI and companions pass with no review; #3725 CI fails with companions passing and no review; #3738 has no workflow run or review. These tasks were not modified.
+- WO-0051 remains the human/environment-only production transition gate. No live adapter activation, real-order test, server/database action, or deployment occurred.
+
+## Next gate
+
+This evidence-only work order is `READY_FOR_REVIEW`; no PR or commit exists yet. A non-author reviewer must review the evidence before any PR claims independent verification. Separately, #3787 needs its Windows timing-gate failure resolved with evidence and independent review. Any live transition remains blocked by WO-0051 until its human/environment evidence exists.
