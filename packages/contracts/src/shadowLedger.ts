@@ -145,10 +145,11 @@ const ROW_KEYS = ["aiAuthority", "authority", "content", "kind", "liveAuthority"
 
 const fail = (code: string, detail = ""): never => { throw new ShadowLedgerError(code, detail); };
 function canonical(value: unknown): string { try { return canonicalResearchJson(value); } catch { return fail("SHAPE", "not plain data"); } }
-function copyOf(value: unknown): unknown {
+function copyOf(value: unknown, depth = 0): unknown {
+  if (depth > 8) return fail("SHAPE", "too deep"); // a row has five levels; shared references could otherwise grow without end
   if (value === null || typeof value !== "object") return Object.is(value, -0) ? 0 : value;
-  if (Array.isArray(value)) return Array.from(value, copyOf);
-  return Object.prototype.toString.call(value) === "[object Object]" ? Object.fromEntries(Object.keys(value).map((key) => [key, copyOf((value as Record<string, unknown>)[key])])) : fail("SHAPE");
+  if (Array.isArray(value)) return Array.from(value, (item) => copyOf(item, depth + 1));
+  return Object.prototype.toString.call(value) === "[object Object]" ? Object.fromEntries(Object.keys(value).map((key) => [key, copyOf((value as Record<string, unknown>)[key], depth + 1)])) : fail("SHAPE");
 }
 /** Every check and everything kept uses this one copy, so a value that reads differently the second time cannot slip through. Values stay as they are. */
 function plain<T>(value: T): T { try { return copyOf(value) as T; } catch { return fail("SHAPE", "not plain data"); } }
@@ -239,7 +240,8 @@ export class ShadowLedgerChain {
 
   private readonly policy: ShadowLedgerPolicy;
 
-  public constructor(policy: ShadowLedgerPolicy) {
+  public constructor(given: ShadowLedgerPolicy) {
+    const policy = plain(given);
     need(policy !== null && typeof policy === "object" && Number.isSafeInteger(policy.maximumDecisionDelayMs) && policy.maximumDecisionDelayMs > 0 && Number.isSafeInteger(policy.maximumOutcomeDelayMs) && policy.maximumOutcomeDelayMs >= 0, "POLICY");
     this.policy = Object.freeze({ maximumDecisionDelayMs: policy.maximumDecisionDelayMs, maximumOutcomeDelayMs: policy.maximumOutcomeDelayMs }); // a later change by the caller changes nothing
   }
@@ -340,9 +342,9 @@ export class ShadowLedgerChain {
 /** Checks a whole ledger from its first row and returns the chain, ready for the next one. A head noted earlier must still be one of the rows. */
 export function verifyShadowLedger(rows: readonly ShadowLedgerRow[], policy: ShadowLedgerPolicy, expectedHeadSha256?: string): ShadowLedgerChain {
   const chain = new ShadowLedgerChain(policy);
-  need(Array.isArray(rows), "SHAPE", "rows");
+  const all = ((): readonly ShadowLedgerRow[] => { try { return Array.isArray(rows) ? Array.from(rows) : fail("SHAPE"); } catch { return fail("SHAPE", "rows"); } })();
   const heads: unknown[] = [];
-  for (const row of rows) { chain.accept(row); heads.push(chain.headSha256()); }
+  for (const row of all) { chain.accept(row); heads.push(chain.headSha256()); }
   need(expectedHeadSha256 === undefined || heads.includes(expectedHeadSha256), "NOTED_HEAD_MISSING", "rows were cut off or rewritten");
   return chain;
 }

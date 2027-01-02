@@ -3,8 +3,8 @@ title: "Replayable test from a strategy signal to its order list and SHADOW rows
 status: READY_FOR_REVIEW
 priority: P1
 owner: nusa-development
-base_branch: claude/bundle-order
-base_sha: c4eea37730e9bd2be60c10f59f3251364005dc7c
+base_branch: main
+base_sha: 0887d23a09c4e93a2bf47ca8bc52c796a941d79c
 authority_impact: none
 owner_approval: "2027-01-01: OWNER directive 004, first priority: make the SHADOW path testable from signal to record. Development and tests only."
 scope:
@@ -20,4 +20,4 @@ verification:
   - full tsc, type-safety audit, preflight
 independent_review: PENDING
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Test and documents only."
-next: "Open a PR after PR 3779 is merged, because the tested files are not on main yet."
+next: "PR 3779 is merged. Open a PR when the owner says so."

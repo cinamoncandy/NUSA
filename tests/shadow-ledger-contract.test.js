@@ -74,6 +74,11 @@ test("returns cannot be supplied, and no order, account or exchange identifier c
   for (const [change, expected] of [[{ probability: 1.1 }, "PROBABILITY"], [{ probability: NaN }, "PROBABILITY"], [{ gapFlags: ["OTHER"] }, "GAP_FLAGS"], [{ hypothesisSha256: "x" }, "HASH"], [{ costModel: { ...costModel, spreadRate: -1 } }, "COST_MODEL"], [{ market: "BTC" }, "MARKET_OR_SIDE"], [{ outcomeDueAtMs: T }, "TIME"]])
     assert.throws(() => new ShadowLedgerChain(policy).sealDecision(decision(change), T), code(expected), expected);
   for (const bad of [{ ...policy, maximumDecisionDelayMs: 0 }, { ...policy, maximumOutcomeDelayMs: -1 }, { maximumDecisionDelayMs: 1 }]) assert.throws(() => new ShadowLedgerChain(bad), code("POLICY"));
+  // Hostile objects: the policy is read once, and what cannot be read has a named error.
+  let reads = 0; const turning = { maximumOutcomeDelayMs: 1, get maximumDecisionDelayMs() { reads += 1; return reads > 1 ? Infinity : 300_000; } }, late = new ShadowLedgerChain(turning); assert.equal(reads, 1); assert.throws(() => late.sealDecision(decision(), T + 1_000 * MIN), code("BACKFILLED_DECISION"));
+  const gone = () => { const p = Proxy.revocable([], {}); p.revoke(); return p.proxy; }, broken = [1]; broken[Symbol.iterator] = () => { throw new TypeError("x"); };
+  assert.throws(() => new ShadowLedgerChain(gone()), code("SHAPE")); assert.throws(() => new ShadowLedgerChain({ get maximumDecisionDelayMs() { throw new TypeError("x"); } }), code("SHAPE")); for (const rows of [gone(), broken, null, {}, [null], [gone()]]) assert.throws(() => verifyShadowLedger(rows, policy), code("SHAPE"));
+  let deep = []; for (let i = 0; i < 40; i += 1) deep = [deep, deep]; assert.throws(() => new ShadowLedgerChain(policy).sealDecision({ ...decision(), gapFlags: deep }, T), code("SHAPE"));
   assert.throws(() => new ShadowLedgerChain(policy).sealDecision(decision({ outcomeDueAtMs: T + MIN }), T + MIN), code("WRITTEN_AFTER_DUE"));
 });
 
