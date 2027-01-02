@@ -78,13 +78,15 @@ const fail = (code: string): never => { throw new Error(`SPOT_STRATEGIES_${code}
 export function planSpotStrategies(input: SpotStrategyInput): SpotStrategyPlan {
   if (!object(input) || !Array.isArray(input.slices as unknown) || !Array.isArray(input.markets as unknown)) fail("INPUT_INVALID");
   const { toleranceRaw, maxSlippageBps } = input;
-  if (Array.from(input.slices).some((s) => !object(s) || !text(s.strategyId) || !text(s.market) || !nonNegative(s.heldRaw) || !object(s.exit) || !["FLAT", "HOLD", "EXIT", "UNKNOWN"].includes(s.exit.action)
-    || (s.targetRaw !== null && !nonNegative(s.targetRaw)) || (s.exit.action === "FLAT" && s.heldRaw !== 0n))) fail("SLICE_INVALID");
+  if (Array.from(input.slices).some((s) => !object(s) || !text(s.strategyId) || !text(s.market) || !nonNegative(s.heldRaw))) fail("SLICE_INVALID");
   if (Array.from(input.markets).some((m) => !object(m) || !text(m.market) || !nonNegative(m.positionRaw) || ![true, false, null].includes(m.orderInFlight) || !nonNegative(m.maxHoldingRaw) || (m.context !== null && !object(m.context)))) fail("MARKET_INVALID");
   if (new Set(input.markets.map((m) => m.market)).size !== input.markets.length) fail("MARKET_REPEATED");
   if (new Set(input.slices.map((s) => JSON.stringify([s.strategyId, s.market]))).size !== input.slices.length) fail("SLICE_REPEATED");
   if (input.slices.some((s) => !input.markets.some((m) => m.market === s.market))) fail("MARKET_MISSING");
 
+  // A strategy that answers nonsense is not understood; that is its own trouble and must not hold back the stops of the others. Only a broken record of who
+  // holds what stops everything.
+  const answer = (index: number): SpotExitDecision["action"] => { const { exit, heldRaw } = input.slices[index]!; return object(exit) && (["HOLD", "EXIT"].includes(exit.action) || (exit.action === "FLAT" && heldRaw === 0n)) ? exit.action : "UNKNOWN"; };
   const outcomes: SpotSliceOutcome[] = new Array(input.slices.length), differences: { market: string; differenceRaw: bigint }[] = [];
   const chosen: { readonly rank: number; readonly parts: readonly number[]; readonly leg: SpotTargetLeg }[] = [];
   const put = (index: number, outcome: { status: "NOTHING" } | { status: "PLANNED"; leg: number } | { status: "WAITING"; reason: Waiting } | { status: "BLOCKED"; reason: Blocked }): void => {
@@ -97,8 +99,8 @@ export function planSpotStrategies(input: SpotStrategyInput): SpotStrategyPlan {
     const all = input.slices.flatMap((s, index) => (s.market === market ? [index] : [])), held = (index: number): bigint => input.slices[index]!.heldRaw;
     const differenceRaw = positionRaw - sum(all.map(held));
     if (differenceRaw !== 0n) differences.push(Object.freeze({ market, differenceRaw }));
-    const selling = all.filter((i) => input.slices[i]!.exit.action === "EXIT" && held(i) > 0n), rest = all.filter((i) => !selling.includes(i));
-    const unknown = rest.filter((i) => input.slices[i]!.exit.action === "UNKNOWN"), wanting = rest.filter((i) => !unknown.includes(i) && input.slices[i]!.exit.action !== "EXIT" && input.slices[i]!.targetRaw !== null);
+    const selling = all.filter((i) => answer(i) === "EXIT" && held(i) > 0n), rest = all.filter((i) => !selling.includes(i));
+    const unknown = rest.filter((i) => answer(i) === "UNKNOWN"), wanting = rest.filter((i) => answer(i) !== "UNKNOWN" && answer(i) !== "EXIT" && input.slices[i]!.targetRaw !== null);
     for (const i of rest) put(i, { status: "NOTHING" });
     if (orderInFlight !== false) { for (const i of [...selling, ...wanting, ...unknown]) put(i, { status: "WAITING", reason: "ORDER_IN_FLIGHT" }); continue; }
     for (const i of unknown) put(i, { status: "BLOCKED", reason: "EXIT_UNKNOWN" });
@@ -119,7 +121,8 @@ export function planSpotStrategies(input: SpotStrategyInput): SpotStrategyPlan {
       if (count === 1 && reason !== "BELOW_MINIMUM_TOTAL") noBuy ??= "SALE_BLOCKED";
     }
     // Two passes, so that a cut of any strategy comes before a buy of any other.
-    const wants = wanting.map((i) => ({ i, result: probe(legOf(i)) })), sells = (r: SpotLegOutcome): boolean => r.status === "ORDER" && r.side === "SELL";
+    for (const i of wanting) if (!nonNegative(input.slices[i]!.targetRaw)) put(i, { status: "BLOCKED", reason: "INVALID_INPUT" });
+    const wants = wanting.filter((i) => nonNegative(input.slices[i]!.targetRaw)).map((i) => ({ i, result: probe(legOf(i)) })), sells = (r: SpotLegOutcome): boolean => r.status === "ORDER" && r.side === "SELL";
     for (const { i, result } of [...wants.filter((w) => sells(w.result)), ...wants.filter((w) => !sells(w.result))]) {
       if (result.status === "BLOCKED") put(i, { status: "BLOCKED", reason: result.side === "BUY" && result.reason === "INVALID_INPUT" && input.slices[i]!.stopPriceRaw === null ? "STOP_MISSING" : result.reason });
       if (result.status !== "ORDER") continue;
@@ -141,12 +144,16 @@ export function planSpotStrategies(input: SpotStrategyInput): SpotStrategyPlan {
 }
 
 /**
- * Who sold how much of a filled sell. The parts are used up in the order given, so at most one of them is left incomplete and small rests do not multiply.
- * Every part gets the average price of the fill.
+ * Who sold how much of a filled sell, and what each gets of the money. The parts are used up in the order given, so at most one of them is left incomplete and
+ * small rests do not multiply. Every part gets the average price; what rounding leaves over goes to a later part, so nothing is lost and nothing invented.
  */
-export function shareSpotSale(soldRaw: bigint, parts: readonly { readonly strategyId: string; readonly heldRaw: bigint }[]): readonly { readonly strategyId: string; readonly soldRaw: bigint }[] {
-  if (!nonNegative(soldRaw) || !Array.isArray(parts as unknown) || Array.from(parts).some((p) => !object(p) || !text(p.strategyId) || !nonNegative(p.heldRaw)) || new Set(parts.map((p) => p.strategyId)).size !== parts.length) fail("SALE_INVALID");
+export function shareSpotSale(soldRaw: bigint, receivedRaw: bigint, parts: readonly { readonly strategyId: string; readonly heldRaw: bigint }[]): readonly { readonly strategyId: string; readonly soldRaw: bigint; readonly receivedRaw: bigint }[] {
+  if (!nonNegative(soldRaw) || !nonNegative(receivedRaw) || (soldRaw === 0n && receivedRaw !== 0n) || !Array.isArray(parts as unknown) || Array.from(parts).some((p) => !object(p) || !text(p.strategyId) || !nonNegative(p.heldRaw)) || new Set(parts.map((p) => p.strategyId)).size !== parts.length) fail("SALE_INVALID");
   if (soldRaw > sum(parts.map((p) => p.heldRaw))) fail("SALE_ABOVE_PARTS");
-  let leftRaw = soldRaw;
-  return Object.freeze(parts.map(({ strategyId, heldRaw }) => { const mineRaw = heldRaw < leftRaw ? heldRaw : leftRaw; leftRaw -= mineRaw; return Object.freeze({ strategyId, soldRaw: mineRaw }); }));
+  const upTo = (quantityRaw: bigint): bigint => (soldRaw === 0n ? 0n : (receivedRaw * quantityRaw) / soldRaw);
+  let doneRaw = 0n;
+  return Object.freeze(parts.map(({ strategyId, heldRaw }) => {
+    const leftRaw = soldRaw - doneRaw, mineRaw = heldRaw < leftRaw ? heldRaw : leftRaw, beforeRaw = doneRaw; doneRaw += mineRaw;
+    return Object.freeze({ strategyId, soldRaw: mineRaw, receivedRaw: upTo(doneRaw) - upTo(beforeRaw) });
+  }));
 }

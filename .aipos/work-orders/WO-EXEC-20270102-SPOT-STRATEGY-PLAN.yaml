@@ -12,17 +12,19 @@ scope:
   - apps/execution/src/spot-strategy-plan.ts
   - apps/execution/src/index.ts (one export)
   - tests/spot-strategy-plan.test.js
+  - tests/spot-strategies-synthetic.test.js
 exclusions:
   - No caller and no wiring. No strategy, priority, target, stop or limit is chosen; none has a default.
   - No change to Risk, TradePermission, the execution boundary or the files of PR 3779.
   - The surge avoidance rule is not built in. Its registration keeps it out of all code until a SHADOW test of its own.
 why: "The planner takes one target a market. Adding the targets of two strategies can hide a stop: with a part of 15,000 KRW at its stop, a part of 500,000 KRW that goes on and a tolerance of 20,000 KRW, the planner answers ON_TARGET and complete. The first test shows it."
-change: "planSpotStrategies keeps one part for every strategy and market and gives a market at most one order a round: all parts that must be sold, then a cut, then the first buy that is possible, in the priority the caller states. A part is never sold for another strategy, also when a filled sale is not booked yet. Parts that do not add up to the position, an exit that could not be judged, or a blocked sale stop buys in that market; an order in flight stops everything there. shareSpotSale says who sold how much of a fill."
+change: "planSpotStrategies keeps one part for every strategy and market and gives a market at most one order a round: all parts that must be sold, then a cut, then the first buy that is possible, in the priority the caller states. A part is never sold for another strategy, also when a filled sale is not booked yet. Parts that do not add up to the position, an exit that could not be judged, or a blocked sale stop buys in that market; an order in flight stops everything there. shareSpotSale says who sold how much of a fill and what each gets of the money. A strategy that answers nonsense is blocked alone; only a broken record of who holds what is an error for the whole round."
 verification:
-  - "tests/spot-strategy-plan.test.js, 12 tests: the hidden stop, no stop held back by a part that cannot be sold (also 2,000 random rounds of sales), order of actions, edges of the market limit, parts that differ, lost quotes, orders in flight, broken input, and 400 invented runs of 60 rounds with three strategies, two markets, part fills and sales booked a round late"
+  - "tests/spot-strategy-plan.test.js, 14 tests: the hidden stop, no stop held back by a part that cannot be sold (also 2,000 random rounds of sales), order of actions, edges of the market limit, parts that differ, lost quotes, orders in flight, broken input, and 400 invented runs of 60 rounds with three strategies, two markets, part fills and sales booked a round late"
   - "A first version (e1f36a64) tried only orders that began with the first part: a part too large or too small to be sold alone could hold back the stop of the next one for ever. Reproduced, fixed, tested."
-  - "152 deliberate faults in the compiled module: 145 caught, the other seven change no result"
-  - "1.1 million calls with one or two broken values: only named errors, and never a sell above the position"
+  - "tests/spot-strategies-synthetic.test.js: three invented strategies in one account, 120 runs of 70 rounds, from exit and size over plan and part fills to the position ledger that packages/storage already has. Every stop is sent or says why not, all stops together stay within the account limit at every buy, every KRW is in the books of one strategy, and the books can be made again from the fills. The strategy without a stop never buys."
+  - "161 deliberate faults in the compiled module: 154 caught, the other seven change no result"
+  - "0.8 million calls with one or two broken values: only named errors, and never a sell above the position"
   - full tsc, type-safety audit, preflight
 known_limits:
   - "The caller has to keep the part of every strategy from the fills. Without that record this module cannot be used."
@@ -31,9 +33,11 @@ known_limits:
   - "Of two strategies that want the same market the second waits a round or more, and then buys at a later price."
   - "A rest below the smallest order stays until another part of that market has to be sold. A cut, or a target of 0 without an EXIT, does not take it along."
   - "Two rules where one contains the other, such as RET48 at the 80 and the 90 percent limit, are one strategy. Given as two they would buy the same signal twice; this module cannot see it."
-  - "sizeSpotEntry looks at one part. Its maxPositionRaw, exposureLeftRaw and lossLeftRaw have to be reduced by the parts of the other strategies before it is asked."
+  - "sizeSpotEntry looks at one part. Its maxPositionRaw, exposureLeftRaw and lossLeftRaw have to be reduced by the parts of the other strategies, and by what was sized before in the same round, before it is asked."
   - "No strategy has passed. Only OFT states a stop, and it failed its test; a buy of every other one is blocked here as STOP_MISSING."
-  - "One slice of a wrong shape is an error for the whole round, so it would hold back the stops of the others too. The caller has to catch it, give that strategy a target of null, and ask again in the same round."
+  - "The position ledger has no place for the fee. A buy has to be booked with its fee added and a sell with its fee taken off; the size otherwise allows more loss than stated (a test shows it)."
+  - "A filled sale has to be shared out with the books as they are when it is booked, not as they were when it was planned."
+  - "While a small rest is left, that strategy cannot buy the same market again. Fills that are not whole quantity steps would leave such rests every time."
 independent_review: "None yet."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function."
 next: "Review after PR 3779. Interface note to CORE on issue 3772."

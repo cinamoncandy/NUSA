@@ -52,7 +52,7 @@ test("a part that cannot be sold never holds back the stop of another", () => {
   const less = plan([out("A", 6_000), out("B", 6_000)], market(11_000)); assert.deepEqual(say(less), ["ORDER SELL", "WAITING OTHER_STRATEGY_FIRST"]); assert.equal(sold(less), krw(5_000), "what B still claims is not sold for A, although B has to go too");
   const random = mulberry32(3); for (let run = 0; run < 2_000; run += 1) {
     let parts = Array.from({ length: 1 + Math.floor(random() * 5) }, (_, i) => out(`S${i}`, [10, 30, 49, 50, 800, 3_000, 9_990, 10_000, 10_001, 14_000][Math.floor(random() * 10)])); const rounds = parts.length;
-    for (let round = 0; round < rounds; round += 1) { const all = parts.reduce((n, p) => n + p.heldRaw, 0n), r = plan(parts, market(0, { positionRaw: all })); if (r.plan.orders.length === 0) break; const ids = r.legs[0].strategyIds, mine = x.shareSpotSale(sold(r), parts.filter((p) => ids.includes(p.strategyId))); parts = parts.map((p) => ({ ...p, heldRaw: p.heldRaw - (mine.find((m) => m.strategyId === p.strategyId)?.soldRaw ?? 0n) })).filter((p) => p.heldRaw > 0n); }
+    for (let round = 0; round < rounds; round += 1) { const all = parts.reduce((n, p) => n + p.heldRaw, 0n), r = plan(parts, market(0, { positionRaw: all })); if (r.plan.orders.length === 0) break; const ids = r.legs[0].strategyIds, mine = x.shareSpotSale(sold(r), 0n, parts.filter((p) => ids.includes(p.strategyId))); parts = parts.map((p) => ({ ...p, heldRaw: p.heldRaw - (mine.find((m) => m.strategyId === p.strategyId)?.soldRaw ?? 0n) })).filter((p) => p.heldRaw > 0n); }
     for (const p of parts) assert.ok(p.heldRaw < krw(50) || p.heldRaw > krw(10_000), `a part that can be sold alone was left: ${p.heldRaw / S}`);
   }
 });
@@ -84,13 +84,22 @@ test("over several markets: stops use the orders first, then the priority of the
 });
 
 test("who sold what", () => {
-  const parts = [{ strategyId: "A", heldRaw: 5n }, { strategyId: "B", heldRaw: 7n }], share = (n) => x.shareSpotSale(n, parts).map((p) => p.soldRaw); assert.deepEqual([0n, 3n, 5n, 6n, 12n].map(share), [[0n, 0n], [3n, 0n], [5n, 0n], [5n, 1n], [5n, 7n]]);
-  assert.throws(() => share(13n), /SALE_ABOVE_PARTS/); for (const bad of [[-1n, parts], [1, parts], [1n, null], [1n, [null]], [1n, [{ strategyId: "", heldRaw: 1n }]], [1n, [parts[0], parts[0]]], [1n, [{ strategyId: "A", heldRaw: 1 }]]]) assert.throws(() => x.shareSpotSale(...bad), /SALE_INVALID/);
+  const parts = [{ strategyId: "A", heldRaw: 5n }, { strategyId: "B", heldRaw: 7n }], share = (n) => x.shareSpotSale(n, 0n, parts).map((p) => p.soldRaw); assert.deepEqual([0n, 3n, 5n, 6n, 12n].map(share), [[0n, 0n], [3n, 0n], [5n, 0n], [5n, 1n], [5n, 7n]]);
+  assert.throws(() => share(13n), /SALE_ABOVE_PARTS/); for (const bad of [[-1n, 0n, parts], [1, 0n, parts], [1n, -1n, parts], [1n, 1, parts], [0n, 1n, parts], [1n, 0n, null], [1n, 0n, [null]], [1n, 0n, [{ strategyId: "", heldRaw: 1n }]], [1n, 0n, [parts[0], parts[0]]], [1n, 0n, [{ strategyId: "A", heldRaw: 1 }]]]) assert.throws(() => x.shareSpotSale(...bad), /SALE_INVALID/);
+});
+
+test("the money of a shared sale is split by quantity and nothing of it is lost", () => {
+  const parts = [3n, 1n, 7n].map((heldRaw, i) => ({ strategyId: `S${i}`, heldRaw })), got = (sold, money) => x.shareSpotSale(sold, money, parts).map((p) => p.receivedRaw); assert.deepEqual(got(11n, 110n), [30n, 10n, 70n]); assert.deepEqual(got(11n, 100n), [27n, 9n, 64n]); assert.deepEqual(got(3n, 50n), [50n, 0n, 0n]); assert.deepEqual(got(0n, 0n), [0n, 0n, 0n]);
+});
+
+test("a strategy that answers nonsense is blocked alone and named; the stop of another still goes", () => {
+  const with_ = (o) => plan([slice("A", 1_000, 0, { exit: EXIT }), slice("B", 1_000, 50_000, o), slice("C", 500, 90_000, { market: BBB })], [market(2_000), market(500, { market: BBB })]);
+  for (const targetRaw of [undefined, 5, -1n, NaN, "5", {}]) assert.deepEqual(say(with_({ targetRaw })), ["ORDER SELL", "BLOCKED INVALID_INPUT", "ORDER BUY"]); for (const exit of [null, undefined, 5, {}, { action: "SELL" }, { action: "FLAT" }]) assert.deepEqual(say(with_({ exit })), ["ORDER SELL", "BLOCKED EXIT_UNKNOWN", "ORDER BUY"]);
+  for (const o of [{ stopPriceRaw: 5 }, { latestExitAtMs: "x" }]) assert.deepEqual(say(with_({ ...o, targetRaw: krw(200_000) })), ["ORDER SELL", "BLOCKED INVALID_INPUT", "ORDER BUY"]); assert.deepEqual(say(with_({ exit: EXIT, targetRaw: "x" })), ["ORDER SELL", "ORDER SELL", "ORDER BUY"], "a sale does not look at the target");
 });
 
 test("broken input is a named error", () => {
-  const s = slice("A", 1, 1), m = market(1); for (const [bad, code] of [[{ slices: null }, "INPUT"], [{ markets: {} }, "INPUT"], [{ slices: [null] }, "SLICE"], [{ slices: [, s] }, "SLICE"], [{ slices: [{ ...s, strategyId: "" }] }, "SLICE"], [{ slices: [{ ...s, heldRaw: -1n }] }, "SLICE"], [{ slices: [{ ...s, targetRaw: 5 }] }, "SLICE"], [{ slices: [{ ...s, targetRaw: undefined }] }, "SLICE"],
-    [{ slices: [{ ...s, exit: null }] }, "SLICE"], [{ slices: [{ ...s, exit: { action: "SELL" } }] }, "SLICE"], [{ slices: [{ ...s, exit: { action: "FLAT" } }] }, "SLICE"], [{ markets: [null] }, "MARKET"], [{ markets: [{ ...m, positionRaw: -1n }] }, "MARKET"], [{ markets: [{ ...m, orderInFlight: undefined }] }, "MARKET"], [{ markets: [{ ...m, maxHoldingRaw: null }] }, "MARKET"], [{ markets: [{ ...m, context: 5 }] }, "MARKET"]])
+  const s = slice("A", 1, 1), m = market(1); for (const [bad, code] of [[{ slices: null }, "INPUT"], [{ markets: {} }, "INPUT"], [{ slices: [null] }, "SLICE"], [{ slices: [, s] }, "SLICE"], [{ slices: [{ ...s, strategyId: "" }] }, "SLICE"], [{ slices: [{ ...s, heldRaw: -1n }] }, "SLICE"], [{ slices: [{ ...s, heldRaw: 1 }] }, "SLICE"], [{ slices: [{ ...s, market: null }] }, "SLICE"], [{ markets: [null] }, "MARKET"], [{ markets: [{ ...m, positionRaw: -1n }] }, "MARKET"], [{ markets: [{ ...m, orderInFlight: undefined }] }, "MARKET"], [{ markets: [{ ...m, maxHoldingRaw: null }] }, "MARKET"], [{ markets: [{ ...m, context: 5 }] }, "MARKET"]])
     assert.throws(() => plan([s], m, bad), new RegExp(`SPOT_STRATEGIES_${code}_INVALID`), JSON.stringify(Object.keys(bad)) + code);
   assert.throws(() => plan([s], [m, m]), /MARKET_REPEATED/); assert.throws(() => plan([s, s], m), /SLICE_REPEATED/); assert.throws(() => plan([s], [market(1, { market: BBB })]), /MARKET_MISSING/); assert.throws(() => x.planSpotStrategies(null), /INPUT_INVALID/);
   for (const o of [{ freeCashRaw: -1n }, { toleranceRaw: 1 }, { maxOrders: -1 }]) assert.throws(() => plan([], [], o), /SPOT_REBALANCE_INPUT_INVALID/);
@@ -114,7 +123,7 @@ test("400 invented runs: no part is sold for another, no stop disappears, and no
       r.plan.legs.forEach((leg, i) => { if (leg.status !== "ORDER") return; const mine = books.filter((b) => b.market === leg.market && r.legs[i].strategyIds.includes(b.strategyId)), price = krw(bid[leg.market] + (leg.side === "BUY" ? 1 : 0));
         if (leg.side === "BUY") { assert.equal(mine.length, 1); const amount = pick([1n, 2n]), v = leg.feasible.totalRaw / amount, q = (v * S) / price; cash -= v + fee(v); position[leg.market] += q; if (mine[0].heldRaw === 0n) mine[0].opened = now; mine[0].heldRaw += q; assert.ok((position[leg.market] * krw(bid[leg.market])) / S <= maxHoldingRaw); count("buy"); return; }
         const others = books.filter((b) => b.market === leg.market && !mine.includes(b)).reduce((a, b) => a + b.heldRaw, 0n), q = leg.feasible.order.quantityRaw / pick([1n, 1n, 2n]); position[leg.market] -= q; cash += (q * price) / S - fee((q * price) / S); assert.ok(position[leg.market] >= others, "the part of another strategy was sold");
-        const book = () => { for (const s of x.shareSpotSale(q, mine.map(({ strategyId, heldRaw }) => ({ strategyId, heldRaw })))) mine.find((b) => b.strategyId === s.strategyId).heldRaw -= s.soldRaw; }; if (random() < 0.2) { late.push(book); count("late"); } else book(); });
+        const book = () => { for (const s of x.shareSpotSale(q, 0n, mine.map(({ strategyId, heldRaw }) => ({ strategyId, heldRaw })))) mine.find((b) => b.strategyId === s.strategyId).heldRaw -= s.soldRaw; }; if (random() < 0.2) { late.push(book); count("late"); } else book(); });
       assert.ok(cash >= 0n && position[AAA] >= 0n && position[BBB] >= 0n); if (late.length === 0) for (const m of [AAA, BBB]) assert.equal(position[m], books.filter((b) => b.market === m).reduce((a, b) => a + b.heldRaw, 0n));
     }
   }
