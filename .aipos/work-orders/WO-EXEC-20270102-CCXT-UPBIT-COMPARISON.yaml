@@ -1,6 +1,6 @@
 id: WO-EXEC-20270102-CCXT-UPBIT-COMPARISON
 title: "Compare pinned CCXT Upbit spot support with NUSA's dormant native adapter"
-status: READY_FOR_REVIEW
+status: IN_PROGRESS
 priority: P1
 owner: nusa-development
 base_branch: main
@@ -9,7 +9,7 @@ authority_impact: none
 owner_authorization: "2027-01-02 OWNER instruction: compare a pinned CCXT version with existing NUSA Upbit code before choosing adoption; use mocked responses only; no private credentials, live orders, funds, activation, or safety-boundary changes."
 objective: "Make an evidence-backed CCXT adoption decision for Upbit KRW spot without replacing NUSA's market-data, Paper, read-only account, durable execution, risk, accounting, or recovery paths."
 scope:
-  - .aipos/evidence/ccxt-upbit-4.6.0-mock-contract.test.cjs
+  - .aipos/evidence/ccxt-upbit-4.6.0-mock-contract.cjs
   - .aipos/evidence/run-ccxt-upbit-4.6.0-mock-contract.sh
   - .aipos/work-orders/WO-EXEC-20270102-CCXT-UPBIT-COMPARISON.yaml
   - .aipos/state.d/current_ccxt_upbit_comparison_20270102.yaml
@@ -62,12 +62,14 @@ open_pr_snapshot_2027_01_02:
     - "#3763 remains draft/open at 8b1c9e42fee55809649653cc204a25e3690fd9d6; exact-head CI and companions passed; no review submission."
     - "#3725 remains draft/open at d1d8e737b6847ca630e4229197f8e8651c9c5641; exact-head CI failed and companions passed; no review submission."
     - "#3738 remains draft/open at 232df537b6847ca630e4229197f8e8651c9c5641; no workflow run or review submission observed."
+    - "#3788 was created as a draft from this evidence branch. Initial head cbe7a8db23f468b3ce516fe54fe31276aabb017f exact CI run 53300732176 failed because the fast changed-test gate directly launched the evidence .test.cjs harness without the source path provided by its wrapper. Three coverage shards and validation failed on the same assertion; safety companion checks passed. The method assertions were not reached."
 decision:
   outcome: KEEP_NATIVE
   rationale: "The native Upbit and durable-execution contracts already cover identifier-based unknown-result recovery, idempotency/persistence, fail-closed mutation policy, and NUSA reconciliation integration. CCXT's overlapping order mapping does not replace those contracts; its generic tick precision and missing aggregate user-trade history would still require native Upbit-specific handling. Adding the 72 MB / six-dependency package would duplicate rather than remove the critical code path."
   reconsider_if: "A separately approved non-live evaluation shows a concrete native maintenance or capability gap that CCXT materially closes without weakening identifier recovery, risk gating, accounting, or default-disabled behavior."
 verification:
   - ".aipos/evidence/run-ccxt-upbit-4.6.0-mock-contract.sh: PASS, 10/10 method-level tests after verifying npm tarball SHA-512 and exact Upbit module SHA-256. No credentials or Upbit endpoint were used."
+  - "The initial PR CI failure is a test-harness invocation issue: CI's generic fast gate executes only .test.{js,cjs,mjs} files directly and did not provide this external-source harness's required environment variable. The evidence fixture was renamed to .cjs and the checked wrapper remains its explicit invocation path. The corrected exact-head CI result is pending."
   - "Existing native adapter evidence: PR #3533 exact-head CI and required companion workflows passed; current main retains the dormant adapter, not live authority."
   - "CCXT real HTTP/signing/retry behavior, real exchange behavior, external account reconciliation, and production operations remain UNVERIFIED by design."
 independent_review: "PENDING. No reviewer was designated for a new PR in this task; no self-review or approval is claimed."
@@ -78,4 +80,4 @@ merge: NOT_PERFORMED
 deployment: NOT_PERFORMED
 activation: NOT_PERFORMED
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; realOrderAuthority=false; realTransferAuthority=false; aiAuthority=ZERO_AUTHORITY; fail closed; protected holdout untouched."
-next: "Obtain a non-author independent review of this evidence package if it is to become a PR; separately resolve PR #3787's exact-head CI failure and obtain its independent review. WO-0051 remains human/environment gated for any live transition."
+next: "Confirm exact-head CI after the evidence-harness invocation fix, then obtain a non-author independent review. Separately resolve PR #3787's exact-head CI failure and obtain its independent review. WO-0051 remains human/environment gated for any live transition."

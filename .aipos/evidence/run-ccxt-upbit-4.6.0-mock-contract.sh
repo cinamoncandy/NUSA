@@ -18,4 +18,4 @@ if [[ "$ACTUAL_TARBALL_SHA512_BASE64" != "$EXPECTED_TARBALL_SHA512_BASE64" ]]; t
 fi
 
 tar -xzOf "$TARBALL" package/js/src/upbit.js > "$SOURCE"
-NUSA_CCXT_UPBIT_SOURCE="$SOURCE" node --test "$ROOT/.aipos/evidence/ccxt-upbit-4.6.0-mock-contract.test.cjs"
+NUSA_CCXT_UPBIT_SOURCE="$SOURCE" node --test "$ROOT/.aipos/evidence/ccxt-upbit-4.6.0-mock-contract.cjs"

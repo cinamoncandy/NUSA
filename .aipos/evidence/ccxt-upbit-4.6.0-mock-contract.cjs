@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const test = require('node:test');
 const { createHash } = require('node:crypto');
 // Source is the exact CCXT 4.6.0 package/js/src/upbit.js module. Run the companion
-// fetch-and-test script to verify the npm tarball integrity and this module's SHA-256.
+// fetch-and-test script, which verifies the npm tarball and supplies this local source path.
 const CCXT_UPBIT_SHA256 = '413ced146333fdf530912c9b9e395c3a9ac1d903226cd05a9cc46f122186a329';
 
 class Exchange { describe() { return {}; } }
@@ -23,7 +23,7 @@ const sha512 = () => '';
 const sha256 = () => '';
 
 const sourcePath = process.env.NUSA_CCXT_UPBIT_SOURCE;
-assert.ok(sourcePath, 'NUSA_CCXT_UPBIT_SOURCE must point to the extracted CCXT 4.6.0 Upbit module');
+assert.ok(sourcePath, 'run run-ccxt-upbit-4.6.0-mock-contract.sh to verify and supply the pinned CCXT source');
 let source = fs.readFileSync(sourcePath, 'utf8');
 assert.equal(createHash('sha256').update(source).digest('hex'), CCXT_UPBIT_SHA256, 'unexpected CCXT Upbit source version');
 source = source.replace(/^import .*;\s*$/gm, '').replace('export default class upbit', 'class upbit');
