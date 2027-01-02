@@ -1,11 +1,12 @@
 current_control_tables_recovery_20261225:
   work_order: WO-OPS-20261225-CONTROL-TABLES-RECOVERY
-  status: IN_PROGRESS
+  status: COMPLETED
   implementation_branch: codex/control-recovery-3727
-  implementation_head: 94fb67e576
+  implementation_head: b38381169730c5be2839a311ce81ec49f8db2109
   pull_request: 3730
-  validated_pr_head: PENDING_EXACT_HEAD_CI_AFTER_MAIN_REBASE
+  validated_pr_head: b38381169730c5be2839a311ce81ec49f8db2109
   base_sha: 7eb792b5482e02505d44ff63390f11d03c9420cf
+  merge_commit: cf9e7a86f7dd7ed5b6644f4bb048855eff113fb6
   source_handoff_pr: 3727
   finding: "The canonical store already defines the control schema and the transactional service already verifies/replays its hash chain. Existing offline tools only handle a private copy or in-memory rehearsal. A direct low-level helper call could inject caller-constructed historical state, bypassing the pinned backup verifier."
   implementation: "Add a guarded path-based recovery helper. Explicit backup candidates are pinned and checked read-only through the canonical control schema/audit replay; valid STOPPED history is restored unchanged, while no observed history initializes empty STOPPED genesis without audit records. Malformed, disagreeing or non-STOPPED history is refused. Historical injection is now restricted to immutable results from the module's verified backup inspector."
@@ -13,12 +14,15 @@ current_control_tables_recovery_20261225:
     synthetic_tests: "PASS after main rebase: combined recovery and existing control regression suite 38/38; both Python preflight/backup inventory tests PASS"
     existing_control_regressions: "PASS: paper-control-offline and transactional-control-command-service"
     aipos_preflight: "PASS after main rebase: pnpm run preflight; strict AIPOS YAML parsed 1174 files"
-    exact_head_ci: "PENDING for pushed main-rebased PR head"
-    independent_review: "PENDING fresh non-author review after main rebase; old approval does not apply to new head"
+    exact_head_ci: "PASS: PR head b38381169730c5be2839a311ce81ec49f8db2109, CI run 51947196647; required companion workflows 51947196645, 51947196646, 51947196648, 51947196661, and 51947196668 passed."
+    independent_review: "APPROVED on exact head b38381169730c5be2839a311ce81ec49f8db2109 by sitinurjannah-bot at 2026-12-26T13:06:17Z."
+    audit_release: "PASS: canonical Audit/Release run 51962301546; expected-head merge completed as cf9e7a86f7dd7ed5b6644f4bb048855eff113fb6."
+    post_merge_ci: "PASS on merge commit cf9e7a86f7dd7ed5b6644f4bb048855eff113fb6: CI 51962463404; read-only PAPER runtime evidence 51962463316; PAPER readiness convergence 51962969891."
+    downstream_release: "Canonical Cloudflare Deploy 51963519664 and Promote 51963519616, Android stable release 51963702356, and Windows stable release 51963541304 reported success. These workflows do not imply control-database recovery or PAPER resume."
   boundaries:
     production_db_touched: false
     server_action: NONE
     paper_only: true
     live_authority: NONE
     resume_allowed: false
-  next: "Push the main-rebased and locally validated head, then verify exact-head CI and read-only PAPER workflow; obtain fresh non-author review. Audit/Release remains separately gated; no operational host execution, cutover, or resume."
+  next: "Implementation and verification are complete. The recovery helper was not run against an operating host or database; any control-database recovery, cutover, or PAPER resume remains a separate operations action and approval."

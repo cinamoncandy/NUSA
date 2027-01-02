@@ -1,11 +1,13 @@
 id: WO-CORE-20261226-PAPER-ACCOUNT-RETURN-SERIES
 title: Persist fail-closed, time-aligned PAPER account-return observations
-status: IN_PROGRESS
+status: COMPLETED
 priority: P1
 owner: nusa-development
 repository: cinamoncandy/NUSA
 base_branch: main
 base_sha: 947e74c6fa5055eb9daeaeb56d0057d1ece15508
+implementation_head: 3250f37f7e38a29a61330ae536151f509cf371eb
+merge_commit: 7ad73435f17ee4adaeb73a185da8aa837bb6b28a
 branch: codex/wo-2009-account-return-series-20261226
 issue: 2009
 authority_impact: accounting-persistence
@@ -79,6 +81,7 @@ verification_commands:
   - "node scripts/validate-aipos-work-order-provenance.js"
   - "git diff --check"
 local_validation: PASS
-exact_head_ci: PENDING
-independent_review: PENDING
-next: "Await exact-head CI and independent non-author review on draft PR #3737. Keep all observations synthetic; do not expose a return metric or access runtime data."
+exact_head_ci: "PASS at 3250f37f7e38a29a61330ae536151f509cf371eb: CI 51902108119 and required companion workflows passed."
+independent_review: "APPROVED by gatinurshalisa-tech on exact head 3250f37f7e38a29a61330ae536151f509cf371eb at 2026-12-26T06:29:41Z."
+audit_release: "PASS: canonical Audit/Release run 51915775796; merged as 7ad73435f17ee4adaeb73a185da8aa837bb6b28a."
+next: "Implementation is complete and merged. Runtime-data access, return metrics, strategy qualification, and promotion were excluded and remain disabled; any such work needs a separately approved research scope."
