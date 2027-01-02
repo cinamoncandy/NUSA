@@ -1,0 +1,23 @@
+id: WO-RESEARCH-20270101-RET48-DELAY-GAP-RISK
+title: "Delay, missing data, cost and concentration of the registered RET48 rules on data already read"
+status: READY_FOR_REVIEW
+priority: P2
+owner: nusa-development
+base_branch: main
+base_sha: 0887d23a09c4e93a2bf47ca8bc52c796a941d79c
+authority_impact: none
+owner_approval: "2027-01-01: OWNER directive 004, third priority: effect of gaps and delays, size and concentration risk."
+scope:
+  - docs/RESEARCH_PREREG_2027-01-01_RET48_DELAY_GAP_RISK.md
+  - scripts/offline-ret48-delay-gap-risk.js
+  - tests/offline-ret48-delay-gap-risk.test.js
+exclusions:
+  - No mean return, excess, p-value or verdict of a rule is computed for output. The registered decision of 2028-03-31 is not anticipated.
+  - No price after 2026-10-12. No rule, threshold, stop or limit is changed or proposed. The pinned study scripts are imported unchanged.
+verification:
+  - 6 tests on invented prices, committed before the calculation. The first run stopped while reading the data and gave no number; the reading was corrected and committed before the second run
+  - "Order of work, on branch claude/shadow-pipeline-test: registered in 238b544b30d39acad25a99290cc0167107268557, input reading corrected in e9fe191bb8038f5a2fe753bda27e33cd0cb71c8b, results in d3096eacfe88b972433d726ef6169cdc77581195, wording in d718fc5c386398e6cce859e194693166629c7a32. The files here are the ones of that branch, moved unchanged on 2027-01-02"
+independent_review: PENDING
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Offline calculation on committed public data."
+finding: "Entering 1 to 3 hours later showed no detectable change. Randomly missing hours mainly change the exact entry hours in the scoring and move the average by a few basis points; this is not a statement about live behaviour. Markets held together move together. An unregistered estimate puts the trade count at 2028-03-31 near 212 to 247, closer to the floor of 200 than the 330 expected."
+next: "PR 3779 is merged. Open a PR when the owner says so."
