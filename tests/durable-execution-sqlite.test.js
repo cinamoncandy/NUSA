@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const {
   ExecutionService,
   DisabledExchangeExecutionPort,
+  ExchangeOrderNotFoundError,
   allowedExecutionTransitions,
 } = require("../dist/apps/execution/src/durable-execution.js");
 const { SqliteDatabase } = require("../dist/packages/storage/src/index.js");
@@ -21,8 +22,9 @@ test("storage transition table mirrors the canonical execution table", () => {
   const source = require("node:fs").readFileSync("packages/storage/src/durable-execution.ts", "utf8");
   const canonical = allowedExecutionTransitions();
   for (const [from, targets] of Object.entries(canonical)) {
-    assert.ok(source.includes(`${from}: [`), `mirror table missing state ${from}`);
-    for (const to of targets) assert.ok(source.includes(`"${to}"`), `mirror table missing edge ${from}->${to}`);
+    const row = new RegExp(`\\b${from}: (\\[[^\\]]*\\])`).exec(source);
+    assert.ok(row, `mirror table missing state ${from}`);
+    assert.deepEqual(JSON.parse(row[1]), [...targets], `mirror table differs for ${from}`);
   }
   assert.equal(Object.keys(canonical).length, 16);
 });
@@ -127,5 +129,28 @@ test("SQLite restart resumes cancellation when the exchange first confirms an op
     assert.equal(record.filledQuantity, "0.4");
     assert.equal((await service.listActiveExecutions()).length, 0);
     assert.equal(cancelCalls, 2);
+  } finally { db.close(); }
+});
+
+test("SQLite recovery closes an ambiguous submission only after a configured never-arrived decision", async () => {
+  const db = new SqliteDatabase(":memory:");
+  const port = {
+    async submitOrder() { return { status: "UNKNOWN", reasonCode: "SYNTHETIC_OUTCOME_UNKNOWN" }; },
+    async cancelOrder() { throw new Error("unexpected cancel"); },
+    async getOrder() { throw new ExchangeOrderNotFoundError(); },
+  };
+  try {
+    let service = new ExecutionService(new SqliteDurableExecutionRepository(db), port, true, 0);
+    let record = await service.createIntent(intent({ side: "SELL", orderType: "MARKET", requestedQuantity: "1" }));
+    record = await service.approveRisk(record.executionId, "risk-sqlite-never-arrived");
+    record = await service.queue(record.executionId);
+    record = await service.submit(record.executionId);
+    assert.equal(record.state, "SUBMISSION_UNKNOWN");
+
+    service = new ExecutionService(new SqliteDurableExecutionRepository(db), port, true, 0);
+    [record] = await service.replayRecovery();
+    assert.equal(record.state, "REJECTED");
+    assert.equal(record.completedAt !== null, true);
+    assert.equal((await service.listActiveExecutions()).length, 0);
   } finally { db.close(); }
 });

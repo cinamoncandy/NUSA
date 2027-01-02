@@ -1,0 +1,124 @@
+id: WO-CORE-20270102-UPBIT-LIMIT-BUY-FOK
+title: Prevent untradeable partial Upbit limit buys and close venue-canceled orders
+status: IN_PROGRESS
+priority: P1
+owner: nusa-development
+repository: cinamoncandy/NUSA
+issue: 3772
+base_branch: main
+base_sha: 5befcf3125d6a140483bd937f4c632198aaac3d9
+implementation_branch: WO-CORE-20270102-UPBIT-LIMIT-BUY-FOK
+authority_impact: dormant-upbit-order-request-semantics
+owner_authorization: >-
+  OWNER's 2027-01-02 CORE directive requests continued isolated Upbit live-readiness
+  implementation and forbids real orders, funds, activation, and deployment. Issue
+  #3772 item 7 documents that a partial limit BUY can strand a below-minimum
+  residual and recommends all-or-nothing small entries. No numeric size threshold
+  is defined, so this bounded implementation applies FOK to every LIMIT BUY in
+  the existing dormant Upbit adapter; it does not register or activate that adapter.
+  OWNER's 2027-01-02 follow-up on #3772 item 36 reports that Upbit's terminal
+  `cancel` result after an accepted FOK order is rejected by the execution
+  transition table and asks for the recovery fix alongside #3787.
+  OWNER's #3772 comment 49 (2027-01-02T16:54:30Z) additionally requests that
+  ambiguous 408/418/other 4xx outcomes never be treated as definite rejection,
+  stalled lookups be bounded, and only a sufficiently delayed, explicit
+  `order_not_found` response with no observed exchange id or fills may release
+  an unknown submission. This scope remains synthetic-only and fail-closed.
+objective: >-
+  Prevent a partially filled Upbit limit-buy entry from creating an untradeable
+  below-minimum residual by mapping limit BUY requests to the venue-supported
+  fill-or-kill time-in-force, and ensure an accepted order the venue later
+  reports as canceled becomes terminal in memory and durable recovery without
+  losing any returned fills. Classify ambiguous submit responses conservatively,
+  bound stalled REST lookups, and allow a never-arrived rejection only under an
+  explicitly configured delay and authoritative not-found response.
+scope:
+  - apps/desktop/src/exchange/upbitExecutionRestClient.ts
+  - apps/execution/src/durable-execution.ts
+  - packages/storage/src/durable-execution.ts
+  - tests/upbit-execution-port.test.js
+  - tests/durable-execution-sqlite.test.js
+  - .aipos/work-orders/WO-CORE-20270102-UPBIT-LIMIT-BUY-FOK.yaml
+  - .aipos/state.d/current_upbit_limit_buy_fok_20270102.yaml
+  - .aipos/handoffs/2027-01-02-upbit-limit-buy-fok.md
+exclusions:
+  - Do not connect to Upbit or any production/external endpoint.
+  - Do not read, resolve, store, or use real execution credentials.
+  - Do not invoke actual order, cancel, transfer, or withdrawal calls.
+  - Do not register the dormant adapter or change PAPER_ONLY, authority, risk, activation, or kill-switch policy.
+  - Do not add an undefined order-size threshold, strategy policy, or new strategy integration.
+  - Do not change LIMIT SELL, MARKET BUY, or MARKET SELL request semantics.
+  - Do not access protected holdout data, production servers, or databases.
+  - Do not select an operational never-arrived delay until the request timeout and Upbit order-visibility window are independently established.
+  - Do not implement a process-local-only 418 cooldown as if it were a durable venue-wide pause; its persistence and resume policy are unresolved.
+invariants:
+  - Every LIMIT BUY request mapped by the dormant adapter carries time_in_force=fok.
+  - LIMIT SELL and both MARKET order mappings preserve their current request shape.
+  - A terminal CANCELED snapshot following ACCEPTED is recorded as CANCELED and is not resubmitted.
+  - Fills returned with a terminal cancel snapshot remain in the execution fill ledger and filled quantity.
+  - HTTP 408, 418, 429, 5xx, identifier conflicts, transport failures, and unrecognized 4xx outcomes remain UNKNOWN; no order is resubmitted from an ambiguous result.
+  - Only 400/401/403/404 non-identifier submit responses are definite rejection classes.
+  - A stalled REST lookup is aborted after the bounded 30-second default or a validated positive override, and an abort leaves the execution unresolved.
+  - GET 404 `order_not_found` is distinct from lookup failure. It can close `SUBMITTING`/`SUBMISSION_UNKNOWN` only when the optional never-arrived delay is configured, has elapsed, and no exchange id or fill was observed. The default remains null.
+  - Never-sent intent states can be closed explicitly; an order that entered the submission boundary cannot be closed by that method.
+  - A durable venue-wide pause after 418 is not yet implemented; live activation remains blocked until a persisted, documented rate-limit pause/resume contract is reviewed and tested.
+  - Each storage transition row exactly mirrors the canonical execution transition row.
+  - The production/default adapter stays fail-closed and has no write authority.
+  - Mutation behavior is exercised only through synthetic test doubles and fake endpoints.
+  - No strategy provenance or execution lifecycle semantics are altered.
+safety:
+  mode: PAPER_ONLY
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+acceptance:
+  - Synthetic execution-port tests prove LIMIT BUY includes FOK in the normalized payload passed to a fake mutation client; the fail-closed production transport does not sign or send a write.
+  - A regression proves LIMIT SELL remains unchanged and MARKET order mappings remain unchanged.
+  - Recovery from an ACCEPTED order whose synthetic Upbit detail is terminal `cancel` returns CANCELED and removes it from the active set in memory and SQLite.
+  - Tests cover FOK limit buy, externally canceled limit sell, unfilled market sell, and market buy canceled after a fill; returned fills remain recorded.
+  - Existing execution/Upbit tests and strict changed-source typecheck pass.
+  - Synthetic recovery tests prove unknown/default, elapsed/not-found, non-authoritative lookup, previously seen id/fill, never-sent close, and SQLite restart behavior.
+  - Read-only/default production mutation guards continue to pass.
+  - AIPOS YAML, drift, cross-AI, provenance, repository portability, and diff checks pass.
+  - Exact-head CI passes; PR remains draft pending an independently designated non-author review.
+verification_commands:
+  - "node --test tests/durable-execution.test.js tests/durable-execution-sqlite.test.js tests/durable-execution-corruption.test.js tests/upbit-execution-port.test.js tests/upbit-execution-rest-branches.test.js tests/live-execution-boundary.test.js"
+  - "pnpm exec tsc --noEmit --strict --noUnusedLocals --noUnusedParameters --target ES2022 --module NodeNext --moduleResolution NodeNext apps/execution/src/durable-execution.ts packages/storage/src/durable-execution.ts apps/desktop/src/exchange/upbitExecutionRestClient.ts"
+  - "node scripts/validate-restricted-live-governance.js"
+  - "node scripts/validate-aipos-yaml.js"
+  - "node scripts/validate-aipos-drift.js"
+  - "node scripts/validate-aipos-cross-ai-conformance.js"
+  - "node scripts/validate-aipos-work-order-provenance.js"
+  - "node scripts/validate-repository-portability.js"
+  - "git diff --check"
+implementation_sha: 6544b17c5a107fba4a827b8d975c353aee941019
+local_validation_status: SOURCE_HEAD_CI_PASS_EVIDENCE_ONLY_HEAD_PENDING_EXACT_CI_AND_INDEPENDENT_REVIEW
+local_validation:
+  regression: RED_BEFORE_FIX_MISSING_FOK_GREEN_AFTER_FIX
+  focused_upbit_tests: PASS_46_OF_46_AFTER_OWNER_COMMENT_49_FOLLOWUP
+  followup_execution_upbit_tests: PASS_46_OF_46
+  ambiguity_regression: "RED before fix: synthetic 408 was REJECTED; GREEN after fix: 408/418 and unrecognized 4xx remain UNKNOWN, with the transport called once."
+  lookup_timeout: "Synthetic fetch remained pending until its 5 ms abort signal; getOrder rejected and the execution stayed fail-closed. Default request timeout is 30 seconds."
+  never_arrived_recovery: "Synthetic 404 order_not_found closes only with explicit configured delay and no observed exchange id/fill; default null and all other lookup outcomes remain unknown. SQLite restart case passed."
+  never_sent_close: "Only INTENT_CREATED, RISK_APPROVED, and QUEUED states close through closeNeverSent; SUBMISSION_UNKNOWN is refused."
+  cancellation_regression: "RED before fix: replayRecovery returned ACCEPTED for the first synthetic FOK cancel because the transition error was swallowed; GREEN after fix."
+  changed_source_typecheck: PASS_STRICT_NO_UNUSED_TYPESCRIPT_5_9_3
+  direct_preflight_components: PASS_RUNTIME_PORTABILITY_PLATFORM_INDEPENDENT_ANDROID_AIPOS_YAML_DRIFT_CROSS_AI_PROVENANCE_RESTRICTED_LIVE_SAFETY_ARCHITECTURE_AI_ZERO_AUTHORITY_ARCHITECTURE_RESEARCH_ARCHITECTURE_SURFACES_SAFETY_INVARIANTS_INPUTS
+  followup_typecheck: PASS_STRICT_EXECUTION_STORAGE_AND_UPBIT_SOURCE_TYPESCRIPT_5_9_3
+  full_root_typecheck: "BLOCKED_ENV_MISSING_REACT_AND_ASYNC_STORAGE_TYPES; targeted typecheck passes."
+  diff_check: PASS
+  aggregate_pnpm_preflight: "The pnpm wrapper could not initialize its default store (ENOENT). Direct unchanged preflight validators are being run with the existing sibling dependency tree; no install attempted."
+  dependency_note: "No package files changed or installed. Existing sibling-workspace node_modules was temporarily linked for local validation and removed before publication. The changed-source compiler is TypeScript 5.9.3."
+  git_publication: SOURCE_COMMIT_LOCAL_PENDING_PUSH_TO_EXISTING_PR_3787
+  followup_publication: PENDING_PUSH_TO_EXISTING_PR_3787
+pull_request: 3787
+pull_request_base_sha_at_open: 0887d23a09c4e93a2bf47ca8bc52c796a941d79c
+validated_source_head: 0cfcccf5a6a6829f43701c0f21df5c81b11b7893
+source_head_ci: PASS_RUN_53292620958_AFTER_ONE_FAILED_SHARD_RERUN
+source_head_companion_workflows: PASS_ALL_FIVE
+mergeability_at_source_head_check: MERGEABLE
+independent_review: REQUESTED_SITINURJANNAH_BOT_NOT_SUBMITTED
+next: After local AIPOS and safety checks pass, push the follow-up to existing PR #3787 only. Verify the new exact-head CI and retain Draft until the independent non-author reviewer submits a review. Live activation additionally remains blocked on a durable Upbit 418 pause/resume policy and documented order-visibility timing for any never-arrived delay. Do not merge, deploy, or activate.
