@@ -1,6 +1,6 @@
 current_usd_cent_validation_20270102:
   work_order: WO-CORE-20270102-USD-CENT-VALIDATION
-  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
+  status: DRAFT_OPEN_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
   branch: WO-CORE-20270102-USD-CENT-VALIDATION
   base_sha: 54b6a798e4537cbd8006766c87025570739c4774
   implementation_commit: a03882a5560e9c15ac37eec2e525dddd9476afdf
@@ -9,13 +9,18 @@ current_usd_cent_validation_20270102:
   focused_test: "PASS 6/6; all 100,000 exact-cent amounts now pass, while sub-cent, non-finite, and unsafe-cent values fail closed."
   strict_typecheck: "PASS TypeScript 5.9.3, changed adapter and test, strict/noUnusedLocals/noUnusedParameters."
   preflight_components: "PASS runtime, portability, platform-independent tests, Android release contract, and AIPOS YAML."
-  preflight_wrapper_blocker: "pnpm auto-install could not create /home/agent/.local/share/pnpm (ENOENT); no dependency install was attempted."
+  preflight_wrapper_blocker: "Local pnpm automatic dependency setup could not create its user-local data directory (ENOENT); no dependency install was attempted."
   architecture_safety_checks: "PASS architecture, research architecture, architecture surfaces, safety invariants, safety-input literals, repository truth, safety architecture, and AI zero-authority."
-  aipos_checks: "PASS YAML (1,218 files, no duplicate keys), drift, cross-AI conformance, and work-order provenance."
+  aipos_checks: "PASS YAML (1,219 files, no duplicate keys), drift, cross-AI conformance, and work-order provenance."
   diff_check: PASS
-  exact_head_ci: PENDING
+  pull_request: 3789
+  pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3789
+  pull_request_state: DRAFT_OPEN
+  pre_aipos_update_head: 61997a69a6b3913902738d6b5fb0601a4adb72b9
+  prior_ci_run: "53309817544 FAILED because repository portability found an absolute Unix home path in the three AIPOS evidence files; this update removes that environment-specific path."
+  mergeability: MERGEABLE_AT_LAST_METADATA_CHECK
+  exact_head_ci: PENDING_AFTER_LOCAL_PORTABILITY_RECHECK
   independent_review: PENDING_NON_AUTHOR_REVIEW
-  pull_request: NOT_OPENED_YET
   merge_deployment_activation: NOT_PERFORMED
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
-  next: "Open a Draft PR from the existing branch after final AIPOS checks; keep it unmerged pending exact-head CI and non-author independent review."
+  next: "Pass local portability and final AIPOS checks, then verify exact-head CI for PR #3789 and obtain a per-PR non-author reviewer designation; keep the PR Draft and unmerged until independent review passes."
