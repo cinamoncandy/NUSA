@@ -88,7 +88,13 @@ test("sqlite backup still succeeds without injected faults", () => {
   const destination = path.join(root, "backups");
   const result = runBackup(source, destination, null);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(JSON.parse(result.stdout).status, "PASS");
+  const payload = JSON.parse(result.stdout);
+  assert.equal(payload.status, "PASS");
+  if (new Date().getUTCDay() === 0) {
+    const weekly = path.join(destination, path.basename(payload.output).replace("daily-cloud-state-", "weekly-cloud-state-"));
+    assert.ok(fs.existsSync(weekly), "Sunday backup must create the weekly recovery name");
+    assert.deepEqual(fs.readFileSync(weekly), fs.readFileSync(payload.output), "daily and weekly recovery names must contain the same snapshot");
+  }
   fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -113,7 +119,7 @@ test("sqlite backup retention keeps one snapshot per UTC day/week bucket", () =>
   };
 
   // Nine distinct days, with two snapshots in one historical day. Final retention must
-  // contain the latest snapshot from at most seven distinct UTC days, not seven releases.
+  // contain the latest snapshot from at most one distinct UTC day, not one release.
   for (let daysAgo = 1; daysAgo <= 9; daysAgo += 1) {
     const d = new Date(startOfUtcDay);
     d.setUTCDate(d.getUTCDate() - daysAgo);
@@ -122,7 +128,7 @@ test("sqlite backup retention keeps one snapshot per UTC day/week bucket", () =>
   }
 
   // Five distinct UTC weeks, each with two Sunday snapshots. Only the latest snapshot per
-  // week may survive, and only four distinct weeks are retained.
+  // week may survive, and only one distinct week is retained.
   const mostRecentSunday = new Date(startOfUtcDay);
   mostRecentSunday.setUTCDate(mostRecentSunday.getUTCDate() - mostRecentSunday.getUTCDay());
   for (let weeksAgo = 0; weeksAgo < 5; weeksAgo += 1) {
@@ -146,9 +152,9 @@ test("sqlite backup retention keeps one snapshot per UTC day/week bucket", () =>
     return d.toISOString().slice(0, 10);
   };
 
-  assert.equal(dailyFiles.length, 7);
+  assert.equal(dailyFiles.length, 1);
   assert.equal(new Set(dailyKeys).size, dailyFiles.length, "daily retention must deduplicate same-day releases");
-  assert.equal(weeklyFiles.length, 4);
+  assert.equal(weeklyFiles.length, 1);
   assert.equal(new Set(weeklyFiles.map(weeklyKey)).size, weeklyFiles.length, "weekly retention must deduplicate same-week releases");
   for (const sidecar of names.filter((name) => name.endsWith(".db.sha256"))) {
     assert.ok(fs.existsSync(path.join(destination, sidecar.slice(0, -".sha256".length))), `orphan sidecar: ${sidecar}`);
@@ -177,7 +183,7 @@ test("malformed timestamp cannot displace a verified backup", () => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test("unverified newer snapshot cannot displace a verified recovery point", () => {
+test("unverified snapshot is preserved without changing one-daily retention", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-sqlite-backup-unverified-"));
   const source = makeSource(root);
   const destination = path.join(root, "backups");
@@ -196,9 +202,11 @@ test("unverified newer snapshot cannot displace a verified recovery point", () =
 
   const result = runBackup(source, destination, null);
   assert.equal(result.status, 0, result.stderr);
-  assert.ok(fs.existsSync(path.join(destination, verified)), "verified prior recovery point must remain");
-  assert.ok(fs.existsSync(path.join(destination, `${verified}.sha256`)), "verified sidecar must remain");
-  assert.ok(fs.existsSync(path.join(destination, interrupted)), "unverified artifact is preserved but cannot compete for retention");
+  const payload = JSON.parse(result.stdout);
+  assert.ok(fs.existsSync(payload.output), "new verified snapshot must remain");
+  assert.ok(fs.existsSync(`${payload.output}.sha256`), "new verified snapshot sidecar must remain");
+  assert.equal(fs.existsSync(path.join(destination, verified)), false, "the older daily bucket falls outside one-daily retention");
+  assert.ok(fs.existsSync(path.join(destination, interrupted)), "unverified artifact remains fail-closed and does not compete for retention");
 
   fs.rmSync(root, { recursive: true, force: true });
 });

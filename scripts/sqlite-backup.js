@@ -11,8 +11,8 @@ const stamp = now.toISOString().replaceAll(/[:.]/g, "-");
 const daily = path.join(destination, `daily-cloud-state-${stamp}.db`);
 const weekly = path.join(destination, `weekly-cloud-state-${stamp}.db`);
 const sqlString = (value) => `'${value.replaceAll("'", "''")}'`;
-const DAILY_RETENTION = 7;
-const WEEKLY_RETENTION = 4;
+const DAILY_RETENTION = 1;
+const WEEKLY_RETENTION = 1;
 const BACKUP_STAMP_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/;
 const SHA256_SIDECAR_RE = /^([a-f0-9]{64})  ([^\n]+)\n$/;
 
@@ -166,7 +166,14 @@ try {
   dailyDigest = verifyAndManifest(daily);
   const weeklyCreated = now.getUTCDay() === 0;
   if (weeklyCreated) {
-    fs.copyFileSync(daily, weekly, fs.constants.COPYFILE_EXCL);
+    try {
+      // Daily and weekly snapshots from the same release are identical. A hard link keeps
+      // both retention names while charging the database blocks only once.
+      fs.linkSync(daily, weekly);
+    } catch (error) {
+      if (!error || !["EPERM", "EOPNOTSUPP", "ENOTSUP"].includes(error.code)) throw error;
+      fs.copyFileSync(daily, weekly, fs.constants.COPYFILE_EXCL);
+    }
     verifyAndManifest(weekly);
   }
   pruneRetention(path.basename(daily), weeklyCreated ? path.basename(weekly) : null);
