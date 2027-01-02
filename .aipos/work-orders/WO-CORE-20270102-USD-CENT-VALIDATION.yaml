@@ -1,6 +1,6 @@
 id: WO-CORE-20270102-USD-CENT-VALIDATION
 title: Accept valid decimal USD notionals without admitting sub-cent requests
-status: IN_PROGRESS
+status: SUPERSEDED
 priority: P1
 owner: nusa-development
 repository: cinamoncandy/NUSA
@@ -36,6 +36,14 @@ exclusions:
   - Do not alter the exact AIPOS gates or any independent-review, Audit, or Release requirement.
   - Do not access servers, databases, protected holdout data, or research-data cleanup paths.
   - Do not touch Claude-owned strategy/UI work or PR #3787/#3788.
+superseded_by_work_order: WO-CORE-20270102-LIVE-USD-CENT-VALIDATION
+canonical_pull_request: 3783
+superseded_reason: >-
+  Existing open PR #3783 already implements the same exact-cent validator and
+  exhaustive cent-grid regression. It has a requested non-author reviewer and
+  passing exact-head CI. Its base-to-current-main delta does not touch the
+  adapter or test files, and GitHub reports the PR mergeable. Continue that
+  existing PR rather than maintaining duplicate PR #3789.
 invariants:
   - A valid requestedNotionalUsd is positive, finite, maps to a safe positive integer number of cents, and round-trips from cents to the same JavaScript Number.
   - Any amount that does not round-trip at cent precision remains invalid; no tolerance-based rounding admits sub-cent input.
@@ -81,11 +89,12 @@ local_validation:
   independent_review: PENDING_NON_AUTHOR_REVIEW
 pull_request: 3789
 pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3789
-pull_request_state: DRAFT_OPEN
+pull_request_state: DUPLICATE_TO_CLOSE
+superseded_by_pull_request: 3783
 pre_aipos_update_head: 61997a69a6b3913902738d6b5fb0601a4adb72b9
 pre_aipos_update_ci_run: "53309817544 IN_PROGRESS at the pre-evidence head; the final AIPOS evidence commit must receive its own exact-head CI."
 mergeability: MERGEABLE_AT_LAST_METADATA_CHECK
-independent_review: PENDING_NON_AUTHOR_REVIEWER_DESIGNATION
+independent_review: TRANSFERRED_TO_EXISTING_PR_3783_REVIEWER_REQUEST
 deployment: NOT_PERFORMED
 activation: NOT_PERFORMED
-next: "Verify exact-head CI for the evidence-only update and obtain a per-PR non-author reviewer designation; keep PR #3789 Draft and unmerged until independent review passes."
+next: "Close duplicate PR #3789 without merging. Continue the existing PR #3783 and its requested non-author review path; preserve every safety gate."

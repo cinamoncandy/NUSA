@@ -13,6 +13,7 @@
 
 - Issue #3772 item 3 records that `Number.isSafeInteger(requestedNotionalUsd * 100)` rejects ordinary two-decimal values because binary floating point does not preserve every multiplication as an integer.
 - The work was kept independent of PR #3787's order-cancel scope and PR #3788's CCXT comparison. No strategy or UI files were touched.
+- Later discovery: existing PR #3783 already contains the same exact-cent validator repair and a bounded cent-grid regression. It was opened earlier, has a requested non-author reviewer, and its exact-head CI passed. PR #3789 is therefore superseded rather than a second implementation path.
 
 ## Implementation and test evidence
 
@@ -29,12 +30,13 @@
 
 ## Review, CI, and operations
 
-- PR: [#3789](https://github.com/cinamoncandy/NUSA/pull/3789), Draft/open; it was mergeable at the latest metadata check against main `54b6a798e4537cbd8006766c87025570739c4774`.
+- Duplicate PR: [#3789](https://github.com/cinamoncandy/NUSA/pull/3789), Draft/open at last check and scheduled to close without merge as a duplicate of canonical PR [#3783](https://github.com/cinamoncandy/NUSA/pull/3783).
+- Canonical PR #3783 is mergeable; its requested reviewer is `sitinurjannah-bot`, and exact-head CI plus five companion workflows passed for `53afd2ca1a14d5359f2e70002963cc921300b9c7`. Main advanced 34 commits since its base, but the compared file list does not touch the adapter or test files in that PR.
 - Corrected head `2f6704b06e0b220efc65ede959e2cf2406fc3ef5`: CI run `53310388272` passed. The `validation` job, all four core coverage shards, and UI/E2E coverage passed.
 - PAPER public-market runtime run `53310388284` passed. Restricted LIVE activation rehearsal, transport credential readiness, capability surface guard, and read-only broker credential integration runs `53310388342`, `53310388329`, `53310388273`, and `53310388314` all passed.
-- Independent review: pending; no per-PR non-author reviewer is designated in this work order and no self-review is claimed.
+- Independent review remains pending on canonical PR #3783; the reviewer is requested but no review submission exists. No self-review is claimed.
 - Merge, deployment, activation, real order, credential access, server/DB change, and fund movement: not performed.
 
 ## Next action
 
-Record these results on the existing Draft PR branch, then verify exact-head CI for the evidence-only update and obtain a per-PR non-author reviewer designation. Preserve all existing LIVE and WO-0051 gates and leave the PR unmerged until independent review passes.
+Close duplicate PR #3789 without merging. Continue the existing PR #3783 through its requested independent review and release gates; do not merge or activate it in this session.
