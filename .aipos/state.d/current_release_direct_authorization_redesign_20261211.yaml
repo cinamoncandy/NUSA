@@ -1,0 +1,22 @@
+current_release_direct_authorization_redesign_20261211:
+  work_order: WO-OPS-20261211-RELEASE-MERGE-QUEUE-AUTHORIZATION
+  status: IN_PROGRESS
+  branch: codex/wo-ops-20261211-release-direct-redesign
+  remote_pr_branch: codex/wo-ops-20261211-release-merge-queue
+  pull_request: 3517
+  base_sha_at_start: f771fb1b6d345051809f1aa60b3380401cf7836f
+  latest_main_refresh: "main cf9e7a86f7dd7ed5b6644f4bb048855eff113fb6 merged locally at 203b623474db524ca34fcfce661645752f5e4b72; no changed-path overlap with this PR's release-control files."
+  owner_instruction: "2026-12-11: replace the merge-queue design with queue-free direct exact-head Release App authorization. Implementation and validation only; no settings, Ready, merge, status write, dispatch, or deployment."
+  implementation: "Only the canonical Release App may merge. Require repository allow_auto_merge=false and PR auto_merge=null; run complete active-P0 GraphQL closure and review-thread preflight before success status; rebind all inputs immediately before each SHA-pinned direct merge; App token has pull-requests:write and statuses:write, no contents:write."
+  local_focused_tests: "PASS on latest-main merge 203b623474db524ca34fcfce661645752f5e4b72: 99/99 release/workflow tests; node --check release-p0-blocker-closure.js; AIPOS YAML/provenance and git diff --check pass. Full TypeScript compile was attempted but is blocked by missing React and React Native AsyncStorage declarations in this checkout."
+  repository_preflight: "AIPOS YAML and provenance component checks pass on the refreshed branch. Full repository preflight and architecture validation are pending exact-head CI."
+  exact_head_ci: "PENDING on refreshed latest-main merge head 203b623474db524ca34fcfce661645752f5e4b72. Prior SHA checks are not reused."
+  owner_settings:
+    active_ruleset: "main-app-only-updates; Release App and user 213270074 are listed bypass actors in pull_request mode; no bypass was used."
+    allow_auto_merge: false
+    merge_queue: "not used by redesigned path"
+    authenticated_user: "cinamoncandy (213270074), listed ruleset bypass actor; no bypass was used."
+  blockers:
+    - "This PR modifies protected Release workflow/path-rule files. The current authenticated user is listed as a ruleset bypass actor, but this work did not use bypass or merge; separate owner-controlled Release handling is still required."
+    - "The refreshed head still needs exact-head CI and current non-author review. No release status, dispatch, merge, deployment, host action, or trading operation was performed."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
