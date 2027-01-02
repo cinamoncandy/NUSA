@@ -8,9 +8,11 @@ current_upbit_limit_buy_fok_20270102:
   authority_impact: dormant-upbit-order-request-semantics
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
   implementation_sha: c4aae624e8bb8d9389f83ddb9a8075f653b4c029
-  pull_request: DRAFT_PR_PENDING_CREATION
+  pull_request: 3787
+  pull_request_base_sha_at_open: 0887d23a09c4e93a2bf47ca8bc52c796a941d79c
+  mergeability_at_last_check: MERGEABLE
   evidence: "Implementation c4aae624e8bb8d9389f83ddb9a8075f653b4c029 fixes Issue #3772 item 7's missing FOK mapping for dormant LIMIT BUY requests. The regression failed before the fix and focused Upbit tests pass 19/19; direct preflight components pass."
   preflight: "PASS using the repository's unchanged preflight scripts with pnpm dependency auto-install disabled; the workspace remains at 524287/524288 inodes."
   dependency_note: "Strict TypeScript 5.9.3 and tests used existing sibling-workspace modules; available js-yaml is 4.3.2 while lockfile specifies 4.3.3. Exact-lockfile CI remains pending."
-  blocker: "Exact-head CI and owner-designated independent review are pending; local Git remains inode constrained with one free inode."
-  next: "Open one Draft PR from the verified work-order branch; keep merge and release disabled pending exact-head CI and independent review."
+  blocker: "PR #3787 exact-head CI is pending; no owner-designated independent reviewer has been requested or submitted a review. Local Git remains inode constrained with one free inode."
+  next: "Verify exact-head CI on Draft PR #3787 and obtain an owner-designated independent non-author review; do not merge or release."

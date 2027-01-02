@@ -21,12 +21,12 @@
 - The synthetic regression failed before the code change because FOK was absent, then the focused Upbit execution-port and REST-branch tests passed 19/19. Strict changed-source TypeScript compilation passed on TypeScript 5.9.3.
 - Direct runtime, portability, platform-independent-test, Android, restricted-LIVE, safety-architecture, AI-zero-authority, AIPOS YAML/drift/cross-AI/provenance, repository-truth, and diff validators passed.
 - The repository `pnpm run preflight` scripts pass when pnpm's automatic dependency installation is disabled and existing workspace modules are supplied. No dependency files or package manifests were changed. The direct AIPOS YAML parser available in the preinstalled sibling workspace is 4.3.2 while the lockfile requests 4.3.3; exact-lockfile validation remains outstanding.
-- The implementation commit and AIPOS evidence follow-up are published to the existing branch through the GitHub API. Local Git remains unable to stage/commit in this workspace (one free inode). No PR is open yet; exact-head CI and independent review are pending.
+- The implementation and AIPOS evidence are published to the existing branch. Draft PR #3787 is open against `main` at 0887d23a09c4e93a2bf47ca8bc52c796a941d79c; GitHub reported it mergeable at the last metadata check. Its current head's workflows were queued. No reviewer has been requested or submitted a review.
 - The related #3783 exact-head CI completed successfully, but its independent non-author review is still absent. That PR is separate and is not modified by this work.
 
 ## Next
 
-The implementation and AIPOS evidence are published to the existing work-order branch. The required repository preflight scripts passed with dependency auto-install disabled. Local Git remains inode constrained (1 free inode). Open one Draft PR from the verified branch; exact-head CI and an owner-designated independent review remain pending.
+Draft PR #3787 is open against `main` at 0887d23a09c4e93a2bf47ca8bc52c796a941d79c and was reported mergeable at the last check. The required repository preflight scripts passed with dependency auto-install disabled. Local Git remains inode constrained (1 free inode). Verify exact-head CI for the final PR head and obtain an owner-designated independent non-author review before any merge/release consideration.
 
 ## Other current core gates
 

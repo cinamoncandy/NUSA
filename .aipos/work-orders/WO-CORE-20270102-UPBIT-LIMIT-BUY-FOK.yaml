@@ -76,7 +76,9 @@ local_validation:
   aggregate_pnpm_preflight: PASS_WITH_DEPENDENCY_AUTO_INSTALL_DISABLED
   dependency_note: "No package files changed. Existing TypeScript 5.9.3 from a sibling checkout was used for strict compile; the available js-yaml 4.3.2 is one patch below the lockfile's 4.3.3. pnpm auto-install was disabled only to run the repository's unchanged preflight scripts against these existing modules; exact-lockfile CI remains pending."
   git_publication: PASS_EXISTING_BRANCH_UPDATED_VIA_GITHUB_API_LOCAL_GIT_INODE_LIMIT_REMAINS
-pull_request: DRAFT_PR_PENDING_CREATION
-exact_head_ci: PENDING_DRAFT_PR_CREATION
+pull_request: 3787
+pull_request_base_sha_at_open: 0887d23a09c4e93a2bf47ca8bc52c796a941d79c
+mergeability_at_last_check: MERGEABLE
+exact_head_ci: PENDING_FINAL_DRAFT_PR_HEAD
 independent_review: PENDING_OWNER_DESIGNATED_NON_AUTHOR_REVIEW
-next: Open one Draft PR from the verified work-order branch. Keep the adapter dormant and mutation-disabled; exact-head CI and owner-designated independent review remain required.
+next: Verify exact-head CI for Draft PR #3787 and obtain the owner-designated independent non-author review; keep the adapter dormant and mutation-disabled.
