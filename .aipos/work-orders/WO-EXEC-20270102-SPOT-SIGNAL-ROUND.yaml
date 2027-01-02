@@ -1,0 +1,47 @@
+id: WO-EXEC-20270102-SPOT-SIGNAL-ROUND
+title: "One answer shape for every spot strategy, and the step from those answers to one round of orders"
+status: READY_FOR_REVIEW
+priority: P1
+owner: nusa-development
+base_branch: main
+base_sha: 0887d23a09c4e93a2bf47ca8bc52c796a941d79c
+depends_on: PR 3784 (order size, exit decision, plan for several strategies); this branch contains its commits at 411034cf
+authority_impact: none
+owner_approval: "2027-01-02: OWNER directive on connecting the existing strategies and tidying duplicates, section 2 (connect strategy signals to the shared order shape, conflicts for one market and for cash, separate positions, costs and results, missing and late data). Development and tests only."
+scope:
+  - apps/execution/src/spot-signal-round.ts
+  - apps/execution/src/index.ts (one export)
+  - packages/core/src/spotStrategySignals.ts
+  - tests/spot-signal-round.test.js
+  - tests/spot-strategy-signals.test.js
+exclusions:
+  - No caller in a running program, no wiring to PAPER, SHADOW or the server. The owner hold of 2026-12-28 on wiring the surge pullback to the server (PR 3725, PR 3738) is not touched.
+  - No stop, limit, capital, age or threshold chosen. The only numbers in the rules are those of their registrations.
+  - No change to Risk, TradePermission, the execution boundary, the scoring scripts or any file of PR 3784.
+  - The surge-avoidance condition is not in any code; its registration asks for its own SHADOW test first. M1P has no registration and no data. S2 to S5 stay as recorded, without enough data.
+why: "planSpotStrategies takes an exit decision, a target and a stop for every strategy, and nothing made those from what a strategy says. RET48, the breadth filter and the three ranking rules existed only as scripts that score them."
+change: "planSpotSignals takes BUY, TARGET, SELL, HOLD or WAIT of every strategy and market, decides about every holding, sizes the buys one after the other with what is left of cash, exposure and loss, and hands all to planSpotStrategies. spotSignalOfPaperDecision reads the decisions of the PAPER evaluators. spotStrategySignals.ts holds the registered rules as signals."
+strategy_states:
+  surge_pullback: "connected to the plan and tested with its real evaluator; its study FAILED (-35.9 to -75.3 bp before costs)"
+  ret48: "connected to the plan; no stop, so no buy is possible; decided 2028-03-31"
+  breadth_filter: "connected to the plan for its own basket; no stop, so no buy is possible; decided 2027-06-07 at the latest. Never tested as a filter for another strategy and not offered as one"
+  low_volatility_reversal_28d_reversal_1d: "connected to the plan; no stop, so no buy is possible; recorder stopped with no rows"
+  volatility_breakout_v1: "its decision shape is read; the strategy itself is in PR 3719"
+  sma_donchian_rsi: "their decision shape is read; no stop, so no buy is possible"
+verification:
+  - "tests/spot-strategy-signals.test.js: every hour and every day of invented prices, holes included, against signalTable and tradesFor (RET48), buildSeries (breadth) and buildRows and selectAt (ranking)"
+  - "tests/spot-signal-round.test.js: the answer shape by hand, then the real surge-pullback evaluator from signal to sale (support, 2R, twelve minutes, part fill, late signal, missing minutes, another strategy in the same market), then 60 runs of four strategies in one account with the existing position ledger, where cash and every result add up exactly"
+  - "312 deliberate faults in the two compiled modules; 48 went unnoticed. They were read one by one. Those that mattered (ages exactly at the limit, two holdings with stops, ten markets, half of them above) got a test; the others give the same answer, sit in comments or round by one hundred-millionth of a KRW"
+  - full tsc, type-safety audit, preflight
+safety_choices:
+  - "The registrations forbid computing a signal on prices still to be judged. The rules throw for such a time: RET48 from 2026-12-11 to 2028-03-31, breadth and ranking from 2026-12-05 to 2027-06-07T03:00Z. Tests use the year 2001 and invented prices."
+  - "WAIT, a missing answer and an old HOLD are UNKNOWN for a holding, never HOLD. An old SELL still sells."
+  - "No buy anywhere while an order has no known end or a held market has no known price."
+known_limits:
+  - "The support of the surge pullback sizes the buy but is not watched between two completed closes, because the tested rule looks at closes only. A fall within a minute, or while minutes are missing, can lose more than the size assumed."
+  - "Nothing sells a surge-pullback holding by the clock when the bars stop for good; the answer then is UNKNOWN. A time limit as a second line is the caller's choice (holdUntilMs)."
+  - "readSurgePullbackPositionContext reads all fills of a market and answers UNKNOWN when another strategy bought there. With several strategies it has to be given the fills of its own strategy."
+  - "A round plans, it does not send. Nothing here was tried against a venue."
+independent_review: "None yet."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure functions."
+next: "Open a PR after PR 3784 is merged and the owner says so. Interface note to CORE on issue 3772."
