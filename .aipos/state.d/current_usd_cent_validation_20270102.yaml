@@ -1,6 +1,6 @@
 current_usd_cent_validation_20270102:
   work_order: WO-CORE-20270102-USD-CENT-VALIDATION
-  status: DRAFT_OPEN_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
+  status: DRAFT_OPEN_PENDING_EVIDENCE_HEAD_CI_AND_INDEPENDENT_REVIEW
   branch: WO-CORE-20270102-USD-CENT-VALIDATION
   base_sha: 54b6a798e4537cbd8006766c87025570739c4774
   implementation_commit: a03882a5560e9c15ac37eec2e525dddd9476afdf
@@ -19,8 +19,11 @@ current_usd_cent_validation_20270102:
   pre_aipos_update_head: 61997a69a6b3913902738d6b5fb0601a4adb72b9
   prior_ci_run: "53309817544 FAILED because repository portability found an absolute Unix home path in the three AIPOS evidence files; this update removes that environment-specific path."
   mergeability: MERGEABLE_AT_LAST_METADATA_CHECK
-  exact_head_ci: PENDING_AFTER_LOCAL_PORTABILITY_RECHECK
+  exact_head_ci: PASS_COMMIT_2f6704b06e0b220efc65ede959e2cf2406fc3ef5_RUN_53310388272
+  paper_runtime: PASS_RUN_53310388284
+  restricted_live_and_read_only_checks: PASS_RUNS_53310388342_53310388329_53310388273_53310388314
+  next_evidence_commit_ci: PENDING
   independent_review: PENDING_NON_AUTHOR_REVIEW
   merge_deployment_activation: NOT_PERFORMED
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
-  next: "Pass local portability and final AIPOS checks, then verify exact-head CI for PR #3789 and obtain a per-PR non-author reviewer designation; keep the PR Draft and unmerged until independent review passes."
+  next: "Verify exact-head CI for the evidence-only update and obtain a per-PR non-author reviewer designation; keep PR #3789 Draft and unmerged until independent review passes."

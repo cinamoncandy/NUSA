@@ -74,7 +74,10 @@ local_validation:
   prior_exact_head_ci: "Run 53309817544 failed because repository portability found an absolute Unix home path in the three AIPOS evidence files; this update removes the environment-specific path."
   repository_validation: "PASS: AIPOS drift, cross-AI conformance, work-order provenance, repository architecture truth, safety architecture, AI zero-authority, architecture, research architecture, architecture surfaces, safety invariants, and safety-input checks."
   diff_check: PASS
-  exact_head_ci: PENDING_AFTER_LOCAL_PORTABILITY_RECHECK
+  exact_head_ci: "PASS for SHA 2f6704b06e0b220efc65ede959e2cf2406fc3ef5 (run 53310388272): validation, all four core coverage shards, and UI/E2E coverage passed."
+  paper_runtime: "PASS for the same SHA (run 53310388284)."
+  restricted_live_and_read_only_checks: "PASS for the same SHA (runs 53310388342, 53310388329, 53310388273, and 53310388314)."
+  evidence_commit_ci: PENDING
   independent_review: PENDING_NON_AUTHOR_REVIEW
 pull_request: 3789
 pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3789
@@ -85,4 +88,4 @@ mergeability: MERGEABLE_AT_LAST_METADATA_CHECK
 independent_review: PENDING_NON_AUTHOR_REVIEWER_DESIGNATION
 deployment: NOT_PERFORMED
 activation: NOT_PERFORMED
-next: "Complete the PR #3789 AIPOS evidence update, verify exact-head CI, and obtain a per-PR non-author reviewer designation; keep the PR Draft and unmerged until independent review passes."
+next: "Verify exact-head CI for the evidence-only update and obtain a per-PR non-author reviewer designation; keep PR #3789 Draft and unmerged until independent review passes."
