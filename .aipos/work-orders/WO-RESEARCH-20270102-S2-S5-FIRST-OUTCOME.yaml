@@ -5,7 +5,7 @@ created: 2027-01-02
 implementation_branch: claude/s2-s5-first-outcome
 assignee: claude
 reviewer: owner
-owner_request: "The owner ran the registered scoring on the host on 2027-01-02 and pasted the output."
+owner_request: "The owner ran the registered scoring on the host on 2027-01-02 and pasted the output. Owner decision of 2027-01-02 10:35 KST: S2 to S5 are final as INSUFFICIENT_DATA, without the one allowed re-run."
 objective: "Keep the first outcome exactly as printed, with its cause and limits, as the registrations require. No rule, threshold, span or data is changed and nothing is scored again."
 change:
   - "docs/research-data/s2-s5-first-outcome-2027-01-02.txt (new): the output, byte-identical to the host file by SHA-256."
@@ -22,7 +22,8 @@ safety:
 authority_impact: none
 validation:
   - "SHA-256 of the kept output equals the value printed by the host; work-order tests; pnpm run preflight; tsc; type-safety audit."
+  - "2027-01-02: the first automatic independent review (c9d4c06c) gave FAIL with two P2, both in the text: collector stops outside the training spans were cited as a possible cause, and the re-run rule was quoted without its deadline and the separate rule of S5. Both confirmed and corrected, with its notes. The new head has not been reviewed."
 acceptance:
-  - "The owner decides whether the outcome is final without the one allowed re-run, then an independent non-author review."
-unverified: "Whether the spread bar or missing training hours kept the number of eligible markets below 60. Whether an older host still holds more order-book rows."
-remaining: "Entries in docs/research-ledger/experiments.json together with the runtime snapshot; the receipt for cohort 1 after the decision and the review."
+  - "Independent non-author review of the exact head. The decision that the outcome is final was made by the owner (owner_request)."
+unverified: "How much the spread bar and per-market gaps each reduced the number of eligible markets (a collector-wide stop is ruled out as the cause for S2, S4 and S5, by inference from the counts). Whether an older host still holds more order-book rows. The SHA-256 value of the database copy, which the host checked but did not print."
+remaining: "Entries in docs/research-ledger/experiments.json together with the runtime snapshot, after deciding how a study without a verdict is recorded (the meta-learner would read it as a failed trial); the receipt for cohort 1 after the independent review; restarting the recorder is a separate owner decision."
