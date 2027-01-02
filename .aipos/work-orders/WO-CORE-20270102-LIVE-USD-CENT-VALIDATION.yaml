@@ -24,6 +24,7 @@ scope:
   - apps/cloud/src/liveBrokerTransportAdapter.test.ts
   - .aipos/work-orders/WO-CORE-20270102-LIVE-USD-CENT-VALIDATION.yaml
   - .aipos/state.d/current_live_usd_cent_validation_20270102.yaml
+  - .aipos/handoffs/2027-01-02-live-usd-cent-validation.md
 exclusions:
   - Do not define or change the canonical Upbit order request shape from issue #3772 item 1.
   - Do not add credentials, network calls, a live broker implementation, or an execution call site.
@@ -40,7 +41,7 @@ acceptance:
   - The exact cent grid from USD 0.01 through USD 1000.00 is accepted.
   - Fractional-cent, non-finite, non-positive, and unsafe-cent values are rejected.
   - Existing invalid-request and default-adapter fail-closed regressions continue to pass.
-  - Focused validation and repository preflight pass on the exact implementation head.
+  - Focused code validation passes locally, relevant direct preflight components pass, and exact-head PR CI passes.
   - The PR remains draft pending independent non-author review and exact-head CI.
 safety:
   mode: PAPER_ONLY
@@ -74,6 +75,7 @@ local_validation:
   aipos_contracts: PASS_YAML_DRIFT_CROSS_AI_PROVENANCE
   diff_check: PASS
   pnpm_preflight_aggregator: BLOCKED_ENV_MISSING_ROOT_NODE_MODULES_AUTO_INSTALL_CANNOT_CREATE_DEFAULT_PNPM_HOME
-exact_head_ci: PENDING_AFTER_AIPOS_STATE_SYNC
+  portability_after_handoff_fix: PASS
+exact_head_ci: PRIOR_HEAD_FAILED_PORTABILITY_FIXED_POST_FIX_HEAD_PENDING
 independent_review: PENDING_OWNER_DESIGNATED_NON_AUTHOR_REVIEW
-next: "Verify CI against PR #3783's current head after this AIPOS sync; keep Draft until it passes and an independent non-author validator is assigned and reviews it. Do not self-approve or merge."
+next: "Verify CI against PR #3783's head after the portability wording fix; keep Draft until it passes and an independent non-author validator is assigned and reviews it. Do not self-approve or merge."
