@@ -27,7 +27,7 @@ rules:
   - "EXITING is named when a sale was sent since the last buy. A cut looks the same, so it is not guessed."
   - "After a loss no signal given up to now buys."
 verification:
-  - "tests/spot-execution-link.test.js, 22 tests, 6 of them new: a cold start with the stored memory at eight points of a trade gives the same memory; without it at four points, with and without the decision of the strategy; rows from before the last buy; 26 broken rows; and the finding below"
+  - "tests/spot-execution-link.test.js, 22 tests, 6 of them new: a cold start with the stored memory at eight points of a trade gives the same memory; without it at four points, with and without the decision of the strategy; rows from before the last buy; 27 broken rows; and the finding below"
   - "60 invented worlds of two strategies and two markets, every third on SQLite with cold starts in between: about 190 with a stored memory, equal to that of a process that had not ended, and about 260 without. What is held is the same, no stop belongs to another buy, no signal buys twice, no false mismatch of the account"
   - "121 deliberate faults in the compiled module: 115 caught, the six left change no result"
   - full tsc, type-safety audit, preflight
