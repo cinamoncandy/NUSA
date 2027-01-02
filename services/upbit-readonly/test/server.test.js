@@ -9,6 +9,8 @@ const {
   ACCOUNT_SUMMARY_PATH,
   LEGACY_ACCOUNTS_PATH,
   createUpbitJwt,
+  createAccountFingerprint,
+  maskAccountReference,
   loadUpbitAccounts,
   normalizeUpbitAccountSummary,
   safeTokenMatch,
@@ -51,6 +53,17 @@ test("accounts loader performs GET against the read-only Upbit endpoint", async 
   assert.equal(accounts[0].currency, "KRW");
 });
 
+test("account identity is masked and HMAC-bound without exposing either credential", () => {
+  const masked = maskAccountReference("123e4567-e89b-12d3-a456-426614174000");
+  const fingerprint = createAccountFingerprint("123e4567-e89b-12d3-a456-426614174000", "secret-key");
+  assert.match(masked, /^[A-Za-z0-9]{4}\*{4}[A-Za-z0-9]{4}$/);
+  assert.match(fingerprint, /^[a-f0-9]{64}$/);
+  assert.equal(fingerprint, createAccountFingerprint("123e4567-e89b-12d3-a456-426614174000", "secret-key"));
+  assert.notEqual(fingerprint, createAccountFingerprint("123e4567-e89b-12d3-a456-426614174000", "rotated-secret"));
+  assert.equal(masked.includes("123e4567-e89b-12d3-a456-426614174000"), false);
+  assert.equal(fingerprint.includes("secret-key"), false);
+});
+
 test("accounts loader rejects malformed provider payloads", async () => {
   const fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ currency: "KRW" }) });
   await assert.rejects(loadUpbitAccounts({ env, fetchImpl }), /not an array/);
@@ -73,6 +86,16 @@ test("summary normalization aggregates KRW and separates assets", () => {
       { currency: "ETH", available: 2, locked: 0, avgBuyPrice: 4000000, unitCurrency: "KRW" },
     ],
   });
+});
+
+test("summary normalization accepts only paired, bounded masked account identity and fingerprint", () => {
+  const identity = { maskedAccountReference: "123e****4000", accountFingerprint: "a".repeat(64) };
+  const summary = normalizeUpbitAccountSummary([], { now: 1, ...identity });
+  assert.equal(summary.maskedAccountReference, identity.maskedAccountReference);
+  assert.equal(summary.accountFingerprint, identity.accountFingerprint);
+  assert.throws(() => normalizeUpbitAccountSummary([], { now: 1, maskedAccountReference: identity.maskedAccountReference }), /identity/);
+  assert.throws(() => normalizeUpbitAccountSummary([], { now: 1, ...identity, maskedAccountReference: "123e4567-e89b-12d3-a456-426614174000" }), /reference/);
+  assert.throws(() => normalizeUpbitAccountSummary([], { now: 1, ...identity, accountFingerprint: "not-a-fingerprint" }), /fingerprint/);
 });
 
 test("summary normalization handles empty and zero balances", () => {
@@ -125,9 +148,12 @@ test("canonical summary endpoint returns stable normalized data and does not exp
   assert.equal(body.mode, "READ_ONLY");
   assert.equal(body.cash.available, 1000);
   assert.equal(body.assets[0].currency, "BTC");
+  assert.match(body.maskedAccountReference, /^[A-Za-z0-9]{4}\*{4}[A-Za-z0-9]{4}$/);
+  assert.match(body.accountFingerprint, /^[a-f0-9]{64}$/);
   assert.equal(captured.url, UPBIT_ACCOUNTS_URL);
   assert.equal(captured.options.method, "GET");
   assert.equal(JSON.stringify(body).includes("secret-key"), false);
+  assert.equal(JSON.stringify(body).includes("access-key"), false);
 });
 
 test("legacy accounts endpoint remains a normalized compatibility path", async () => {

@@ -42,6 +42,7 @@ import { PAPER_WRITER_LEASE_DURATION_MS, SqliteCloudPaperAccountRepository, pape
 import { createCloudAiRuntime } from "./ai/runtime";
 import { resolvePaperTradePermissionAuthority } from "./paperTradePermissionAuthorityFromEnv";
 import { isPaperOrderPathEnabled, registerGracefulShutdown, startCloudRuntimeFromOptions, type CloudRuntimeHandle } from "./runtime";
+import { createRealReadOnlyRuntimeMonitorFromEnvironment } from "./realReadOnlyRuntimeMonitor";
 import { readClosedLearningProductionConfig } from "./closedLearningProductionConfig";
 import { ClosedLearningResearchWorkerClient } from "./closedLearningResearchWorkerClient";
 import { ClosedLearningResearchDecisionHistory } from "./closedLearningResearchDecisionHistory";
@@ -231,6 +232,7 @@ export function startClosedLearningProductionRuntime(env: NodeJS.ProcessEnv = pr
     researchAutomation: researchExperiments?.orchestrator,
     aiRuntime: cloudAiRuntime,
     eventLoopWorkTracker,
+    realReadOnlyRuntimeMonitor: createRealReadOnlyRuntimeMonitorFromEnvironment(env),
     closedLearningStatus: () => loopStatus.snapshot(),
     researchIntervalTicks: () => researchExperiments?.experimentTicksByInterval() ?? null,
     researchRollingHoldout: () => researchExperiments?.rollingHoldoutByInterval() ?? null,

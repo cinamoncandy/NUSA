@@ -23,14 +23,37 @@ No execution, risk, capital, or threshold behavior was enabled. Tests use inject
 - Targeted execution, reconciliation, persistence/restart, mock adapter, and LIVE safety suite: 91/91 pass.
 - Root TypeScript compile: pass.
 - Architecture, safety invariants, restricted-LIVE governance/capability, read-only broker integration, repository truth, AIPOS YAML/drift/conformance/provenance/evidence checks, and the five preflight component scripts: pass.
-- Exact-head GitHub CI is pending until the final branch head is pushed and a Draft PR is opened. No non-author review is claimed; OWNER previously requested proceeding without one.
+- Exact-head GitHub checks passed on PR #3529 head `00e8a47aedbaf55a9be0cc25554271e14d6c1084` against base `85b358b2c2588dbf994a4bab4096aeb5f895f11b`; all seven required runs passed. A separate read-only exact-head review found no actionable findings. This is not an independent human approval or release approval.
+
+## Merge and post-merge evidence
+
+- PR #3529: https://github.com/cinamoncandy/NUSA/pull/3529 — merged 2026-12-12 07:14:58 UTC.
+- Merge commit and current `main`: `dc17db617d8cd9a32b96abbde37ef675f5d7da89`.
+- Exact-head required runs passed: CI `48942841239`, Mobile Native `48942841319`, Actual PAPER Public-Market Runtime Evidence `48942841296`, Read-only Broker Credential Integration `48942841184`, Restricted LIVE Activation Rehearsal `48942841241`, Restricted LIVE Capability Surface Guard `48942841173`, and Restricted LIVE Transport Credential Readiness `48942841169`.
+- Post-merge main CI `48945904964` and Actual PAPER runtime evidence `48945904981` passed.
+- Android Stable Release Trigger `48945905148` failed after dispatching Android Stable Release run `48946849190`. Signing readiness passed, but `Build and publish exact stable APK` failed because Maven Central returned HTTP 429 while resolving `org.jetbrains.kotlin.jvm.gradle.plugin:2.1.20`. Firebase distribution and release finalization were skipped; the published stable target remains `85b358b2c2588dbf994a4bab4096aeb5f895f11b`, so no new artifact was published. No retry was started because it could publish an Android release and that action is outside this task.
 
 ## Remaining blockers
 
 - A real Upbit LIVE submit/cancel adapter and credential execution transport are not implemented because WO-0051 and the OWNER decision on PR #1085 prohibit them.
 - Actual read-only account-to-ledger reconciliation and real exchange outage/restart recovery remain unverified/unwired. Keep those states UNKNOWN; do not treat synthetic tests as production evidence.
-- Issue #659 remains `IN_PROGRESS`; its canonical external evidence readers remain incomplete.
+- Issue #659 remains `IN_PROGRESS`; canonical risk, governance, shadow, exact-head, and other external evidence readers remain incomplete.
+
+## Read-only relay wiring in PR #3530
+
+- Current Draft PR: https://github.com/cinamoncandy/NUSA/pull/3530 (`codex/issue-659-postmerge-state-20261212`, based on `dc17db617d8cd9a32b96abbde37ef675f5d7da89`).
+- The existing Upbit relay account summary now returns only a masked credential hint and a stable HMAC-SHA256 fingerprint alongside the previously sanitized balances/assets. Raw Upbit credentials are not returned.
+- Cloud uses only authenticated `GET http://127.0.0.1:3001/api/v1/account/summary`, polls every 30 seconds, and marks evidence stale after the existing 90-second bound. Both Cloud production composition roots wire the same monitor into the existing REAL_READ_ONLY endpoint and `LiveReadinessSourceProvider` readers.
+- Missing/invalid tokens, stale/malformed summaries, authentication failures, and relay errors remain non-ready. Reconciliation remains `UNKNOWN`; no order endpoint is called, and `liveAuthority=NONE`, `productionMutationAllowed=false`, and `aiAuthority=ZERO_AUTHORITY` are fixed.
+- Local validation after the last edit: focused Cloud tests 13/13, Upbit relay tests 21/21, focused TypeScript dependency-graph check and emit, AIPOS YAML/drift/provenance/evidence, architecture/safety, restricted-LIVE, and read-only-broker guards pass. The full repository TypeScript check could not run because the minimal temporary tool install lacks unrelated Electron/React/Vitest/Sigstore workspace dependencies. The security gate confirmed backports PASS and secret scan 0, but license verification is blocked because the full lockfile package metadata is not installed. No production relay, secret file, or Oracle runtime was read; deployed token availability and live account status remain `UNKNOWN`.
+- Owner requested no non-author review. Keep PR #3530 Draft; exact-head GitHub CI remains pending. No deployment, merge, or runtime evidence claim.
+
+### Exact-head CI follow-up
+
+- The first published head `7ea4970368e4f35463032528c2e4fca856f4180e` passed the Restricted LIVE Activation Rehearsal, Restricted LIVE Transport Credential Readiness, Restricted LIVE Capability Surface Guard, Read-only Broker Credential Integration, and Actual PAPER Public-Market Runtime Evidence workflows. Its CI validation job failed at the security gate because two test fixture values used a non-approved literal bearer-token placeholder; coverage shards passed, and later validation steps were skipped.
+- Replaced both fixture literals with the security scanner's explicit `test` placeholder without changing the scan rules. `tests/real-read-only-runtime-monitor.test.js` passes 5/5 and the changed-file secret scan reports zero findings. A fresh exact-head CI run is required after publishing this correction.
+- PR #3530 remained Draft and mergeable at head `7ea4970`; publish the correction with a guarded fast-forward update, then recheck its exact-head CI. Do not deploy, merge, access credentials, or request non-author review.
 
 ## Next permitted action
 
-Complete AIPOS validation and workspace cleanup, push the existing branch as a fast-forward, open one Draft PR, then inspect CI and its exact head. Do not merge, deploy, activate LIVE, change WO-0051, or claim real-account evidence.
+Keep `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, and `aiAuthority=ZERO_AUTHORITY`. Publish the scanner-clean test-fixture correction to the existing Draft PR #3530, then verify the new exact-head CI. Do not request non-author review, mark Ready, deploy, merge, connect an order endpoint, change WO-0051, access production secrets, or claim runtime account-to-ledger/recovery evidence. Continue Issue #659 only through canonical read-only evidence; actual account-to-ledger reconciliation and real exchange outage/restart recovery remain UNKNOWN.
