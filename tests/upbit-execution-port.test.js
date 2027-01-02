@@ -369,3 +369,89 @@ test("explicit opt-in cannot sign or transmit any mutation, including direct tra
     { status: "UNKNOWN", reasonCode: "UPBIT_MUTATION_DISABLED" });
   assert.equal(calls, 0);
 });
+
+test("accepted Upbit orders that terminate as cancel become closed and preserve any returned fills", async () => {
+  const { SqliteDatabase } = require("../dist/packages/storage/src/index.js");
+  const { SqliteDurableExecutionRepository } = require("../dist/packages/storage/src/durable-execution.js");
+  const repositoryFactories = [
+    { name: "memory", create: () => ({ repository: new InMemoryExecutionRepository(), close: () => {} }) },
+    { name: "sqlite", create: () => {
+      const db = new SqliteDatabase(":memory:");
+      return { repository: new SqliteDurableExecutionRepository(db), close: () => db.close() };
+    } },
+  ];
+  const scenarios = [
+    { name: "FOK limit buy without a fill", request: requestFixture({ side: "BUY" }), order: {}, expectedQuantity: "0", expectedFillCount: 0 },
+    { name: "limit sell canceled outside the engine", request: requestFixture({ side: "SELL" }), order: {}, expectedQuantity: "0", expectedFillCount: 0 },
+    { name: "market sell without a fill", request: requestFixture({ side: "SELL", orderType: "MARKET", limitPrice: null }), order: {}, expectedQuantity: "0", expectedFillCount: 0 },
+    {
+      name: "market buy canceled after a fill",
+      request: requestFixture({ side: "BUY", orderType: "MARKET", requestedQuantity: null, requestedQuoteAmount: "101", limitPrice: null }),
+      order: {
+        executed_volume: "1",
+        remaining_volume: "0",
+        trades_count: 1,
+        trades: [{ uuid: "cancelled-market-buy-fill", volume: "1", price: "100", fee: "0.05", created_at: "2026-12-12T00:02:00Z" }],
+        paid_fee: "0.05",
+      },
+      expectedQuantity: "1",
+      expectedFillCount: 1,
+    },
+  ];
+
+  for (const repositoryFactory of repositoryFactories) {
+    for (const scenario of scenarios) {
+      const { repository, close } = repositoryFactory.create();
+      const methods = [];
+      let submitted;
+      const client = mutationClient(async (_url, init) => {
+        methods.push(init.method);
+        if (init.method === "POST") {
+          submitted = JSON.parse(init.body);
+          return jsonResponse(orderFixture({
+            uuid: "accepted-order",
+            identifier: submitted.identifier,
+            side: submitted.side,
+            ord_type: submitted.ord_type,
+            price: submitted.price ?? null,
+          }), 201);
+        }
+        return jsonResponse(orderFixture({
+          uuid: "accepted-order",
+          identifier: submitted.identifier,
+          side: submitted.side,
+          ord_type: submitted.ord_type,
+          price: submitted.price ?? null,
+          state: "cancel",
+          ...scenario.order,
+        }));
+      });
+      try {
+        const service = new ExecutionService(repository, new UpbitExchangeExecutionPort(client), true);
+        let record = await service.createIntent({
+          strategyId: "synthetic",
+          market: "KRW-BTC",
+          side: scenario.request.side,
+          orderType: scenario.request.orderType,
+          requestedQuantity: scenario.request.requestedQuantity,
+          requestedQuoteAmount: scenario.request.requestedQuoteAmount,
+          limitPrice: scenario.request.limitPrice,
+        });
+        record = await service.approveRisk(record.executionId, "synthetic-risk");
+        record = await service.queue(record.executionId);
+        record = await service.submit(record.executionId);
+        assert.equal(record.state, "ACCEPTED", `${repositoryFactory.name}: ${scenario.name} accepted`);
+
+        [record] = await service.replayRecovery();
+
+        assert.equal(record.state, "CANCELED", `${repositoryFactory.name}: ${scenario.name} terminal state`);
+        assert.equal(record.filledQuantity, scenario.expectedQuantity, `${repositoryFactory.name}: ${scenario.name} filled quantity`);
+        assert.equal(repository.fills(record.executionId).length, scenario.expectedFillCount, `${repositoryFactory.name}: ${scenario.name} fill rows`);
+        assert.deepEqual(await service.listActiveExecutions(), [], `${repositoryFactory.name}: ${scenario.name} closed active set`);
+        assert.deepEqual(methods, ["POST", "GET"], `${repositoryFactory.name}: ${scenario.name} transport calls`);
+      } finally {
+        close();
+      }
+    }
+  }
+});

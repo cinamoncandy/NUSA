@@ -21,8 +21,9 @@ test("storage transition table mirrors the canonical execution table", () => {
   const source = require("node:fs").readFileSync("packages/storage/src/durable-execution.ts", "utf8");
   const canonical = allowedExecutionTransitions();
   for (const [from, targets] of Object.entries(canonical)) {
-    assert.ok(source.includes(`${from}: [`), `mirror table missing state ${from}`);
-    for (const to of targets) assert.ok(source.includes(`"${to}"`), `mirror table missing edge ${from}->${to}`);
+    const row = new RegExp(`\\b${from}: (\\[[^\\]]*\\])`).exec(source);
+    assert.ok(row, `mirror table missing state ${from}`);
+    assert.deepEqual(JSON.parse(row[1]), [...targets], `mirror table differs for ${from}`);
   }
   assert.equal(Object.keys(canonical).length, 16);
 });
