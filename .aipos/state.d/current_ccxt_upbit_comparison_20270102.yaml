@@ -1,0 +1,17 @@
+current_ccxt_upbit_comparison_20270102:
+  work_order: WO-EXEC-20270102-CCXT-UPBIT-COMPARISON
+  status: IN_PROGRESS
+  branch: codex/WO-EXEC-20270102-CCXT-UPBIT-COMPARISON
+  ci_evidence_head: 58e74c60a9f260cf8bcfad72e5e9d0db15a8a211
+  base_sha: 54b6a798e4537cbd8006766c87025570739c4774
+  finding: "Pinned CCXT 4.6.0 method-level Upbit KRW spot mock comparison passed 10/10. KEEP_NATIVE: native NUSA adapter plus durable unknown-outcome and identifier reconciliation already fits the core boundary; CCXT would not replace those contracts, has generic price precision/no aggregate fetchMyTrades/fetchOrders, and adds 6 runtime dependencies / 72,411,982 unpacked bytes."
+  source_integrity: "npm tarball SHA-512 and upstream package/js/src/upbit.js SHA-256 verified by the repeatable evidence script."
+  native_baseline: "PR #3533 merged the dormant native adapter; current main keeps submit/cancel disabled by default. PR #3787 remains a separate draft; focused local tests 42/42 pass, exact-head CI fails only the Windows research-candle-retention median threshold, and independent review is pending."
+  independent_review: PENDING
+  pull_request: 3788
+  pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3788
+  pull_request_state: DRAFT_OPEN
+  implementation_commit: 98756fc071e413aa39ea18923698c18d9caf7ec3
+  ci_result: "Corrected exact-head runs 53301621105 (7648c9ab25368fab29903c27f08dc15df1a52bb3) and 53303171827 (58e74c60a9f260cf8bcfad72e5e9d0db15a8a211) each completed with 13 successful checks and 2 conditionally skipped causal regression checks. Initial run 53300732176 failure was fixed by renaming the evidence fixture from .test.cjs to .cjs; the verified-source wrapper remains its only invocation path."
+  next: "Obtain a non-author independent review of #3788; corrected exact-head CI is green. Separately unblock #3787 CI/review. No production credentials, live endpoint, order, deployment, activation, or server/database access."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

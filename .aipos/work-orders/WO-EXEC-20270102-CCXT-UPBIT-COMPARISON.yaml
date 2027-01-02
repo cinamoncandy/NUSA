@@ -1,0 +1,83 @@
+id: WO-EXEC-20270102-CCXT-UPBIT-COMPARISON
+title: "Compare pinned CCXT Upbit spot support with NUSA's dormant native adapter"
+status: IN_PROGRESS
+priority: P1
+owner: nusa-development
+base_branch: main
+base_sha: 54b6a798e4537cbd8006766c87025570739c4774
+authority_impact: none
+owner_authorization: "2027-01-02 OWNER instruction: compare a pinned CCXT version with existing NUSA Upbit code before choosing adoption; use mocked responses only; no private credentials, live orders, funds, activation, or safety-boundary changes."
+objective: "Make an evidence-backed CCXT adoption decision for Upbit KRW spot without replacing NUSA's market-data, Paper, read-only account, durable execution, risk, accounting, or recovery paths."
+scope:
+  - .aipos/evidence/ccxt-upbit-4.6.0-mock-contract.cjs
+  - .aipos/evidence/run-ccxt-upbit-4.6.0-mock-contract.sh
+  - .aipos/work-orders/WO-EXEC-20270102-CCXT-UPBIT-COMPARISON.yaml
+  - .aipos/state.d/current_ccxt_upbit_comparison_20270102.yaml
+  - .aipos/handoffs/2027-01-02-ccxt-upbit-comparison.md
+exclusions:
+  - No production dependency or application code change.
+  - No Upbit private credentials, account access, exchange API request, order, cancel, transfer, withdrawal, or live activation.
+  - No Paper, risk, accounting, persistence, recovery, or strategy behavior change.
+  - No change to Claude-owned strategy, UI/UX, or shared spot-feasibility implementation.
+  - No server or database access or data deletion.
+  - No change to WO-0051, its human/environment gate, or its authority.
+comparison:
+  ccxt_version: 4.6.0
+  package_license: MIT
+  npm_dist_integrity: "sha512-0eBGoU4nTcYCEmUyx2he4WOdsAevSS9HIJ4aHhZUVDXzG9xBS8Yb9wvcQCe8hIkg/vHlKdMM4q1ZXVU14F59Qg=="
+  upstream_upbit_module_sha256: 413ced146333fdf530912c9b9e395c3a9ac1d903226cd05a9cc46f122186a329
+  package_unpacked_bytes: 72411982
+  runtime_dependencies: 6
+  evidence_scope: "Runs the pinned upstream Upbit subclass methods with local synthetic base helpers and stubbed private/public endpoint functions. It does not instantiate CCXT's real HTTP/signing transport and never calls api.upbit.com."
+  capability_findings:
+    - "Public KRW market listing exists through /market/all."
+    - "Market-buy order maps the requested quote KRW amount to Upbit ord_type=price and price; params.cost is also accepted."
+    - "Limit order, market sell, LIMIT FOK, and clientOrderId-to-identifier request mapping exist."
+    - "Positional fetchOrder/cancelOrder IDs map to UUID. The Upbit endpoint supports Identifier; fetchOrder passes an explicit params.identifier through. NUSA's native adapter has dedicated identifier-based lookup and mutation mapping."
+    - "Open, closed, and canceled order list methods exist. CCXT reports fetchOrders=false and fetchMyTrades=false; individual order responses may contain nested trade rows, but there is no unified aggregate user-trade history method."
+    - "Generic parsed market precision is 1e-8 for price and amount with no limits. fetchMarketById(/v1/orders/chance) exposes dynamic cost min/max but the parsed precision does not carry Upbit KRW price_unit."
+    - "A mocked method-level createOrder timeout is surfaced after one invocation; the real CCXT HTTP transport retry/signing behavior was not exercised. An order result that is unknown to the caller still needs durable intent and identifier-based reconciliation outside CCXT."
+    - "The published package is MIT, but its 72,411,982 unpacked bytes and six runtime dependencies add maintenance and dependency-review cost compared with NUSA's native adapter."
+official_upbit_references_checked_2027_01_02:
+  - "https://docs.upbit.com/kr/reference/new-order (POST /v1/orders; 주문 생성)"
+  - "https://docs.upbit.com/kr/reference/cancel-order (DELETE /v1/order; UUID or Identifier)"
+  - "https://docs.upbit.com/kr/reference/get-order (GET /v1/order; UUID or Identifier)"
+  - "https://docs.upbit.com/kr/reference/list-open-orders (GET /v1/orders/open)"
+  - "https://docs.upbit.com/kr/reference/list-closed-orders (GET /v1/orders/closed)"
+  - "https://docs.upbit.com/kr/reference/available-order-information (페어별 주문 가능 정보 조회; GET /v1/orders/chance; per-market fees and order constraints)"
+native_nusa_status:
+  - "apps/desktop/src/exchange/upbitRestAdapter.ts is the existing authenticated read-only account/order/order-chance/snapshot adapter; its submitOrder and cancelOrder methods fail closed."
+  - "apps/desktop/src/exchange/upbitExecutionRestClient.ts contains the dormant mutation request mapping and explicit identifier lookup; the default/runtime path remains disabled."
+  - "apps/execution/src/durable-execution.ts persists client identity, maps ambiguous submit/cancel outcomes to unknown/reconciliation states, and provides identifier-driven recovery through the execution port."
+  - "PR #3533 merged the code-only dormant adapter with synthetic transport and durable-execution tests. It did not enable the production adapter or establish live-account, venue outage, or restart evidence."
+  - "PR #3787 is an open draft for native LIMIT BUY FOK and accepted-to-canceled recovery. Current exact-head focused execution tests passed locally 42/42, but exact-head CI failed in the Windows research-candle-retention timing gate (78.9804 ms median versus 30 ms); independent review is absent. The PR is mergeable against current main but must remain separate from this comparison."
+  - "PR #3784 is Claude-owned and remains a draft; it does not connect the feasibility helper to an execution caller. This work leaves its files and scope untouched."
+open_pr_snapshot_2027_01_02:
+  main_sha: 54b6a798e4537cbd8006766c87025570739c4774
+  entries:
+    - "#3787 remains draft/open, head 0cfcccf5a6a6829f43701c0f21df5c81b11b7893, mergeable; exact-head CI 53292620958 failed at Windows research-candle-retention timing, companions passed, no review submission."
+    - "#3784 remains Claude-owned draft/open, head 65563ea6a8c6aa5cb0633e182da699afd82c82cf; exact-head CI and five companions passed; no review submission; helper remains unconnected."
+    - "#3783 remains draft/open at 53afd2ca1a14d5359f2e70002963cc921300b9c7; exact-head CI and companions passed; independent review was not observed in this snapshot."
+    - "#3759 remains draft/open at 031a6dc0a1c80c93056ee134b4d476343b3274d0; exact-head CI and companions passed; its three sitinurjannah-bot submissions are DISMISSED, so they are not current review approval."
+    - "#3763 remains draft/open at 8b1c9e42fee55809649653cc204a25e3690fd9d6; exact-head CI and companions passed; no review submission."
+    - "#3725 remains draft/open at d1d8e737b6847ca630e4229197f8e8651c9c5641; exact-head CI failed and companions passed; no review submission."
+    - "#3738 remains draft/open at 232df537b6847ca630e4229197f8e8651c9c5641; no workflow run or review submission observed."
+    - "#3788 remains draft/open at AIPOS follow-up head 58e74c60a9f260cf8bcfad72e5e9d0db15a8a211. Exact-head run 53303171827 completed: test, coverage aggregate, validation, four core shards, UI E2E, and five companion checks passed (13 successful); two causal regression checks were skipped by workflow conditions. No reviewer is designated and no review has been submitted."
+decision:
+  outcome: KEEP_NATIVE
+  rationale: "The native Upbit and durable-execution contracts already cover identifier-based unknown-result recovery, idempotency/persistence, fail-closed mutation policy, and NUSA reconciliation integration. CCXT's overlapping order mapping does not replace those contracts; its generic tick precision and missing aggregate user-trade history would still require native Upbit-specific handling. Adding the 72 MB / six-dependency package would duplicate rather than remove the critical code path."
+  reconsider_if: "A separately approved non-live evaluation shows a concrete native maintenance or capability gap that CCXT materially closes without weakening identifier recovery, risk gating, accounting, or default-disabled behavior."
+verification:
+  - ".aipos/evidence/run-ccxt-upbit-4.6.0-mock-contract.sh: PASS, 10/10 method-level tests after verifying npm tarball SHA-512 and exact Upbit module SHA-256. No credentials or Upbit endpoint were used."
+  - "Initial head cbe7a8db23f468b3ce516fe54fe31276aabb017f failed because the generic fast gate invoked the evidence .test.cjs fixture without the source-path environment supplied by its verified-source wrapper; assertions were not reached. Renamed the fixture to .cjs so only the wrapper invokes it. Corrected exact-head runs 53301621105 (7648c9ab25368fab29903c27f08dc15df1a52bb3) and 53303171827 (58e74c60a9f260cf8bcfad72e5e9d0db15a8a211) both completed with 13 successful checks and 2 conditionally skipped causal checks."
+  - "Existing native adapter evidence: PR #3533 exact-head CI and required companion workflows passed; current main retains the dormant adapter, not live authority."
+  - "CCXT real HTTP/signing/retry behavior, real exchange behavior, external account reconciliation, and production operations remain UNVERIFIED by design."
+independent_review: "PENDING. No reviewer was designated for a new PR in this task; no self-review or approval is claimed."
+pr: 3788
+pr_url: https://github.com/cinamoncandy/NUSA/pull/3788
+commit: 98756fc071e413aa39ea18923698c18d9caf7ec3
+merge: NOT_PERFORMED
+deployment: NOT_PERFORMED
+activation: NOT_PERFORMED
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; realOrderAuthority=false; realTransferAuthority=false; aiAuthority=ZERO_AUTHORITY; fail closed; protected holdout untouched."
+next: "Obtain a non-author independent review of #3788; exact-head CI runs 53301621105 and 53303171827 are green. Separately resolve PR #3787's Windows timing-gate failure without weakening the threshold, then obtain its independent review. WO-0051 remains human/environment gated for any live transition."
