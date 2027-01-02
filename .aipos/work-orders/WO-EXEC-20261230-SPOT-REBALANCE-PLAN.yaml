@@ -1,0 +1,32 @@
+id: WO-EXEC-20261230-SPOT-REBALANCE-PLAN
+title: "Turn target amounts for several spot markets into the orders of one round"
+status: READY_FOR_REVIEW
+priority: P2
+owner: nusa-development
+base_branch: main
+base_sha: 38fb0a6878a478e5284d3d300f276ee02e2c8ec6
+depends_on: WO-EXEC-20261230-SPOT-ORDER-FEASIBILITY (PR 3771); this branch contains its commits
+authority_impact: none
+owner_approval: "2026-12-30: OWNER directive for live-trading preparation. Development and tests only."
+scope:
+  - apps/execution/src/spot-rebalance-plan.ts
+  - apps/execution/src/index.ts (one export)
+  - tests/spot-rebalance-plan.test.js
+exclusions:
+  - No caller, no target, no weight, no limit chosen. buildPortfolioPlan decides amounts; this only shapes orders.
+  - The proposed first live profile (one market, one position, six orders a day) is not changed. An owner decision is needed before several markets are held.
+change: "Sells first, then buys in the given priority from the cash that is free now; sale proceeds wait for the next round. A buy that the cash cannot cover stops the ones after it. A blocked market is reported with its reason, never resized or replaced. Small differences are left alone by a stated tolerance."
+verification:
+  - tests/spot-rebalance-plan.test.js with 4, 5 and 56 markets, and 300 simulated sequences with partial fills that never overspend or oversell and always come to rest
+  - 12 of 12 deliberate faults are caught (one survived first; a test for the order limit on sells was added)
+  - full tsc, type-safety audit, preflight, architecture check
+  - "2026-12-31: two defects found by running it with short cash and blocked markets. The money of a blocked market went to the markets after it, against the stated rule (the old test had cash to spare); it is now kept back. Contexts of different times could be mixed, so an old quote looked fresh; this is now refused. Two tests added, and about 9 million random plans keep the cash, the priority and the holdings."
+  - "2027-01-01: after the Codex FAIL on 14810191 the same class was searched here: a missing leg, context or input threw a TypeError. Each is now a named SPOT_REBALANCE error, and a test puts every wrong value into every place of the input."
+known_limits:
+  - "Between a sell round and the buy round the basket is not on target. How long that may last, and what a fall in between costs, is not studied."
+  - "A holding above the venue's largest order stays BLOCKED with ABOVE_MAXIMUM_TOTAL, and a rest too small to sell stays BLOCKED for good. Neither is split or written off."
+  - "With cash equal to the targets and no spare, a rest of one market too small to order keeps its money back, and a later market can wait for ever. About 2 percent of spare cash avoided it in the review."
+  - "Order book depth is not looked at. The stated slippage is an assumption of the caller."
+independent_review: "Separate agent on dd106feb (2027-01-02): 2.8 million random plans equal to its own reference, no defect here; FAIL of the bundle for the ledger. The head after that fix is not reviewed."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function."
+next: "Review after PR 3771. Used only if a multi-market candidate passes its registered study."

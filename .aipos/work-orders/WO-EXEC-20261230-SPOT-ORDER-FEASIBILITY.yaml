@@ -1,0 +1,37 @@
+id: WO-EXEC-20261230-SPOT-ORDER-FEASIBILITY
+title: "Say whether a spot decision can be ordered, and whether what it buys can be sold again"
+status: READY_FOR_REVIEW
+priority: P1
+owner: nusa-development
+base_branch: main
+base_sha: 38fb0a6878a478e5284d3d300f276ee02e2c8ec6
+authority_impact: none
+owner_approval: "2026-12-30: OWNER directive for live-trading preparation (strategy, order conditions, market-data validity, costs, scenarios). It authorises development and tests, not orders, activation, release or a change of limits."
+scope:
+  - apps/execution/src/spot-order-feasibility.ts
+  - apps/execution/src/index.ts (one export)
+  - tests/spot-order-feasibility.test.js
+  - docs/LIVE_GAP_ASSESSMENT_20261031.md (updated in place, now the backlog)
+exclusions:
+  - No caller. Wiring belongs to CORE and needs its own work order, review and owner approval.
+  - cloudPaperExecutionBoundary.ts, tradePermissionEngine.ts, paper risk-state files and live*.ts are untouched.
+  - No threshold, limit, gate or default is chosen. The caller states every maximum age and every blocking caution flag.
+change: "A pure function shapes a KRW spot order (tick by price band, size with the fee, minimum total after rounding) or blocks with a reason. A buy is blocked when the position could not be sold at the stop, when the market is under a warning, or when trading ends before the planned exit. Sells stay open under warnings; a partial sell may not strand a remainder. Stale, future, unknown or mismatched facts block both sides."
+evidence:
+  - "Tick bands re-read on the official page on 2026-12-30: unchanged. They agree with the exchange's published tick in 253 of 253 checked markets (the 56 markets of a blinded study were left out)."
+  - "The quantity step is not published in the pages read. It is a required input, and null blocks every order."
+verification:
+  - tests/spot-order-feasibility.test.js, including 5 abnormal-market sequences and 4000 random orders cross-checked with the existing validateExchangeConstraints and sold again at their stop
+  - "2026-12-30: 16 of 16 deliberate faults were caught. A wider run of the reviewer on c4eea377 found faults no test caught; see 2027-01-01."
+  - full tsc, type-safety audit, preflight
+  - "Defects found by large random runs and by the reviews of 14810191, 33e4e112, c4eea377 and e3e1f444, each confirmed, fixed and given a test (details in PR 3779): a buy allowed with the bid already at the stop; a broken value inside a band list threw; bands that do not fit together gave an invalid price; the helper accepted a fee of 100 percent; a stop between two ticks was used as given; a market buy filled better than the worst price could leave too much for one sell; prices in a list and markets not quoted in KRW were accepted."
+  - "740 operators of the three compiled files of this bundle changed one at a time. About one in ten was not noticed; tests were added."
+  - "2027-01-02: the review of dd106feb recomputed 9.8 million buys and as many sells with its own reference: no allowed order broke a rule. Its note that currentTickRaw null passed in one case is fixed."
+known_limits:
+  - "A holding whose value is above the venue's largest order cannot be sold in one order, and nothing splits it. The buy check looks only at the value at the stop, the lowest one, so a holding can already be too large to sell at the price of the buy, and can grow into it later."
+  - "UNSELLABLE_AT_STOP means too small or too large for one sell. A caller must not answer it by raising the amount."
+  - "A bid or ask that is not on a tick is not noticed. A total is rounded down by less than one hundred-millionth of a KRW before it is compared with the maximum."
+  - "How the venue values a market sell against its minimum is not stated in the pages read; the best bid is used."
+independent_review: "Separate agent on dd106feb (allowed by the owner on 2027-01-02): FAIL for one P2 in the ledger of this bundle, none here. The head after that fix is not reviewed."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function, no network, no clock, no order."
+next: "Independent review with the owner's yes. Then CORE decides where it is called (LIVE_GAP_ASSESSMENT, needs of CORE)."

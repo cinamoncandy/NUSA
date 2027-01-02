@@ -13,6 +13,8 @@ export * from "./fill-reconciliation";
 export * from "./pnl-reconciliation";
 export * from "./liquidation-guard";
 export * from "./exchange-constraints";
+export * from "./spot-order-feasibility";
+export * from "./spot-rebalance-plan";
 export * from "./rate-limit-manager";
 export * from "./clock-synchronization";
 export * from "./websocket-recovery";

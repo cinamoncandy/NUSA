@@ -1,0 +1,34 @@
+id: WO-RESEARCH-20261230-SHADOW-LEDGER-CONTRACT
+title: "Contract for the forward SHADOW record: every decision, and what became of it"
+status: READY_FOR_REVIEW
+priority: P1
+owner: nusa-development
+base_branch: main
+base_sha: 38fb0a6878a478e5284d3d300f276ee02e2c8ec6
+authority_impact: none
+owner_approval: "2026-12-30: OWNER directive for live-trading preparation, evidence for the readiness assessment. Development and tests only."
+scope:
+  - packages/contracts/src/shadowLedger.ts
+  - packages/contracts/src/index.ts (one export)
+  - tests/shadow-ledger-contract.test.js
+exclusions:
+  - No store, table, writer, timer or runtime wiring. Stages S4 and S5 of docs/ALPHA_LAB_PAPER_FOLD_IN_PLAN_2026-11-26.md stay as they are, S5 with the owner's approval.
+  - No threshold is chosen. The caller states the longest delay between a decision and its record.
+change: "The row proposed in docs/ALPHA_LAB_PAPER_FOLD_IN_S0_ANSWERS_2026-11-26.md section 5, split into a decision row and a later outcome row as its notes require. Rows are hashed and chained. Refused: a decision that used a later fact, a decision written long after it was made, an outcome before its decision, a second outcome, returns supplied by the writer, any extra field such as an order or account id. Decisions whose outcome is due and missing are listed, so losers cannot be left out silently, and an outcome written after its allowed delay stays listed as late."
+differences_from_the_proposal:
+  - "Dataset id and dataset hash are left out: a forward record has no fixed dataset, the hash of the exact inputs stays."
+  - "Added: time of the newest input, regime, the model's probability, due time of the outcome. TradePermission needs the first three later."
+known_limits:
+  - "The allowed delays are not stored in the rows. The same rows can count as late under one policy and not under a looser one, so the policy is stated with every summary. labelled also counts NONE decisions."
+  - "New on 2027-01-01 and not asked for by the reviewer: a decision whose row was written at or after its exit gets no return (DECISION_WRITTEN_AFTER_EXIT), and no VOID reason describes it. It stays listed as overdue. Such trades are likely to be fast losses, so returns without the overdue count look too good. A writer must record the decision before its entry."
+  - "The same decision written again under another runId counts twice, and a VOID may be written before the outcome is due. A writer has to prevent both."
+  - "A due time far in the future is accepted and keeps a decision open instead of overdue, and a VOID may be given for a trade whose exit was known. A reader has to look at both counts."
+  - "A chain cannot show that rows were cut off its end or that it was rewritten as a whole. The newest hash must be noted elsewhere; verifyShadowLedger compares it."
+verification:
+  - tests/shadow-ledger-contract.test.js
+  - "2027-01-01: independent review by a separate agent on c4eea377 (allowed by the owner on 2027-01-01): FAIL, two P2, one here, confirmed: a list holding one valid text passed as a hash, commit or market, so the same decision could be written twice. Fixed. Also fixed: costs of one side may not reach 100 percent, a decision recorded when its exit was already known gets no result, and a caller cannot change accepted rows. The reviewer removed checks that no test protected, among them the one for supplied returns; forged rows with correct hashes now test them."
+  - "2027-01-02: independent review of dd106feb: FAIL, one P2, confirmed: shadowReturns checked nothing, and a byte array as writing time threw a TypeError, against the promise of a named error. Every entrance now checks, and works on one strict copy, so a value that changes between two reads is closed too. Compared with the old code on 235,000 rows (100,143 accepted) no answer and no hash changed."
+  - full tsc, type-safety audit, preflight
+independent_review: "Separate agent on dd106feb: FAIL, one P2 here, fixed on 2027-01-02. The fix needs a new review."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Data contract only."
+next: "Independent review. A store and writer need their own work order once a candidate passes a registered study."
