@@ -1,6 +1,6 @@
 id: WO-CORE-20261221-RISK-LOSS-COUNT-INVARIANT
 title: Fail closed on malformed consecutive-loss count inputs
-status: IN_PROGRESS
+status: COMPLETED
 priority: P0
 owner: nusa-development
 repository: cinamoncandy/NUSA
@@ -45,6 +45,22 @@ local_validation:
   typescript: "PASS: targeted strict TypeScript compile for the desktop adapter and packages/core gateway."
   preflight: "PASS: runtime, repository portability, platform-independent tests, Android release contract, and strict AIPOS YAML. The pnpm wrapper rejected a temporary external node_modules symlink; components were run directly without installing dependencies."
   diff_check: PASS
-exact_head_ci: PENDING
-independent_review: PENDING
-next: "Commit and push this WO branch, then verify exact-head CI. A non-author review remains required before the draft is marked ready."
+exact_head_ci: PASS_RUN_50877221668
+independent_review: APPROVED
+completion_evidence:
+  pull_request: 3682
+  implementation_head: ac56a7d25aeef8c74cbb9770ae34f6f972f21702
+  merge_commit: a8115f27b6026932e30cfbe4d5cfc8ffd63d1bf2
+  merged_at: "2026-12-21T19:20:35Z"
+  current_main_contains_merge: true
+  independent_review: "APPROVED by gatinurshalisa-tech on 2026-12-21T23:46:15Z"
+  exact_head_ci:
+    ci: 50877221668
+    actual_paper: 50877221553
+    restricted_live_capability: 50877221604
+    restricted_live_transport: 50877221465
+    restricted_live_activation: 50877221594
+    read_only_broker: 50877221664
+  validation: "Focused gateway, reason-code coverage, and fail-closed property tests 24/24 PASS; targeted strict TypeScript compile and preflight components PASS as recorded in PR #3682."
+  limits: "Malformed-input invariant only. KST lifecycle correctness and the Issue #2575 limit 3/4/5 empirical comparison are separate; no threshold or policy change is claimed."
+next: "No remaining code work in this invariant order. Issue #2575's PAPER comparison remains open pending authorized per-fill data with cost assumptions."

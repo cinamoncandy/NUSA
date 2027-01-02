@@ -1,6 +1,6 @@
 id: WO-CORE-20261222-RISK-LOSS-COMPARISON-ORDER
 title: Reject ambiguous same-time completed sells in loss-limit comparison
-status: IN_PROGRESS
+status: COMPLETED
 priority: P1
 owner: nusa-development
 repository: cinamoncandy/NUSA
@@ -43,5 +43,12 @@ local_validation:
   typescript: "PASS: strict targeted tsc compile using the shared TypeScript 5.9.3 installation and existing @types tree."
   diff_check: PASS
 exact_head_ci: "PASS on implementation HEAD 5ddf201604c2222e216ce7ccebbc3c3d13f7a486: CI run 50970931203 (validation, all four core coverage shards, UI/E2E, aggregate coverage, and test succeeded); Actual PAPER run 50970931248 succeeded; four companion safety workflows 50970931155, 50970931167, 50970931265, and 50970931273 succeeded."
-independent_review: PENDING
-next: "Keep PR #3706 draft until an OWNER-designated non-author review is completed. Do not merge or activate."
+independent_review: "APPROVED by gatinurshalisa-tech on 2026-12-22T06:38:09Z."
+completion_evidence:
+  pull_request: 3706
+  implementation_head: 5ddf201604c2222e216ce7ccebbc3c3d13f7a486
+  merge_commit: 42019bc454bf7c43f75c64f440ee26412aa9f27e
+  merged_at: "2026-12-22T07:24:11Z"
+  current_main_contains_merge: true
+  exact_head_ci: "CI 50970931203, Actual PAPER 50970931248, Restricted LIVE 50970931265 and 50970931273, transport 50970931155, read-only broker 50970931167 all PASS on exact implementation head."
+next: "The tie-order defect is resolved. Keep the Issue #2575 economic 3/4/5 comparison open until authorized uncensored per-fill data and cost assumptions are available; do not infer profitability from censored limit-4/5 results."
