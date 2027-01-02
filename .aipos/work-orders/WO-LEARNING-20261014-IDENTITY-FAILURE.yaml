@@ -1,9 +1,9 @@
 id: WO-LEARNING-20261014-IDENTITY-FAILURE
 title: Persist post-close identity failures in canonical learning ledger
-status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+status: IN_PROGRESS
 validation: "106 focused tests PASS including actual SQLite close/reopen, replay, tamper and sync/async persistence failure. Build/typecheck/validate:full/security/lint PASS; 23 existing lint warnings. Full isolated suite running, not claimed PASS. Initial local health-test edit had syntax error, corrected and retested before remote push."
 review: "Independent read-only review found persistence-error containment P1; corrected with sticky fail-closed latch and 4 regression cases. Fresh review no actionable P0/P1/P2; not Audit approval."
-remaining: "Exact-head CI, independent Audit/Release, deployment and genuine runtime failure evidence pending. This does not complete #1605 or full #2589 acceptance."
+remaining: "Exact-head CI, canonical Audit/Release, post-merge CI, and PAPER deployment are verified. Genuine runtime identity-failure evidence remains pending. This does not complete #1605 or full #2589 acceptance."
 priority: P0
 risk: MEDIUM
 authority_impact: none
@@ -29,4 +29,11 @@ safety:
   liveAuthority: NONE
   productionMutationAllowed: false
   aiAuthority: ZERO_AUTHORITY
-next: "Exact-head CI and independent Audit/Release; preserve real candidate qualification and future holdout boundaries."
+pull_request: 2685
+implementation_head: a89765af3a1185719ebd2f291589a79947ede000
+merge_commit: 51d3ef11a38daa4710fa8ef4b16db28acf56924b
+merged_at: "2026-10-13T23:48:40Z"
+exact_head_ci: "PASS: CI 38485713569; Actual PAPER 38485713399; Read-only Broker 38485713358; Restricted LIVE activation 38485713333, transport 38485713422, and capability guard 38485713428 all succeeded."
+audit_release: "PASS: canonical Audit/Release 38486354590; post-merge CI 38486481843; Oracle PAPER Release 38487090964; read-only diagnostic 38488145063."
+runtime_observation: "2026-10-14T00:06:28.651Z: deployed source matched, process/workload HEALTHY, lastError null, 5 ticks, Risk loss 3/limit 3 unchanged. Cycles 0 and failures 0; no production failure receipt was fabricated."
+next: "The identity-receipt implementation is deployed. Wait for genuine runtime failure evidence; this does not complete issue #1605 or full #2589 acceptance and does not establish an investment outcome."

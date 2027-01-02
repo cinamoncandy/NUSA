@@ -1,13 +1,15 @@
 current_oft_paper_core_contract_20261226:
   work_order: WO-CORE-20261226-OFT-PAPER-CORE-CONTRACT
-  status: IN_PROGRESS
+  status: COMPLETED
   branch: codex/WO-CORE-20261226-OFT-PAPER-CORE-CONTRACT
   base_sha: cf9e7a86f7dd7ed5b6644f4bb048855eff113fb6
   pull_request: 3740
-  implementation_head: 924f2eee8a521bde2b71dfe5aaa1ddd84a39ba74
+  implementation_head: 0c85706a45790cad960e4a2df265711e32951f1b
+  merge_commit: 1299ee2962cab3ceba766532fe7c269f76499e4f
+  merged_at: "2026-12-26T20:03:51Z"
   local_validation: "EXACT_BOUNDARY_REGRESSION: pnpm exec tsc -p tsconfig.json PASS; seven focused execution/contract/requalification suites 51/51 PASS; pnpm run preflight PASS; git diff --check PASS."
-  exact_head_ci: "PASS: head 924f2eee8a521bde2b71dfe5aaa1ddd84a39ba74; validation/coverage 51980715926; Actual PAPER runtime metadata 51980715952."
-  independent_review: PENDING_GATINURSHALISA_TECH
+  exact_head_ci: "PASS: exact head 0c85706a45790cad960e4a2df265711e32951f1b; CI/validation 51981922252; Actual PAPER metadata 51981922249; applicable companions 51981922239, 51981922260, 51981922266, 51981922277 all succeeded."
+  independent_review: "APPROVED by sitinurjannah-bot on exact head 0c85706a45790cad960e4a2df265711e32951f1b at 2026-12-26T19:33:15Z."
   runtime_data_access: "Public-market Actual PAPER E2E workflow only; no private account data. Not OFT order/fill or profitability evidence."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
-  next: "Obtain fresh non-author review on the current PR head. Preserve the independent PAPER adapter confidence/requalification gate and qualification pins. FLOW owns runtime bar/context/evidence wiring; no runtime order or profitability claim. Keep Draft and do not merge before canonical PR merge order agreement."
+  next: "Core contract scope is merged. FLOW runtime wiring remains separate in Draft #3738. #3725 currently fails exact-head CI at the frozen EXECUTION source digest; keep the pin and gate unchanged until SUB/Quant provide approved re-qualification evidence. No OFT PAPER trade/fill or profitability is established."

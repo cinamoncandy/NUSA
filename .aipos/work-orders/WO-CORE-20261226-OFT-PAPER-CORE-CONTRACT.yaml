@@ -1,16 +1,17 @@
 id: WO-CORE-20261226-OFT-PAPER-CORE-CONTRACT
 title: "Complete the deterministic OFT PAPER entry, provenance, restore, and exit contract"
-status: IN_PROGRESS
+status: COMPLETED
 priority: P0
 owner: nusa-development
 repository: cinamoncandy/NUSA
 base_branch: main
 base_sha: cf9e7a86f7dd7ed5b6644f4bb048855eff113fb6
-implementation_head: 924f2eee8a521bde2b71dfe5aaa1ddd84a39ba74
+implementation_head: 0c85706a45790cad960e4a2df265711e32951f1b
 branch: codex/WO-CORE-20261226-OFT-PAPER-CORE-CONTRACT
 related_prs:
   - 3725
   - 3738
+  - 3740
 authority_impact: accounting-persistence
 owner_authorization: >-
   OWNER's 2026-12-26 instruction to implement the OFT core entry/exit math and
@@ -60,8 +61,14 @@ verification_commands:
   - "pnpm run validate:full"
   - "git diff --check"
 local_validation: "Implementation head 1fd875117cfaf225a71b52c95f9443f7993ea4b8: pnpm exec tsc -p tsconfig.json PASS; seven focused execution/contract/requalification suites 51/51 PASS; pnpm run preflight PASS; git diff --check PASS."
-exact_head_ci: "PASS: head 924f2eee8a521bde2b71dfe5aaa1ddd84a39ba74, validation/coverage run 51980715926; Actual PAPER runtime metadata run 51980715952; all applicable checks passed."
-independent_review: PENDING_GATINURSHALISA_TECH
+pull_request: 3740
+merge_commit: 1299ee2962cab3ceba766532fe7c269f76499e4f
+merged_at: "2026-12-26T20:03:51Z"
+exact_head_ci: >-
+  PASS on exact head 0c85706a45790cad960e4a2df265711e32951f1b: CI/validation run 51981922252; Actual PAPER public-market metadata run 51981922249; applicable companion checks 51981922239, 51981922260, 51981922266, and 51981922277 all succeeded. The PAPER run is not OFT trade/fill evidence.
+independent_review: >-
+  APPROVED by sitinurjannah-bot on exact head 0c85706a45790cad960e4a2df265711e32951f1b at 2026-12-26T19:33:15Z; merged through PR #3740.
 runtime_data_access: "No private account data accessed. Actual PAPER workflow used its existing public-market E2E path; this is not OFT order/fill or profitability evidence."
-next: "The exact-boundary regression and exact-head CI pass are recorded. Obtain fresh non-author review on the current PR head. Keep the independent PAPER adapter confidence/requalification gate and qualification pins unchanged. FLOW owns runtime bar/context/evidence wiring; no runtime order or profitability claim. Keep Draft and do not merge before canonical PR merge order agreement."
+next: >-
+  Core contract scope is complete. FLOW-owned runtime wiring remains in Draft PR #3738, based on #3725. PR #3725 exact-head CI is blocked by the unchanged EXECUTION qualification digest mismatch; require approved independent re-qualification evidence before changing any pin. No OFT PAPER order/fill, deployed runtime behavior, or profitability evidence is claimed.
 safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
