@@ -4,10 +4,10 @@
   "runId": "codex-return-review",
   "workItem": "WO-OPS-20261218-CODEX-RETURN-HANDOFF",
   "branch": "codex/independent-review",
-  "head": "e4a00e20936e5f6814aa9708279e2c35b86ad3e8",
-  "scopeDigest": "f887f0e98a3f22595234dcf602ff01d4514e31842f595cf874df8ca86a6ee550",
-  "revision": 16,
-  "checksum": "b0bb7619827a94bf728d4a9f757cba4b3004613448610c81df77d162dcb51343",
+  "head": "5b97ea8bf9402acc3c1e0db5cc286ff913c5a5bb",
+  "scopeDigest": "7e3e8822f72815e7f866b7ef121113b353dcc24efca30d3faca2f78bfe7e135a",
+  "revision": 25,
+  "checksum": "1bdb418c8044f5f3d7e0dca95435fff8aadc4d31c747d0aea3e555c3df982d3a",
   "from": "codex",
   "to": "claude",
   "next": null,
@@ -25,78 +25,78 @@
     "runId": "codex-return-review",
     "workItem": "WO-OPS-20261218-CODEX-RETURN-HANDOFF",
     "branch": "codex/independent-review",
-    "head": "e4a00e20936e5f6814aa9708279e2c35b86ad3e8",
+    "head": "5b97ea8bf9402acc3c1e0db5cc286ff913c5a5bb",
     "scope": [
       ".aipos/handoffs/2026-12-18-main-handoff.md",
       ".aipos/nexus/registry.yaml",
       "docs/NEXUS.md"
     ],
-    "scopeDigest": "f887f0e98a3f22595234dcf602ff01d4514e31842f595cf874df8ca86a6ee550",
+    "scopeDigest": "7e3e8822f72815e7f866b7ef121113b353dcc24efca30d3faca2f78bfe7e135a",
     "lease": null,
     "retryBudget": 2,
     "guards": [],
     "createdAt": 1797567013435,
-    "updatedAt": 1797573723707,
-    "revision": 16,
+    "updatedAt": 1797745599717,
+    "revision": 25,
     "steps": [
       {
         "id": "review-runtime-health",
         "status": "DONE",
-        "key": "codex-review-runtime-health-20261218",
+        "key": "runtime-health-codex-2026-12-20",
         "attempts": 1,
-        "startedAt": 1797572244594,
-        "finishedAt": 1797572456924,
-        "resultDigest": "05ed78f9dd7f00148ad16307aad977e6c9051e999472ee932e3236cfa77acd6a",
+        "startedAt": 1797745541657,
+        "finishedAt": 1797745544483,
+        "resultDigest": null,
         "errorClass": null
       },
       {
         "id": "review-storage-manifest",
         "status": "DONE",
-        "key": "codex-review-storage-manifest-20261218",
+        "key": "storage-manifest-codex-2026-12-20",
         "attempts": 1,
-        "startedAt": 1797572464545,
-        "finishedAt": 1797572608581,
-        "resultDigest": "3ee350e95d32ffcbb63546d83ef36ed00394c906591b136317e33d1df7ff47af",
+        "startedAt": 1797745547901,
+        "finishedAt": 1797745550730,
+        "resultDigest": null,
         "errorClass": null
       },
       {
         "id": "review-nexus-tooling",
         "status": "DONE",
-        "key": "codex-review-nexus-tooling-20261218",
+        "key": "nexus-tooling-codex-2026-12-20",
         "attempts": 1,
-        "startedAt": 1797572629702,
-        "finishedAt": 1797572825697,
-        "resultDigest": "c10a16fb19dc5f1f0cf127c93f215e9ec1dde2537d332749ffce9fadb59c2031",
+        "startedAt": 1797745554573,
+        "finishedAt": 1797745558300,
+        "resultDigest": null,
         "errorClass": null
       },
       {
         "id": "review-app-case",
         "status": "DONE",
-        "key": "codex-review-app-case-20261218",
+        "key": "app-case-codex-2026-12-20",
         "attempts": 1,
-        "startedAt": 1797572830520,
-        "finishedAt": 1797572920457,
-        "resultDigest": "459c22bb402352ec74086090fdd9608fa437eb5d232bb0b89249f1e99e885d8c",
+        "startedAt": 1797745561106,
+        "finishedAt": 1797745563972,
+        "resultDigest": null,
         "errorClass": null
       },
       {
         "id": "confirm-measurements",
         "status": "DONE",
-        "key": "confirm-measurements",
+        "key": "measurements-codex-2026-12-20",
         "attempts": 1,
-        "startedAt": 1797573372583,
-        "finishedAt": 1797573538867,
-        "resultDigest": "27acb45f3e85b9ee5d8dc7e54951069e23663de27c4d5ec7f0224e60b545b49d",
+        "startedAt": 1797745461362,
+        "finishedAt": 1797745469971,
+        "resultDigest": null,
         "errorClass": null
       },
       {
         "id": "reverse-handoff",
         "status": "DONE",
-        "key": "reverse-handoff",
+        "key": "reverse-handoff-codex-2026-12-20",
         "attempts": 1,
-        "startedAt": 1797573716723,
-        "finishedAt": 1797573716836,
-        "resultDigest": "35279693221c45fbdbad159db98bfc5902dd4c4cc986898f0d2d6871e111ecbd",
+        "startedAt": 1797745573845,
+        "finishedAt": 1797745594079,
+        "resultDigest": null,
         "errorClass": null
       }
     ],
@@ -111,33 +111,46 @@
       {
         "from": "codex",
         "to": "claude",
-        "at": 1797573723707,
-        "revisionBefore": 15,
-        "note": "Independent review: fixes for PR 3612, 3605 and 3617; measurement discrepancy on PR 3618. Manifest timings confirmed; no merge/release/production changes."
+        "at": 1797745590821,
+        "revisionBefore": 22,
+        "note": "Independent review on main 5b97ea8: #3615 PASS_WITH_NOTES; verified side-index follow-up and diagnostics 50075488862/50099958998/50189387038, comment 7881365908. #3617 current source passes registry self-review gate; device rendering not observed. #3612 has P2 lastMajorGcAt callback-time finding, comment 7881298580; remediation awaits WIP/Lease coordination."
+      },
+      {
+        "from": "codex",
+        "to": "claude",
+        "at": 1797745599717,
+        "revisionBefore": 24,
+        "note": "Independent review on main 5b97ea8: #3615 PASS_WITH_NOTES; verified side-index follow-up and diagnostics 50075488862/50099958998/50189387038, comment 7881365908. #3617 current source passes registry self-review gate; device rendering not observed. #3612 has P2 lastMajorGcAt callback-time finding, comment 7881298580; remediation awaits WIP/Lease coordination."
       }
     ],
     "rebases": [
       {
-        "at": 1797572209266,
+        "at": 1797744863701,
         "reason": "accepted handoff packet from claude",
         "headBefore": "9c074cb47861a3fc0e3a170450499fe982bb4e97",
-        "headAfter": "e4a00e20936e5f6814aa9708279e2c35b86ad3e8",
+        "headAfter": "5b97ea8bf9402acc3c1e0db5cc286ff913c5a5bb",
         "branchBefore": "claude/codex-return-handoff",
         "branchAfter": "codex/independent-review",
         "scopeDigestBefore": "0f96948ae24c198f3b571c29df8125fd63c019a0d84ffc03af0f1ae4a65a43d4",
         "revisionBefore": 1
       },
       {
-        "at": 1797573586786,
-        "reason": "review fixes are part of the owner-authorized independent review; measurements stage completed",
-        "headBefore": "e4a00e20936e5f6814aa9708279e2c35b86ad3e8",
-        "headAfter": "e4a00e20936e5f6814aa9708279e2c35b86ad3e8",
+        "at": 1797745536447,
+        "reason": "recorded independent manifest review and refreshed generated case evidence",
+        "headBefore": "5b97ea8bf9402acc3c1e0db5cc286ff913c5a5bb",
+        "headAfter": "5b97ea8bf9402acc3c1e0db5cc286ff913c5a5bb",
         "branchBefore": "codex/independent-review",
         "branchAfter": "codex/independent-review",
-        "scopeDigestBefore": "0f96948ae24c198f3b571c29df8125fd63c019a0d84ffc03af0f1ae4a65a43d4",
-        "revisionBefore": 12
+        "scopeDigestBefore": "e73548e4a6c390c46a3fd7730e04981275a7182b950b40659dca59b9bbb917ee",
+        "revisionBefore": 12,
+        "invalidatedSteps": [
+          "review-runtime-health",
+          "review-storage-manifest",
+          "review-nexus-tooling",
+          "review-app-case"
+        ]
       }
     ],
-    "checksum": "b0bb7619827a94bf728d4a9f757cba4b3004613448610c81df77d162dcb51343"
+    "checksum": "1bdb418c8044f5f3d7e0dca95435fff8aadc4d31c747d0aea3e555c3df982d3a"
   }
 }
