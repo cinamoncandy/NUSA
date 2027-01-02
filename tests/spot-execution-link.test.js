@@ -68,6 +68,9 @@ class Account {
   }
   /** For comparison only: what this process would know now, had it not ended. The new one has booked meanwhile. */
   async outlived() { this.booked = new Set(this.entries.list().map((e) => e.sourceTradeId)); return this.settle(); }
+  /** Overridden where the order of the writes matters. */
+  together(write) { this.db.transaction(write); }
+  made() {}
   kept(id, m) { return this.memory.get(`${id} ${m}`) ?? x.EMPTY_SPOT_STRATEGY_MEMORY; }
   book(id, m) { return this.snapshots.get("w", id, m) ?? contracts.emptyStrategyPositionSnapshot("w", id, m); }
   books() { return this.ids.flatMap((strategyId) => this.markets.map((market) => ({ strategyId, market, heldRaw: this.book(strategyId, market).baseQtyRaw }))); }
@@ -88,7 +91,7 @@ class Account {
   /** After a restart and before every round: ask the venue, book, and tell the memories. */
   async settle(again = true) {
     await this.service.replayRecovery(); const read = this.seen();
-    for (const b of read.bookings) { const entry = contracts.makePositionLedgerEntry({ id: b.id, walletId: "w", strategyId: b.strategyId, symbol: b.market, side: b.side, baseQtyRaw: b.baseQtyRaw, quoteQtyRaw: b.quoteQtyRaw, ts: b.ts, createdAt: b.ts, sourceTradeId: b.executionId }); this.ledger.appendAndApply(entry); this.ledger.appendAndApply(entry); this.booked.add(b.executionId); }
+    this.together(() => { for (const b of read.bookings) { const entry = contracts.makePositionLedgerEntry({ id: b.id, walletId: "w", strategyId: b.strategyId, symbol: b.market, side: b.side, baseQtyRaw: b.baseQtyRaw, quoteQtyRaw: b.quoteQtyRaw, ts: b.ts, createdAt: b.ts, sourceTradeId: b.executionId }); this.ledger.appendAndApply(entry); this.ledger.appendAndApply(entry); } }); for (const b of read.bookings) this.booked.add(b.executionId);
     for (const id of this.ids) for (const m of this.markets) this.memory.set(`${id} ${m}`, x.rememberSpotFills(this.kept(id, m), x.spotFillsSeen(this.kept(id, m), id, m, read, true)));
     if (again) { const before = JSON.stringify([...this.memory], big), same = await this.settle(false); assert.deepEqual(same.holdings, read.holdings); assert.deepEqual(same.bookings, []); assert.equal(JSON.stringify([...this.memory], big), before, "the same facts twice change nothing"); }
     return read;
@@ -100,7 +103,7 @@ class Account {
       markets: this.markets.map((m) => facts(this.venue, m, { positionRaw: account.positions.find((p) => p.market === m)?.positionRaw ?? 0n, orderInFlight: read.inFlight.includes(m) })) });
     const planned = x.spotExecutionIntents(r, nowMs); for (const p of r.parts) this.memory.set(`${p.strategyId} ${p.market}`, x.rememberSpotRound(this.kept(p.strategyId, p.market), p, planned.some(({ intent }) => intent.side === "BUY" && intent.strategyId === p.strategyId && intent.market === p.market)));
     if (die === "stored") return { r, planned, read, records: [] };
-    const records = []; for (const { intent } of planned) { let e = await this.service.createIntent(intent); this.known.push(e.executionId); if (die !== "made") { await this.service.approveRisk(e.executionId, "synthetic"); await this.service.queue(e.executionId); e = await this.service.submit(e.executionId); } records.push(e); }
+    const records = []; for (const { intent } of planned) { let e = await this.service.createIntent(intent); this.known.push(e.executionId); this.made(e.executionId); if (die !== "made") { await this.service.approveRisk(e.executionId, "synthetic"); await this.service.queue(e.executionId); e = await this.service.submit(e.executionId); } records.push(e); }
     return { r, planned, read, records };
   }
   /** Every coin belongs to a strategy, and every KRW is in the account, in a result or still paid in. Rounding costs at most two units a booking. */
@@ -326,4 +329,56 @@ test("the states of an order and what the venue has: after a restart it ends as 
     now.truth = truth; for (let i = 0; i < 3; i += 1) await new exec.ExecutionService(repo, port(), true).replayRecovery(); const { state } = repo.get(id), active = repo.listActive().length, wanted = name.startsWith("CANCEL") || name === "RECONCILIATION_REQUIRED" ? "CANCELED" : truth?.[2];
     if (what === "none") assert.equal(active, 1, "never closed on its own: the order could still arrive"); else if (name === "ACCEPTED" && what === "ended" && !fixed) assert.equal(state, "ACCEPTED"); else assert.equal(state, truth[2] === "FILLED" ? "FILLED" : wanted, `${name}, ${what}`); assert.equal(repo.fills(id).length, truth?.[1].length ?? 0);
   }
+});
+
+// ---- The power goes at every single write.
+/** Everything a caller has to keep is in the one database: the memories, and the ids of executions that are not booked yet. */
+class Kept extends Account {
+  constructor(venue, ids, options) {
+    super(venue, ids, { ...options, sqlite: true }); this.options = options; this.db.connection.exec("CREATE TABLE IF NOT EXISTS memories (name TEXT PRIMARY KEY, body TEXT); CREATE TABLE IF NOT EXISTS unbooked (id TEXT PRIMARY KEY)");
+    const put = (key, m) => this.db.connection.prepare("INSERT INTO memories VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET body = excluded.body").run(key, x.spotMemoryText(...key.split(" "), m)); this.memory = new (class extends Map { set(key, m) { if (this.get(key) !== m) put(key, m); return super.set(key, m); } })();
+  }
+  made(id) { if (this.options.noIds !== true) this.db.connection.prepare("INSERT INTO unbooked VALUES (?)").run(id); }
+  together(write) { if (this.options.apart === true) write(); else super.together(write); }
+  async start() {
+    const all = (sql) => this.db.connection.prepare(sql).all(), rows = new Map(all("SELECT name, body FROM memories").map((row) => [row.name, row.body])), ids = [...this.entries.list().map((e) => e.sourceTradeId), ...all("SELECT id FROM unbooked").map((row) => row.id), ...this.repo.listActive().map((e) => e.executionId)];
+    this.booked = new Set(this.entries.list().map((e) => e.sourceTradeId)); this.known = [...new Set(ids)].sort((a, b) => (this.repo.get(a).createdAt < this.repo.get(b).createdAt ? -1 : 1)); this.lost = [];
+    // SUBMITTING is saved before an order is sent, so these never were. The service has a way out only for the first of the three states; the other two go along its own table of allowed changes.
+    if (this.options.leave !== true) for (const id of x.readSpotExecutions(this.books(), this.executions(), this.venue.now).neverSent) { if (this.repo.get(id).state === "INTENT_CREATED") { await this.service.rejectRisk(id, "synthetic", "NEVER_SENT"); continue; } if (this.repo.get(id).state === "RISK_APPROVED") await this.service.queue(id);
+      const record = this.repo.get(id); this.repo.save({ ...record, state: "CANCELED", version: record.version + 1 }, { transitionId: `${id}-never-sent`, executionId: id, fromState: "QUEUED", toState: "CANCELED", reasonCode: "NEVER_SENT", metadata: {}, createdAt: record.updatedAt, sequence: record.version + 1 }); }
+    await this.service.replayRecovery();
+    for (const id of this.ids) for (const m of this.markets) { const key = `${id} ${m}`, got = x.recoverSpotMemory({ strategyId: id, market: m, stored: x.readSpotMemoryText(id, m, rows.get(key) ?? null), booked: this.books(), executions: this.executions(), decided: null, nowMs: this.venue.now }); if (rows.size > 0) this.lost.push(...got.lost); this.memory.set(key, rows.size > 0 ? got.memory : x.EMPTY_SPOT_STRATEGY_MEMORY); }
+    return this;
+  }
+}
+/** Two strategies buy, reach their stops, share sales in pieces, and buy again. The process dies at the write `at`, and a second time `again` writes later. */
+// The service saves the end of a sale twice (told to CORE). Between the two the fee is not known: the cash then waits, and says so, and the coins are right.
+async function powerCut(at, again, options = {}) {
+  const start = krw(1_000_000), venue = new Venue(start), db = new storage.SqliteDatabase(), { connection } = db, prepare = connection.prepare.bind(connection), exec_ = connection.exec.bind(connection), request = venue.request, answers = new Map(); let writes = 0, dead = false, deaths = 0, next = at;
+  const log = [], step = (sql) => { log.push(/position_ledger/.test(sql) && /^\s*INSERT/i.test(sql) ? "book" : "other"); if (dead) throw new Error("POWER"); if (++writes === next) { dead = true; deaths += 1; next = again === null || deaths > 1 ? null : writes + again; throw new Error("POWER"); } };
+  connection.prepare = (sql) => { const statement = prepare(sql); if (/^\s*(SELECT|PRAGMA)/i.test(sql)) return statement; const run = statement.run.bind(statement); statement.run = (...values) => { step(sql); return run(...values); }; return statement; }; connection.exec = (sql) => { if (/^COMMIT/.test(sql)) step(sql); return exec_(sql); };
+  venue.request = async (...call) => { if (dead) throw new Error("POWER"); return request(...call); }; const begin = async () => { for (;;) { dead = false; try { const account = await new Kept(venue, ["S", "T"], { ...options, db }).start(); if (!dead) { lost.push(...account.lost); return account; } } catch (error) { if (!dead) throw error; } } };
+  const lost = [], stop = { S: 950, T: 930 }; let account = await begin();
+  for (let round = 0; round < 26; round += 1) {
+    venue.now += MIN; venue.price.set(A, round < 7 ? 1_000 : round < 16 ? 900 : 1_000); if (round % 3 !== 1) venue.fill(A, round % 3 === 0 ? 40n : round < 14 ? 70n : 100n, round % 3 === 2);
+    try { await account.round((id, _m, heldRaw) => { const at_ = NOW + (round < 7 ? 1 : 17) * MIN; if ((round < 7 || (round > 16 && round < 21)) && heldRaw === 0n && venue.now >= at_) { const key = `${id} ${at_}`; if (!answers.has(key)) answers.set(key, buy(at_, round < 7 ? stop[id] : 940)); return answers.get(key); } return say(round >= 22 ? "SELL" : "HOLD", venue.now); }, { limits: { maxEntryDelayMs: 10 * MIN } }); } catch (error) { if (!dead) throw error; }
+    if (dead) account = await begin();
+  }
+  venue.now += MIN; venue.fill(A, 100n, true); next = null; for (let i = 0; i < 4; i += 1) { await account.settle(); venue.now += MIN; await account.round(() => say("SELL", venue.now)); venue.now += MIN; venue.fill(A, 100n, true); } await account.settle();
+  const bought = new Map(); for (const { record, fills } of account.executions()) if (record.side === "BUY" && fills.length > 0) bought.set(record.signalId, (bought.get(record.signalId) ?? 0) + 1);
+  const { inFlight, feeUnknown } = account.seen(), balances = account.compare(start); return { log, deaths, shared: account.executions().filter((e) => e.record.strategyId.startsWith("[") && e.fills.length > 0).length, bought: bought.size, feeUnknown: feeUnknown.length,
+    bad: [...lost, ...inFlight, ...((venue.coins.get(A) ?? 0n) > 0n ? ["COINS LEFT"] : []), ...Object.entries(balances).filter(([asset, status]) => status !== "MATCHED" && !(feeUnknown.length > 0 && asset === "KRW" && ["AMOUNT_MISSING", "NOT_BOOKED"].includes(status))).map(([asset, status]) => `${asset} ${status}`), ...([...bought.values()].some((n) => n > 1) ? ["BOUGHT TWICE"] : [])] };
+}
+
+
+test("the process dies at a write, and again a few writes later: nothing is lost, bought twice, sold of another or left behind", async () => {
+  const [from, by] = (process.env.SPOT_POWER ?? "1 23").split(" ").map(Number), base = await powerCut(null, null), seen = { deaths: 0, feeUnknown: 0 }; assert.deepEqual([base.bad, base.deaths, base.feeUnknown], [[], 0, 0]); assert.ok(base.shared > 1 && base.bought > 2);
+  for (let at = from; at <= base.log.length; at += by) for (const again of [null, 1 + (at % 11)]) { const r = await powerCut(at, again); assert.deepEqual(r.bad, [], `write ${at}, again after ${again}`); seen.deaths += r.deaths; seen.feeUnknown += r.feeUnknown; }
+  if (process.env.SPOT_POWER) console.log(JSON.stringify({ writes: base.log.length, ...seen }));
+});
+
+test("what the order of the writes is for: each rule left out shows in the account", async () => {
+  const points = (log) => log.flatMap((kind, i) => (kind === "book" ? [i + 1] : [])), all = async (options) => { const found = new Set(); for (const at of points((await powerCut(null, null, options)).log)) for (const bad of (await powerCut(at, null, options)).bad) found.add(bad); return [...found].sort(); };
+  assert.deepEqual(await all({}), []); assert.ok((await all({ apart: true })).includes("AAA MISMATCH"), "a shared sale booked for one strategy only"); assert.ok((await all({ noIds: true })).includes("AAA MISMATCH"), "ended, not booked, and its id not kept");
+  const base = await powerCut(null, null), stuck = new Set(); for (let at = 1; at < 80; at += 3) for (const bad of (await powerCut(at, null, { leave: true })).bad) stuck.add(bad); assert.ok(stuck.has(A) && base.bad.length === 0, "an order made and never sent blocks its market until it is closed");
 });

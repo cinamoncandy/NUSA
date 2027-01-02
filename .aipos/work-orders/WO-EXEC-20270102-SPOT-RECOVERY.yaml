@@ -14,7 +14,7 @@ scope:
   - apps/execution/src/index.ts (one export)
   - tests/spot-execution-link.test.js
 exclusions:
-  - No storage. CORE decides where the text is kept; it has to be in the same transaction as the intent and as the fills.
+  - No storage. CORE decides where the text is kept and keeps the order of writes below.
   - No change to the execution service, its repository or any other CORE file. No caller in a running program.
   - Whether a holding whose stop is lost is sold is the decision of the OWNER. As before it stays UNKNOWN, buys of it are blocked, and a SELL of the strategy ends it.
 why: "The restart in the earlier tests kept the objects of the process. With a new process that has only the database and the venue, the stop, the latest moment to sell and a sale already decided are in no record: an execution knows only its signal."
@@ -26,9 +26,15 @@ rules:
   - "When the strategy can say again what it decided for exactly that signal, the stop is restored from that."
   - "EXITING is named when a sale was sent since the last buy. A cut looks the same, so it is not guessed."
   - "After a loss no signal given up to now buys."
+write_order:
+  - "1. The memory of a round (rememberSpotRound) is saved before its intents are made. One transaction for both is not needed."
+  - "2. The id of an execution is saved after createIntent and before submit, and kept until it is booked and the memory after it is saved."
+  - "3. All ledger lines of one sale are one transaction. The memory after the fills (rememberSpotFills) may follow in another one."
+  - "4. After a start: read the ids, close what was never sent, ask the venue, recover the memories, and only then plan."
 verification:
-  - "tests/spot-execution-link.test.js, 23 tests, 7 of them new: a cold start with the stored memory at eight points of a trade gives the same memory; without it at four points, with and without the decision of the strategy; rows from before the last buy; 27 broken rows; and the findings below"
+  - "tests/spot-execution-link.test.js, 25 tests, 9 of them new: a cold start with the stored memory at eight points of a trade gives the same memory; without it at four points, with and without the decision of the strategy; rows from before the last buy; 27 broken rows; and the findings below"
   - "60 invented worlds of two strategies and two markets, every third on SQLite with cold starts in between: about 190 with a stored memory, equal to that of a process that had not ended, and about 260 without. What is held is the same, no stop belongs to another buy, no signal buys twice, no false mismatch of the account"
+  - "The process dies at a write (SPOT_POWER set to 1 1 runs every one; the test takes each 23rd): 708 writes of 26 rounds with two strategies, buys in pieces, two stops, shared sales and a second buy, each once alone and once with a second death 1 to 11 writes later, 1,416 runs. No stop lost, no signal bought twice, nothing left unsold, every coin and the cash as the venue says. In 9 runs the cash waits for a fee that the service did not save (known, note 40). Without rule 2 or 3, or with unsent orders left open, the account shows the damage."
   - "121 deliberate faults in the compiled module: 115 caught, the six left change no result"
   - full tsc, type-safety audit, preflight
 findings:
@@ -39,5 +45,7 @@ known_limits:
   - "The executions are found through the ledger (sourceTradeId) and the list of active ones, which has to be read before the recovery of the execution service runs. One that ended and was not booked when the process died is in neither. spotExpectedBalances then shows a mismatch (tested); the repository needs a read for ended executions (notes 40 and 41 to CORE)."
   - "All bookings of one execution have to be one transaction. A sale for two strategies that is booked for one of them only would count as booked."
   - "A stored memory that is only older than a decision to sell, and not than a buy, is not noticed."
+  - "RISK_APPROVED and QUEUED are closed in the test by writing the allowed changes to the repository, because the service has no method for it (asked of CORE)."
+  - "A death is an error at a write of an in-memory SQLite. A real loss of power on a disk was not tried."
   - "No real answer of the venue was used."
 independent_review: "None yet."

@@ -5,7 +5,7 @@ import type { SpotSignalStop } from "./spot-signal-round";
 
 /**
  * The memory of a strategy as text, and what is left of it after a restart when the text is missing, broken or older than the executions. Pure: the caller stores
- * the text in the same transaction as the intent, and reads the executions and the books.
+ * the text before it makes the intent, and reads the executions and the books.
  *
  * The executions know what was bought, when, and on which signal. They do not know the stop, the latest moment to sell, or whether a sale had been decided. What
  * is not known is named in `lost` and never written as "has no stop": a holding whose stop is lost stays UNKNOWN in planSpotSignals until the strategy itself sells.

@@ -3,7 +3,7 @@ import type { SpotSignalOutcome, SpotSignalPart, SpotSignalStop } from "./spot-s
 
 /**
  * What has to be remembered of one strategy in one market between two rounds of planSpotSignals, and the only two steps that change it: before an order is sent,
- * and when its fills are known. Pure and without authority; the caller stores it, in the same transaction as the order and as the fills.
+ * and when its fills are known. Pure and without authority; the caller stores it, before the order is made and after the fills are booked.
  *
  * Everything is driven by fills. How an order ended is asked only to know whether more can still come: a market buy at Upbit can end as cancelled and still
  * have bought, and a fill can become known after a restart.
