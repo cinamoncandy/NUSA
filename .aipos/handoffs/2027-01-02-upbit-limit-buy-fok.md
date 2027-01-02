@@ -27,6 +27,18 @@
 - The requested independent reviewer `sitinurjannah-bot` has not submitted a review; the PR remains Draft. No order, credential, exchange call, fund movement, server/DB change, merge, or deployment occurred.
 - Latest `main` is `54b6a798e4537cbd8006766c87025570739c4774`. The PR's changed paths do not overlap the paths changed on `main`, so this evidence-only update does not rebase or replace the existing source commit.
 
-## Next
+## Owner follow-up #3772 comment 49
 
-Verify exact-head CI for this AIPOS-only evidence update, then keep the existing PR #3787 Draft while the requested independent non-author review is pending. After a fresh review, route through the formal Validator/Audit/Release gates. Do not merge, deploy, or activate.
+- Owner reported synthetic findings (no real response or credentials): 408/418/other 4xx could be misclassified as definite rejection, ambiguous 429/5xx could leave a symbol blocked, a stalled order lookup could hold serial recovery, and a 418 venue-wide pause policy is needed.
+- Commit `6544b17c5a107fba4a827b8d975c353aee941019` is a follow-up on the existing #3787 branch. It narrows definite submit rejection to 400/401/403/404 (excluding identifier conflicts), so 408/418/429/5xx and unrecognized statuses stay `UNKNOWN` and are never resubmitted from the adapter.
+- The read-only REST client now aborts requests after a 30-second default or an explicitly validated positive override. A synthetic 5 ms stalled lookup test proves `getOrder` aborts and does not resolve the execution as rejected.
+- `getOrder` maps only HTTP 404 with Upbit error name `order_not_found` to `ExchangeOrderNotFoundError`. `ExecutionService` closes `SUBMITTING` or `SUBMISSION_UNKNOWN` only when an explicit optional delay has elapsed and no exchange order id or fill has been observed. Default delay is null; no production threshold was selected because the official order-visibility interval is not established. Synthetic tests cover default, too-early, wrong status/code, prior id/fill, and SQLite restart.
+- `closeNeverSent` closes only states proven to be before submission and refuses any execution that crossed into submission.
+- Red/green evidence: before the fix a synthetic 408 returned `REJECTED`; after the fix the 408/418 cases return `UNKNOWN` and each makes one transport attempt. Six focused execution/Upbit suites pass 46/46; strict changed-source TypeScript no-emit passes. No live endpoint or credential was used.
+- Direct unchanged preflight, AIPOS, architecture, restricted-LIVE, safety, provenance, and portability validators pass. Full root TypeScript check remains blocked by missing React and AsyncStorage types in mobile sources; no dependency was installed.
+- The 418 venue-wide pause/resume contract is not solved by a process-local cooldown. No durable gate or guessed cooldown was added. This remains a live-activation blocker until a persistent pause and reviewed resume rule are defined and tested.
+- At this checkpoint PR #3787 is still Draft, reviewer `sitinurjannah-bot` has no submitted review, and the new source head has not been pushed or CI-verified. The latest checked `main` is `54b6a798e4537cbd8006766c87025570739c4774`.
+
+## Current next
+
+Push the locally validated follow-up only to the existing #3787 branch. Verify new exact-head CI and leave Draft pending the independent review. Do not merge, deploy, activate, or choose a live never-arrived delay. Resolve the durable 418 pause/resume policy and the official order-visibility window before any live readiness claim.

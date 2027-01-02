@@ -1,23 +1,23 @@
 current_upbit_limit_buy_fok_20270102:
   work_order: WO-CORE-20270102-UPBIT-LIMIT-BUY-FOK
   issue: 3772
-  status: READY_FOR_REVIEW
-  local_validation_status: EXACT_HEAD_CI_PASS_PENDING_INDEPENDENT_REVIEW
+  status: LOCAL_VALIDATED_PENDING_REVIEW_CI
+  local_validation_status: PASS_46_FOCUSED_TESTS_AND_STRICT_CHANGED_SOURCE_TYPECHECK_PENDING_NEW_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
   branch: WO-CORE-20270102-UPBIT-LIMIT-BUY-FOK
   base_sha: 5befcf3125d6a140483bd937f4c632198aaac3d9
   current_main_sha_at_followup: 54b6a798e4537cbd8006766c87025570739c4774
   authority_impact: dormant-upbit-order-request-semantics
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
-  implementation_sha: aa47aaa5605b4ee1e01c8f2e8e531f7c0d7fea98
+  implementation_sha: 6544b17c5a107fba4a827b8d975c353aee941019
   pull_request: 3787
-  validated_source_head: 0cfcccf5a6a6829f43701c0f21df5c81b11b7893
+  validated_source_head: 6544b17c5a107fba4a827b8d975c353aee941019
   pull_request_base_sha_at_open: 0887d23a09c4e93a2bf47ca8bc52c796a941d79c
   mergeability_at_source_head_check: MERGEABLE
-  source_head_ci: PASS_RUN_53292620958
-  source_head_companion_workflows: PASS_ALL_FIVE
-  evidence: "PR #3787 head 0cfcccf5a6a6829f43701c0f21df5c81b11b7893 passed CI run 53292620958 and all five companion workflows. The first CI attempt had one unrelated existing candle-retention performance-threshold failure (78.9804 ms vs 30 ms on Windows); the targeted local test passed 7/7 and a single rerun of the failed shard succeeded. The owner-requested follow-up from #3772 item 36 reproduced replayRecovery returning stale ACCEPTED after Upbit terminal cancel. Commit aa47aaa5605b4ee1e01c8f2e8e531f7c0d7fea98 adds the CANCELED edge to both execution and storage tables, strengthens row parity, and passes 42 relevant execution/Upbit tests plus targeted strict typecheck."
-  preflight: "Focused tests and changed-source typecheck PASS. Full root TypeScript compilation was blocked by absent React and AsyncStorage types in this environment; no dependency install was attempted."
-  dependency_note: "Existing sibling-workspace modules were linked temporarily into the disposable worktree for local validation; the symlink is untracked and no package files changed."
-  remote_validation: "Source exact-head CI PASS at run 53292620958; all five companion workflows PASS at head 0cfcccf5a6a6829f43701c0f21df5c81b11b7893. This AIPOS-only evidence commit still requires its own exact-head CI."
-  blocker: "Exact-head CI for this AIPOS-only evidence update is pending. Independent reviewer sitinurjannah-bot is requested but has not submitted a review. PR #3787 remains Draft."
-  next: "Verify exact-head CI for the AIPOS-only evidence update; keep the existing PR Draft pending fresh independent non-author review, then use the formal Validator/Audit/Release path. Do not merge, deploy, or activate."
+  source_head_ci: PENDING_NEW_HEAD
+  source_head_companion_workflows: PENDING_NEW_HEAD
+  evidence: "The original PR head 0cfcccf5a6a6829f43701c0f21df5c81b11b7893 passed CI run 53292620958 and all five companion workflows. On this follow-up, a synthetic 408 red test reproduced the unsafe REJECTED classification; code commit 6544b17c5a107fba4a827b8d975c353aee941019 makes 408/418/429/5xx/other 4xx and transport failures UNKNOWN. A 30-second default REST abort bounds stalled lookups. GET order_not_found may close an unknown execution only with an explicit optional delay and no seen order id/fill; default delay is null. `closeNeverSent` rejects any state that crossed submission. Six focused suites pass 46/46, strict changed-source typecheck and direct unchanged preflight/safety/AIPOS validators pass. Full root typecheck remains blocked on missing mobile React/AsyncStorage types. New-head remote CI is pending publication."
+  preflight: "Six focused suites and strict changed-source typecheck PASS. Direct unchanged preflight/AIPOS/architecture/safety validators PASS. Full root TypeScript compilation is BLOCKED by absent React and AsyncStorage mobile types; no dependency install was attempted."
+  dependency_note: "A sibling-workspace dependency tree was linked temporarily for local validation; the symlink was removed before publication and no dependencies or package files changed."
+  remote_validation: "Prior source exact-head CI run 53292620958 and five companion workflows passed for 0cfcccf5a6a6829f43701c0f21df5c81b11b7893. Follow-up source head 6544b17c5a107fba4a827b8d975c353aee941019 still needs exact-head CI after publication."
+  blocker: "Independent reviewer sitinurjannah-bot was requested but has not submitted a review; PR #3787 remains Draft. A durable venue-wide pause after Upbit 418 and a documented safe order-visibility delay are unresolved; no live activation or operational never-arrived threshold is permitted."
+  next: "Push the locally validated follow-up only to existing PR #3787. Verify its new exact-head CI and retain Draft pending fresh independent review. Do not merge, deploy, or activate."
