@@ -1,0 +1,42 @@
+id: WO-EXEC-20270102-SPOT-EXECUTION-LINK
+title: "Planned spot orders as execution intents, and executions back into the part, memory and ledger of every strategy"
+status: READY_FOR_REVIEW
+priority: P1
+owner: nusa-development
+base_branch: main
+base_sha: 0887d23a09c4e93a2bf47ca8bc52c796a941d79c
+depends_on: WO-EXEC-20270102-SPOT-SIGNAL-ROUND on this branch, and PR 3784
+authority_impact: none
+owner_approval: "2027-01-02 21:07 KST: OWNER directive on strategy and order conditions: choose one strategy to check the shared path first, verify its signal, entry, exit and order conditions, units, amounts, fees and missing money, part fills, cancels, conflicts and whose position it is, and hand CORE the inputs, outputs, time basis and errors. Development and tests only."
+scope:
+  - apps/execution/src/spot-execution-link.ts
+  - apps/execution/src/index.ts (one export)
+  - tests/spot-execution-link.test.js
+exclusions:
+  - No change to durable-execution.ts, the Upbit adapter, the storage package or any other CORE file. What was found there is reported on issue 3772.
+  - No choice between the adapter of this repository and CCXT. The link ends at CreateExecutionIntent and ExecutionFill and knows no venue.
+  - No caller in a running program and no wiring to PAPER, SHADOW or the server. The owner hold of 2026-12-28 on the surge pullback stays.
+why: "planSpotSignals ended at amounts of one hundred-millionth of a KRW and ExecutionService began at decimal text; nothing in the repository calls createIntent outside tests. Nothing turned an execution and its fills into the holding of a strategy either."
+change: "spotExecutionIntents makes the intents of a round, sells first. readSpotExecutions gives what every strategy holds (the existing strategy ledger plus the fills not booked yet), the markets with an order that has not ended, intents that were never sent, and the ledger lines to book. spotFillsSeen gives rememberSpotFills its facts."
+path_strategy:
+  name: "surge pullback (OFT)"
+  why_this_one: "the only existing strategy whose answer carries a stop; the others cannot buy at all"
+  status: "FAILED its own study (-35.9 to -75.3 bp before costs). Used to test the path, not promoted and not wired."
+verification:
+  - "tests/spot-execution-link.test.js: 12 tests. The conversion and the reading by hand; the real surge-pullback evaluator through planSpotSignals, the real ExecutionService and the real Upbit mapping to an invented venue that answers in the shapes of Upbit, in memory and on SQLite (a lost answer, a restart, a buy in pieces that ends as cancel, a sale cancelled half way, the rest sold); too little money at the venue; a process that dies before the intent and before sending; one sale for two strategies partly filled; 60 random accounts of 40 rounds with two strategies in two markets"
+  - "In the random accounts every coin belongs to a strategy after every round, and the cash of the venue equals the start plus results less what is paid in, to within two units of rounding a booking"
+  - "176 deliberate faults in the compiled module: 6 unnoticed, of which 4 sit in comments and 2 give the same result"
+  - "With PR 3787 merged locally at 0cfcccf5, never pushed: the same 12 tests pass, and an order the venue cancels without a fill ends and is tried again. Without that PR it stays ACCEPTED and blocks its market, so this case is not in the committed tests"
+  - full tsc, type-safety audit, preflight
+found_in_core_code:
+  - "An execution in INTENT_CREATED, RISK_APPROVED or QUEUED when the process dies is never looked at by replayRecovery. It was never sent, but its market stays blocked, for a stop too."
+  - "An order that never reached the venue stays SUBMISSION_UNKNOWN for good, because the venue answers order_not_found each time. Same effect."
+  - "The end of a sale is saved twice, first without and then with the fee. A crash in between leaves FILLED without a fee, and an ended execution is not looked at again."
+known_limits:
+  - "The venue is invented. No answer of the real one was used."
+  - "ExecutionRepository can neither list ended executions nor find one by signal. The caller has to keep their ids until they are booked and their strategy memory is stored."
+  - "A sale for several strategies has one execution, and the execution has one strategy name. It carries the list of names as JSON text. Anything in CORE that counts by strategyId has to know that."
+  - "An ended execution without a fee keeps the later ones of its market out of the ledger until the fee is known. What is held stays right."
+independent_review: "None yet."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure functions. The client in the tests has no address and no key."
+next: "Part of the PR for this branch after PR 3784 is merged and the owner says so."
