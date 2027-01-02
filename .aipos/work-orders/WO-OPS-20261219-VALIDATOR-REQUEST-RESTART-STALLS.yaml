@@ -1,14 +1,19 @@
 schema_version: 1
 id: WO-OPS-20261219-VALIDATOR-REQUEST-RESTART-STALLS
 title: "Record: independent verification request for the restart stall fix, and a correction to the case finding"
-status: READY_FOR_REVIEW
+status: COMPLETED
+authority_impact: none
 owner_request: "2026-12-19 follow-up from the general lead: request an independent Validator check and keep PENDING until it is done; compare 6 h and 24 h readings; separate the 76 stalls during the release backup."
 evidence:
   measured: "The 76 stalls of 2026-12-18 22:50 to 23:10 UTC all fall inside the backup job of release run 50405957756 (started 22:57:25, ended 23:11:43 UTC); 71 of 77 measured stalls had I/O wait of at least half the stall, CPU use was 160 to 313 ms against 2.3 to 3.2 s, longest 3.2 s. Outside release windows the new process had 1 stall in 75 minutes."
+  independent_review: "Codex reviewed PRs 3627 (head ba8f2ef8a8d15348542838c02a38c9e56e44aff0), 3628 (head b8568b382e836f496ddee1fd5c55fca830d21df9), and 3629 (head f0f9de9dbeaccc358d7a69a56cb149c034051e38). No functional defect found. COMMENT reviews with file/line notes: PR 3627 review 6423902610 / inline 4988067541 (startupCpuProfiler.ts:141: summary is synchronous; event-loop/profiler cost unmeasured); PR 3628 review 6423902224 / inline 4988067326 (research-candle-retention.test.js:52: interval isolation and reopen-with-changed-retention are not in the durable regression test). PR 3629 registry-generated Korean copy matches the recorded evidence, the panel uses only generated registry data, and the model does not trust PASSED without distinct author/verifier and a reference. Physical-device rendering is unverified."
+  verification: "Local direct TypeScript no-emit check passed. Four targeted suites passed 44/44 using a temporary in-memory TS transpile loader because dist was absent. The full-size retention regression failed against the pre-PR-3628 store (median 46.06 ms > 30 ms). A 10-batch SQLite old/new SQL comparison matched after every batch across 2 markets, 2 intervals, boundaries, old pages, and changed retention. Registry validate passed (13 entries). Exact-head CI passed for 3627 run 50308650943, 3628 run 50381974534, and 3629 run 50413363818; PR 3629 Mobile Native 50413363872 and Android Product UX Acceptance 50413363834 passed."
+  runtime_follow_up: "Latest read-only PAPER Host Diagnose run 50491251949 (sampled 2026-12-19 13:09:02 UTC) shows NRestarts=0, ActiveState=active, SubState=running and ActiveEnterTimestamp=2026-12-19 12:49:42 UTC. This differs from the scheduled check's required 2026-12-19T03:47:56Z and was under six hours at sample time. At the current 14:33 UTC check it was still under six hours. Per the check condition, no new diagnose was dispatched and no PR 3626 comment was made. Six-hour/24-hour normal-uptime rate, profiler overhead, and physical-device rendering remain unverified."
 scope:
   - .aipos/handoffs/2026-12-19-validator-request-restart-stalls.md
   - .aipos/nexus/registry.yaml
-change: "Adds the request for a non-author verifier (what to check, how, which runs; claims the author did not verify). Corrects the case finding, which mixed two processes (78 stalls in 14 min at release 9e99bbca and 115 in 22.8 min at release 4d4f952c). independentVerification stays PENDING. Documents only; no runtime, helper or workflow change."
-acceptance: "A verifier other than claude records PASSED or FAILED with a reference, or the case stays PENDING."
-verification: "registry validate ok; export regenerated; AIPOS validators run."
+  - .aipos/work-orders/WO-OPS-20261219-VALIDATOR-REQUEST-RESTART-STALLS.yaml
+  - .aipos/state.d/current_restart_stalls_independent_review_20261219.yaml
+change: "Adds the non-author review outcome and exact evidence. Corrects the finding's two-process attribution (78 stalls in 14 min at release 9e99bbca and 115 in 22.8 min at release 4d4f952c). Registry independentVerification remains PENDING because the requested normal-uptime and profiler-cost evidence is not available. Records only; no runtime, helper, workflow, release or trading change."
+acceptance: "Independent code review is recorded with file/line comments; registry cases remain PENDING until the missing operational evidence is measured."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Records only."
