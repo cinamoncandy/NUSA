@@ -1,5 +1,5 @@
 "use strict";
-// The answers of Upbit as facts. The examples are those of its reference (docs.upbit.com/kr, read 2027-01-02), nothing was asked of the venue.
+// The answers of Upbit as facts. The examples are those of its reference (docs.upbit.com/kr, read 2027-01-02). The last test has real answers to requests without a key.
 // Changed: the book of the reference is a grouped one (level 10000), which is refused here, so its level is 0 and its second price is invented.
 const test = require("node:test"), assert = require("node:assert/strict");
 const x = require("../dist/apps/execution/src/index.js"), spec = require("../dist/apps/cloud/src/researchVenueSpec.js");
@@ -90,4 +90,19 @@ test("coins locked by hand: the stop still sells what is free, nothing is bought
   const rows = [["KRW", "1000000", "0"], ["BTC", "0.0015", "0.0005"]].map(([currency, balance, locked]) => ({ currency, balance, locked })), a = x.upbitAccountFacts(rows, []), f = facts();
   const r = round([[M, a.positions[0].positionRaw, f]], [strategy("S", held(raw(0.0012), 149_000_000)), strategy("T", held(raw(0.0008), 1_000_000))], a.freeCashRaw);
   const [sale] = x.spotExecutionIntents(r, NOW); assert.deepEqual([sale.intent.strategyId, sale.intent.side, sale.intent.requestedQuantity], ["S", "SELL", "0.0007"]); assert.equal(r.plan.differences[0].differenceRaw, -raw(0.0005));
+});
+
+test("real answers: the flags and ticks are read as they came, and one refused list leaves no market with a book", () => {
+  const real = require("./fixtures/upbit-public-answers/2027-01-03.json"), ALL = Object.keys(CAUTION), settings = { ...SETTINGS, policy: { ...POLICY, blockingCautions: ALL } };
+  const read = (market, more = {}) => x.upbitMarketFacts(market, answers({ chance: edit(CHANCE, ["market", "id"], market), orderbook: edit(BOOK, [0, "market"], market), markets: real.marketAll, instruments: real.instruments, ...more }), settings, NOW);
+  const seen = real.marketAll.filter((m) => m.market.startsWith("KRW-")).map(({ market, market_event: { warning, caution } }) => {
+    assert.deepEqual(Object.keys(caution), ALL, "the names are those of the reference"); const f = read(market), on = ALL.filter((name) => caution[name]), { state } = f.context; assert.deepEqual([state.warning, state.cautions], [warning, on], market);
+    assert.deepEqual(f.missing, real.instruments.some((i) => i.market === market) ? [] : ["TICK"]); return [market.slice(4), warning, on.length];
+  });
+  assert.deepEqual(seen, [["USDT", false, 0], ["XAUT", false, 0], ["0G", true, 1], ["META2", false, 1], ["WAVES", true, 2], ["DOGE", false, 1], ["AHT", true, 0], ["ATH", false, 2], ["ELF", false, 1]]);
+  assert.deepEqual(["KRW-USDT", "KRW-XAUT"].map((m) => read(m).context.rules.currentTickRaw), [krw(1), krw(1_000)]);
+  for (const { body } of [real.unknownMarketInAList, real.noKey]) { for (const [key, name] of [["chance", "ORDER_RULES"], ["markets", "MARKET_STATE"], ["instruments", "TICK"], ["orderbook", "ORDER_BOOK"]]) assert.deepEqual(read("KRW-USDT", { [key]: body }).missing, [name]); assert.equal(x.upbitAccountFacts(body, []), null); }
+  const both = ["KRW-USDT", "KRW-XAUT"], stops = (orderbook) => sent(round(both.map((m) => [m, krw(1), read(m, orderbook === undefined ? {} : { orderbook })]), [strategy("S", ...both.map((market) => ({ ...held(krw(1), 149_000_000), market })))])).map(([m]) => m);
+  assert.deepEqual(stops(), both); assert.deepEqual(stops(real.unknownMarketInAList.body), [], "a third market that is gone takes the stops of both with it, so the caller has to ask again one by one");
+  const one = edit(BOOK, [0, "market"], "KRW-USDT")[0]; assert.deepEqual(read("KRW-USDT", { orderbook: [one, one] }).missing, ["ORDER_BOOK"], "a market named twice comes back twice");
 });

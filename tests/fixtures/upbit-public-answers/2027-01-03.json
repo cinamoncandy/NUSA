@@ -1,0 +1,26 @@
+{
+  "note": "Real answers of api.upbit.com to requests without a key, 2027-01-03 00:43 to 01:00 KST. marketAll holds 11 of 952 entries, the rest is whole. No price, size or volume is kept here.",
+  "marketAll": [
+    {"market": "KRW-USDT", "korean_name": "테더", "english_name": "Tether", "market_event": {"warning": false, "caution": {"PRICE_FLUCTUATIONS": false, "TRADING_VOLUME_SOARING": false, "DEPOSIT_AMOUNT_SOARING": false, "GLOBAL_PRICE_DIFFERENCES": false, "CONCENTRATION_OF_SMALL_ACCOUNTS": false}}},
+    {"market": "USDT-BTC", "korean_name": "비트코인", "english_name": "Bitcoin", "market_event": {"warning": false, "caution": {"PRICE_FLUCTUATIONS": false, "TRADING_VOLUME_SOARING": false, "DEPOSIT_AMOUNT_SOARING": false, "GLOBAL_PRICE_DIFFERENCES": false, "CONCENTRATION_OF_SMALL_ACCOUNTS": false}}},
+    {"market": "KRW-XAUT", "korean_name": "테더골드", "english_name": "Tether Gold", "market_event": {"warning": false, "caution": {"PRICE_FLUCTUATIONS": false, "TRADING_VOLUME_SOARING": false, "DEPOSIT_AMOUNT_SOARING": false, "GLOBAL_PRICE_DIFFERENCES": false, "CONCENTRATION_OF_SMALL_ACCOUNTS": false}}},
+    {"market": "BTC-ETH", "korean_name": "이더리움", "english_name": "Ethereum", "market_event": {"warning": false, "caution": {"PRICE_FLUCTUATIONS": false, "TRADING_VOLUME_SOARING": false, "DEPOSIT_AMOUNT_SOARING": false, "GLOBAL_PRICE_DIFFERENCES": false, "CONCENTRATION_OF_SMALL_ACCOUNTS": false}}},
+    {"market": "KRW-0G", "korean_name": "제로지", "english_name": "0G", "market_event": {"warning": true, "caution": {"PRICE_FLUCTUATIONS": false, "TRADING_VOLUME_SOARING": false, "DEPOSIT_AMOUNT_SOARING": false, "GLOBAL_PRICE_DIFFERENCES": true, "CONCENTRATION_OF_SMALL_ACCOUNTS": false}}},
+    {"market": "KRW-META2", "korean_name": "메타다오", "english_name": "MetaDAO", "market_event": {"warning": false, "caution": {"PRICE_FLUCTUATIONS": false, "TRADING_VOLUME_SOARING": true, "DEPOSIT_AMOUNT_SOARING": false, "GLOBAL_PRICE_DIFFERENCES": false, "CONCENTRATION_OF_SMALL_ACCOUNTS": false}}},
+    {"market": "KRW-WAVES", "korean_name": "웨이브", "english_name": "Waves", "market_event": {"warning": true, "caution": {"PRICE_FLUCTUATIONS": false, "TRADING_VOLUME_SOARING": true, "DEPOSIT_AMOUNT_SOARING": false, "GLOBAL_PRICE_DIFFERENCES": true, "CONCENTRATION_OF_SMALL_ACCOUNTS": false}}},
+    {"market": "KRW-DOGE", "korean_name": "도지코인", "english_name": "Dogecoin", "market_event": {"warning": false, "caution": {"PRICE_FLUCTUATIONS": false, "TRADING_VOLUME_SOARING": false, "DEPOSIT_AMOUNT_SOARING": true, "GLOBAL_PRICE_DIFFERENCES": false, "CONCENTRATION_OF_SMALL_ACCOUNTS": false}}},
+    {"market": "KRW-AHT", "korean_name": "아하토큰", "english_name": "AhaToken", "market_event": {"warning": true, "caution": {"PRICE_FLUCTUATIONS": false, "TRADING_VOLUME_SOARING": false, "DEPOSIT_AMOUNT_SOARING": false, "GLOBAL_PRICE_DIFFERENCES": false, "CONCENTRATION_OF_SMALL_ACCOUNTS": false}}},
+    {"market": "KRW-ATH", "korean_name": "에이셔", "english_name": "Aethir", "market_event": {"warning": false, "caution": {"PRICE_FLUCTUATIONS": false, "TRADING_VOLUME_SOARING": true, "DEPOSIT_AMOUNT_SOARING": true, "GLOBAL_PRICE_DIFFERENCES": false, "CONCENTRATION_OF_SMALL_ACCOUNTS": false}}},
+    {"market": "KRW-ELF", "korean_name": "엘프", "english_name": "aelf", "market_event": {"warning": false, "caution": {"PRICE_FLUCTUATIONS": false, "TRADING_VOLUME_SOARING": false, "DEPOSIT_AMOUNT_SOARING": false, "GLOBAL_PRICE_DIFFERENCES": true, "CONCENTRATION_OF_SMALL_ACCOUNTS": false}}}
+  ],
+  "instruments": [
+    {"market": "KRW-USDT", "quote_currency": "KRW", "tick_size": "1", "supported_levels": ["0", "10", "100", "1000"]},
+    {"market": "KRW-USDC", "quote_currency": "KRW", "tick_size": "1", "supported_levels": ["0", "10", "100", "1000"]},
+    {"market": "KRW-USD1", "quote_currency": "KRW", "tick_size": "1", "supported_levels": ["0", "10", "100", "1000"]},
+    {"market": "KRW-PYUSD", "quote_currency": "KRW", "tick_size": "1", "supported_levels": ["0", "10", "100", "1000"]},
+    {"market": "KRW-EURC", "quote_currency": "KRW", "tick_size": "1", "supported_levels": ["0", "10", "100", "1000"]},
+    {"market": "KRW-XAUT", "quote_currency": "KRW", "tick_size": "1000", "supported_levels": ["0", "10000", "100000", "1000000"]}
+  ],
+  "unknownMarketInAList": { "status": 404, "body": {"error":{"name":404,"message":"Code not found"}} },
+  "noKey": { "status": 401, "body": {"error":{"name":"no_authorization_token","message":"Please check Authorization Header"}} }
+}

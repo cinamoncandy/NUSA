@@ -12,6 +12,7 @@ scope:
   - apps/execution/src/upbit-spot-facts.ts
   - apps/execution/src/index.ts (one export)
   - tests/upbit-spot-facts.test.js
+  - tests/fixtures/upbit-public-answers/2027-01-03.json
   - tests/spot-execution-link.test.js (its invented venue now answers in the documented shape and its rules, book and balances are read by the new module)
 exclusions:
   - No request to the venue, no key, no address. The caller asks and hands over the body with the time it asked.
@@ -29,12 +30,14 @@ rules:
   - "The book is as old as the older of two clocks: that of the venue and our own when we asked."
   - "Coins locked while no order of ours is open are not counted as held, and the cash to spend is 0 until somebody has looked. A stop still sells what is free."
 verification:
-  - "tests/upbit-spot-facts.test.js: 10 tests with the documented examples, each value broken in turn; through planSpotSignals and spotExecutionIntents: a stop is planned under every one of these blocks while a buy is not, and a market without answers does not take the stop of another one with it. The level and the second price of the documented book are changed, because the documented one is grouped and is refused"
+  - "tests/upbit-spot-facts.test.js: 11 tests with the documented examples, each value broken in turn; through planSpotSignals and spotExecutionIntents: a stop is planned under every one of these blocks while a buy is not, and a market without answers does not take the stop of another one with it. The level and the second price of the documented book are changed, because the documented one is grouped and is refused"
+  - "2027-01-03 KST, requests without a key: the flags of all 310 KRW markets are read as the venue sent them. 16 carried a flag; with every flag set to stop a buy, those 16 buys are blocked and all 310 sales go on (rules and book of that check are invented). The five names of the cautions are those of the reference"
   - "tests/spot-execution-link.test.js: the 15 tests of the link pass with facts read from answers"
   - "184 deliberate faults in the compiled module; 21 stay unnoticed, in comments or with the same result"
   - full tsc, type-safety audit, preflight
 known_limits:
-  - "No real answer was used. The documented examples are not proof of what the venue sends."
+  - "Real answers were used for the flags, the ticks and the two refusals only. The rules of an order and the balances need a key, and no real price or size of a book was read because those values are held back for research. Their examples are the documented ones, which are no proof of what the venue sends."
+  - "One market the venue does not know makes it refuse a whole list of books with 404, so the stops of the other markets are not planned either. The caller has to ask again one by one. Nothing here does that."
   - "The smallest step of a quantity is on none of the pages read. It stays with the caller, and null blocks every order."
   - "The reference calls the timestamp of the book the time of the request. If it is the last change instead, or that clock is behind ours, a quiet market counts as stale and its stop is not planned. To be checked with a real answer."
   - "An end of trading was not found in any of the answers read. It stays with the caller."
