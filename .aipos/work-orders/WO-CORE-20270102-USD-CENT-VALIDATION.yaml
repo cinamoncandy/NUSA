@@ -1,0 +1,67 @@
+id: WO-CORE-20270102-USD-CENT-VALIDATION
+title: Accept valid decimal USD notionals without admitting sub-cent requests
+status: IN_PROGRESS
+priority: P1
+owner: nusa-development
+repository: cinamoncandy/NUSA
+issue: 3772
+base_branch: main
+base_sha: 54b6a798e4537cbd8006766c87025570739c4774
+implementation_branch: WO-CORE-20270102-USD-CENT-VALIDATION
+authority_impact: execution_boundary
+owner_authorization: >-
+  OWNER's current CORE instruction requests implementation and verification of
+  the Upbit live-readiness execution foundation, including a canonical order
+  contract, while explicitly prohibiting real orders, funds movement, activation,
+  and safety-boundary changes. This work addresses the existing USD-cent
+  validation defect documented in issue #3772 only; it does not connect a broker
+  or change the request contract or authority.
+objective: >-
+  Correct the final live-transport request validator so all positive finite USD
+  values exactly representable in cents are accepted despite IEEE-754
+  multiplication artifacts, while values with sub-cent precision, unsafe cent
+  magnitudes, and malformed requests remain rejected.
+scope:
+  - apps/cloud/src/liveBrokerTransportAdapter.ts
+  - apps/cloud/src/liveBrokerTransportAdapter.test.ts
+  - .aipos/work-orders/WO-CORE-20270102-USD-CENT-VALIDATION.yaml
+  - .aipos/state.d/current_usd_cent_validation_20270102.yaml
+  - .aipos/handoffs/2027-01-02-usd-cent-validation.md
+exclusions:
+  - Do not add or change fields in LiveTransportRequest or the pre-execution envelope.
+  - Do not connect the transport contract to Upbit or another broker.
+  - Do not enable broker mutation, live activation, order/cancel/transfer/withdrawal, or credential access.
+  - Do not change PAPER_ONLY, liveAuthority, productionMutationAllowed, Risk, kill-switch, accounting, persistence, or strategy behavior.
+  - Do not alter the exact AIPOS gates or any independent-review, Audit, or Release requirement.
+  - Do not access servers, databases, protected holdout data, or research-data cleanup paths.
+  - Do not touch Claude-owned strategy/UI work or PR #3787/#3788.
+invariants:
+  - A valid requestedNotionalUsd is positive, finite, maps to a safe positive integer number of cents, and round-trips from cents to the same JavaScript Number.
+  - Any amount that does not round-trip at cent precision remains invalid; no tolerance-based rounding admits sub-cent input.
+  - Invalid requests remain rejected before an injected transport adapter is called.
+  - FailClosedLiveBrokerTransportAdapter remains NOT_CONFIGURED and performs no mutation.
+  - No currency amount or raw authorization material is added to logs or AIPOS evidence.
+  - No exchange endpoint, private credential, actual order, or fund movement is used.
+safety:
+  mode: PAPER_ONLY
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+acceptance:
+  - The regression reproduces the existing rejection of valid fractional-cent representations such as 1.10, 0.29, 1.15, and 4.35 before the fix.
+  - Every one of the 100000 positive cent amounts from USD 0.01 through USD 1000.00 passes the validator after the fix.
+  - Zero, negative, non-finite, sub-cent, and unsafe-cent-magnitude amounts remain rejected.
+  - Invalid requests do not reach a synthetic adapter; the default adapter remains NOT_CONFIGURED.
+  - Focused tests, changed-source strict TypeScript checking, preflight, AIPOS validators, and diff checks pass before a PR is opened.
+  - The code PR remains Draft pending exact-head CI and independent non-author review; no self-review, merge, release, or activation is performed.
+verification_commands:
+  - "node --test dist/apps/cloud/src/liveBrokerTransportAdapter.test.js"
+  - "pnpm run preflight"
+  - "pnpm run validate:full"
+  - "git diff --check"
+blocked:
+  - "Any local preflight item that cannot run because of the verified Cloud workspace storage limit must be reported as blocked, with exact command and cause; it must not be represented as passed."
+next: "Implement the cent-precision predicate, reproduce the 9,175/100,000 false rejection set in focused tests, and verify fail-closed behavior remains unchanged."
