@@ -6,8 +6,8 @@ import type { SpotQuote } from "./spot-order-feasibility";
  * Pure and without authority: it chooses no stop, no holding time and no strategy, sends nothing and approves nothing. EXIT means "the target of this market is
  * 0"; planSpotRebalance turns that into an order or says why it cannot, and Risk, TradePermission and the execution boundary still decide on their own.
  *
- * Every reason to sell is looked at on its own. One that is certain is enough, whatever else is missing or broken. When none is certain, anything that could
- * not be checked makes the answer UNKNOWN, never HOLD.
+ * Every reason to sell is looked at on its own. One that is certain is enough, whatever else is missing or broken. The stop is certain when a quote with both
+ * sides, seen while the position was held, has its bid at or below it. When none is certain, anything that could not be checked makes the answer UNKNOWN, never HOLD.
  */
 export type SpotExitReason = "STOP_REACHED" | "STRATEGY_EXIT" | "MAX_HOLD_REACHED" | "TRADING_ENDS";
 const REASONS: readonly unknown[] = ["STOP_REACHED", "STRATEGY_EXIT", "MAX_HOLD_REACHED", "TRADING_ENDS"] satisfies readonly SpotExitReason[];
@@ -44,16 +44,20 @@ const time = (value: unknown): value is number => Number.isSafeInteger(value) &&
 const positive = (value: unknown): value is bigint => typeof value === "bigint" && value > 0n;
 
 /** Whether the quote shows the stop as reached. An old quote that shows it still counts: the price was there while the position was held. */
+/** What the stop says does not depend on the age limit, nor on when the position was opened if the quote is from now: it is held now. */
 function atStop(holding: SpotHolding, quote: SpotQuote | null, nowMs: number, maxQuoteAgeMs: number): boolean | Doubt {
-  if (!positive(holding.stopPriceRaw) || !time(holding.openedAtMs) || holding.openedAtMs > nowMs || !time(maxQuoteAgeMs)) return "INVALID_INPUT";
-  if (quote === null) return "QUOTE_MISSING";
+  const opened = time(holding.openedAtMs) && holding.openedAtMs <= nowMs, known = opened && time(maxQuoteAgeMs);
+  if (!positive(holding.stopPriceRaw)) return "INVALID_INPUT";
+  if (quote === null) return known ? "QUOTE_MISSING" : "INVALID_INPUT";
   if (!object(quote) || !time(quote.observedAtMs)) return "INVALID_INPUT";
   if (quote.market !== holding.market) return "MARKET_MISMATCH";
   if (quote.observedAtMs > nowMs) return "QUOTE_STALE";
-  if (quote.observedAtMs < holding.openedAtMs) return "QUOTE_BEFORE_ENTRY";
+  if (!opened && quote.observedAtMs !== nowMs) return "INVALID_INPUT";
+  if (opened && quote.observedAtMs < holding.openedAtMs) return "QUOTE_BEFORE_ENTRY";
   if (!positive(quote.bidRaw) || !positive(quote.askRaw) || quote.askRaw < quote.bidRaw) return "BOOK_INVALID";
   // A sell meets the bid.
   if (quote.bidRaw <= holding.stopPriceRaw) return true;
+  if (!known) return "INVALID_INPUT";
   return nowMs - quote.observedAtMs > maxQuoteAgeMs ? "QUOTE_STALE" : false;
 }
 

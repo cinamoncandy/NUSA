@@ -80,7 +80,7 @@ test("stale, future, mixed up or unknown facts block both sides; only a market s
     [{ quote: { observedAtMs: NOW - 5_001 } }, "QUOTE_STALE"], [{ quote: { observedAtMs: NOW + 1 } }, "QUOTE_STALE"],
     [{ rules: { market: "KRW-BTC" } }, "MARKET_MISMATCH"], [{ state: { market: "KRW-BTC" } }, "MARKET_MISMATCH"], [{ quote: { market: "KRW-BTC" } }, "MARKET_MISMATCH"],
     [{ rules: { quantityStepRaw: null } }, "QUANTITY_STEP_UNKNOWN"], [{ rules: { tickBands: [] } }, "TICK_UNKNOWN"],
-    [{ rules: { currentTickRaw: raw(5) } }, "TICK_RULE_CONFLICT"], [{ rules: { currentTickRaw: null } }, "INVALID_INPUT"], [{ quote: { bidRaw: raw(1001) } }, "BOOK_INVALID"], [{ quote: { bidRaw: 0n } }, "BOOK_INVALID"], [{ quote: { askRaw: 0n } }, "BOOK_INVALID"], [{ rules: { feePpm: 1_000_000n } }, "INVALID_INPUT"],
+    [{ rules: { currentTickRaw: raw(5) } }, "TICK_RULE_CONFLICT"], [{ quote: { bidRaw: raw(1001) } }, "BOOK_INVALID"], [{ quote: { bidRaw: 0n } }, "BOOK_INVALID"], [{ quote: { askRaw: 0n } }, "BOOK_INVALID"], [{ rules: { feePpm: 1_000_000n } }, "INVALID_INPUT"],
   ];
   for (const [change, expected] of cases) {
     assert.equal(reason(x.evaluateSpotEntry(limitBuy(), context(change))), expected, `buy ${expected}`);
@@ -120,7 +120,8 @@ test("a buy whose stop the bid has already reached is refused: it would have to 
 });
 
 test("facts of the wrong shape are refused, not thrown", () => {
-  for (const c of [{}, { ...context(), quote: null }, context({ rules: { tickBands: undefined } }), context({ rules: { tickBands: {} } })]) { assert.equal(reason(x.evaluateSpotEntry(limitBuy(), c)), "INVALID_INPUT"); assert.equal(reason(x.evaluateSpotExit(sell(), c)), "INVALID_INPUT"); }
+  for (const c of [{}, { ...context(), quote: null }, context({ rules: { tickBands: undefined } }), context({ rules: { tickBands: {} } })]) { assert.equal(reason(x.evaluateSpotEntry(limitBuy(), c)), "INVALID_INPUT"); assert.equal(reason(x.evaluateSpotExit(sell({ type: "LIMIT", limitPriceRaw: raw(990) }), c)), "INVALID_INPUT"); assert.equal(reason(x.evaluateSpotExit(sell(), c)), c.quote ? "FEASIBLE" : "INVALID_INPUT", "only the tick is broken: a market sell goes"); }
+  for (const currentTickRaw of [null, 0n, -1n, 5]) { const c = context({ rules: { currentTickRaw } }); for (const [check, request] of [[x.evaluateSpotEntry, limitBuy()], [x.evaluateSpotEntry, marketBuy()], [x.evaluateSpotExit, sell({ type: "LIMIT", limitPriceRaw: raw(990) })]]) assert.equal(reason(check(request, c)), "INVALID_INPUT"); assert.deepEqual(x.evaluateSpotExit(sell(), c), x.evaluateSpotExit(sell(), context())); }
   assert.equal(reason(x.evaluateSpotExit(sell({ market: undefined }), context())), "INVALID_INPUT");
 });
 
@@ -142,10 +143,10 @@ test("no wrong value anywhere in the request or the facts throws, and none of th
   assert.ok(seen.BLOCKED > 2_000, JSON.stringify(seen));
 });
 
-test("a broken tick band blocks with INVALID_INPUT, also in the helpers", () => {
+test("a broken tick band blocks everything that names or checks a price with INVALID_INPUT, also in the helpers, and never a market sell", () => {
   const good = bands[0];
   for (const tickBands of [[null], [undefined], [, good], [good, null], [{}], [{ ...good, minPriceRaw: 0 }], [{ ...good, minPriceRaw: -1n }], [{ ...good, tickRaw: 1 }], [{ ...good, tickRaw: undefined }], [good, { ...good, tickRaw: good.tickRaw * 2n }]]) {
-    for (const [check, request] of [[x.evaluateSpotEntry, limitBuy()], [x.evaluateSpotEntry, marketBuy()], [x.evaluateSpotExit, sell()]]) assert.equal(reason(check(request, context({ rules: { tickBands } }))), "INVALID_INPUT");
+    for (const [check, request] of [[x.evaluateSpotEntry, limitBuy()], [x.evaluateSpotEntry, marketBuy()], [x.evaluateSpotExit, sell({ type: "LIMIT", limitPriceRaw: raw(990) })]]) assert.equal(reason(check(request, context({ rules: { tickBands } }))), "INVALID_INPUT"); assert.deepEqual(x.evaluateSpotExit(sell(), context({ rules: { tickBands } })), x.evaluateSpotExit(sell(), context()));
     assert.equal(x.tickAt(tickBands, raw(1000)), null); assert.equal(x.smallestSellableBudget(context({ rules: { tickBands } }).rules, raw(1000), raw(960)), null);
   }
   for (const flags of [[null], [1], [, "x"]]) for (const c of [context({ state: { cautions: flags } }), context({ policy: { ...policy, blockingCautions: flags } })]) assert.equal(reason(x.evaluateSpotEntry(limitBuy(), c)), "INVALID_INPUT", "a flag that cannot be read");
