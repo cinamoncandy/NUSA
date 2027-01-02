@@ -142,7 +142,8 @@ function bandsValid(bands: unknown): bands is readonly SpotTickBand[] {
 /** What the venue's rules must satisfy wherever they are used. An unknown quantity step is reported separately. */
 function rulesValid(rules: unknown): rules is SpotVenueRules {
   return object(rules) && bandsValid(rules["tickBands"]) && positive(rules["minTotalRaw"]) && positive(rules["maxTotalRaw"]) && rules["maxTotalRaw"] >= rules["minTotalRaw"]
-    && typeof rules["feePpm"] === "bigint" && rules["feePpm"] >= 0n && rules["feePpm"] < PPM;
+    && typeof rules["feePpm"] === "bigint" && rules["feePpm"] >= 0n && rules["feePpm"] < PPM
+    && (rules["currentTickRaw"] === undefined || positive(rules["currentTickRaw"]));
 }
 
 /** The tick that applies at a price, or null when no band covers it or a band is broken. */
