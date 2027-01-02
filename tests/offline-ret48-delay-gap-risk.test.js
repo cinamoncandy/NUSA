@@ -94,3 +94,8 @@ test("no trade is begun that the data cannot end, and the independent trades are
   const rising = all(() => flat(300, (k) => 100 * 1.002 ** k)), r = s.tradesOf(rising, s.RULES[0], T + 72 * H, T + 299 * H); assert.equal(r.unresolved, 0); assert.ok(r.trades.length > 0 && r.trades.every((t) => t.t + 25 * H <= T + 299 * H));
   const trades = s.MARKETS.flatMap((market, i) => Array.from({ length: 40 }, (_, k) => ({ market, t: T + k * 48 * H + i * H, gross: k % 2 ? 0.01 : -0.01 }))).sort((a, b) => a.t - b.t), c = s.concentration(trades, T, T + 2_000 * H); assert.ok(c.varianceRatio < 1); assert.equal(c.independentTrades, 120);
 });
+
+test("the script gives the committed results on the committed data, all of them but the 200 random masks", () => {
+  const committed = require("../docs/research-data/ret48-delay-gap-risk-2027-01-01.json"), now = JSON.parse(JSON.stringify(s.study(s.load(), 2))), rest = (o) => ({ ...o, rules: Object.fromEntries(Object.entries(o.rules).map(([id, { B_gaps: _, ...r }]) => [id, r])) });
+  assert.deepEqual(rest(now), rest(committed));
+});
