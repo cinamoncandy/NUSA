@@ -62,14 +62,14 @@ open_pr_snapshot_2027_01_02:
     - "#3763 remains draft/open at 8b1c9e42fee55809649653cc204a25e3690fd9d6; exact-head CI and companions passed; no review submission."
     - "#3725 remains draft/open at d1d8e737b6847ca630e4229197f8e8651c9c5641; exact-head CI failed and companions passed; no review submission."
     - "#3738 remains draft/open at 232df537b6847ca630e4229197f8e8651c9c5641; no workflow run or review submission observed."
-    - "#3788 was created as a draft from this evidence branch. Initial head cbe7a8db23f468b3ce516fe54fe31276aabb017f exact CI run 53300732176 failed because the fast changed-test gate directly launched the evidence .test.cjs harness without the source path provided by its wrapper. Three coverage shards and validation failed on the same assertion; safety companion checks passed. The method assertions were not reached."
+    - "#3788 remains draft/open at corrected head 7648c9ab25368fab29903c27f08dc15df1a52bb3. Exact-head CI run 53301621105 completed: test, coverage, validation, four core shards, UI E2E, and five companion checks passed. Two causal regression checks were skipped by workflow conditions. No reviewer is designated and no review has been submitted."
 decision:
   outcome: KEEP_NATIVE
   rationale: "The native Upbit and durable-execution contracts already cover identifier-based unknown-result recovery, idempotency/persistence, fail-closed mutation policy, and NUSA reconciliation integration. CCXT's overlapping order mapping does not replace those contracts; its generic tick precision and missing aggregate user-trade history would still require native Upbit-specific handling. Adding the 72 MB / six-dependency package would duplicate rather than remove the critical code path."
   reconsider_if: "A separately approved non-live evaluation shows a concrete native maintenance or capability gap that CCXT materially closes without weakening identifier recovery, risk gating, accounting, or default-disabled behavior."
 verification:
   - ".aipos/evidence/run-ccxt-upbit-4.6.0-mock-contract.sh: PASS, 10/10 method-level tests after verifying npm tarball SHA-512 and exact Upbit module SHA-256. No credentials or Upbit endpoint were used."
-  - "The initial PR CI failure is a test-harness invocation issue: CI's generic fast gate executes only .test.{js,cjs,mjs} files directly and did not provide this external-source harness's required environment variable. The evidence fixture was renamed to .cjs and the checked wrapper remains its explicit invocation path. The corrected exact-head CI result is pending."
+  - "Initial head cbe7a8db23f468b3ce516fe54fe31276aabb017f failed because the generic fast gate invoked the evidence .test.cjs fixture without the source-path environment supplied by its verified-source wrapper; assertions were not reached. Renamed the fixture to .cjs so only the wrapper invokes it. Corrected exact-head run 53301621105 on 7648c9ab25368fab29903c27f08dc15df1a52bb3 completed with 13 successful checks and 2 conditionally skipped causal checks."
   - "Existing native adapter evidence: PR #3533 exact-head CI and required companion workflows passed; current main retains the dormant adapter, not live authority."
   - "CCXT real HTTP/signing/retry behavior, real exchange behavior, external account reconciliation, and production operations remain UNVERIFIED by design."
 independent_review: "PENDING. No reviewer was designated for a new PR in this task; no self-review or approval is claimed."
@@ -80,4 +80,4 @@ merge: NOT_PERFORMED
 deployment: NOT_PERFORMED
 activation: NOT_PERFORMED
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; realOrderAuthority=false; realTransferAuthority=false; aiAuthority=ZERO_AUTHORITY; fail closed; protected holdout untouched."
-next: "Confirm exact-head CI after the evidence-harness invocation fix, then obtain a non-author independent review. Separately resolve PR #3787's exact-head CI failure and obtain its independent review. WO-0051 remains human/environment gated for any live transition."
+next: "Obtain a non-author independent review of #3788; exact-head CI for 7648c9ab25368fab29903c27f08dc15df1a52bb3 is green. Separately resolve PR #3787's exact-head CI failure and obtain its independent review. WO-0051 remains human/environment gated for any live transition."
