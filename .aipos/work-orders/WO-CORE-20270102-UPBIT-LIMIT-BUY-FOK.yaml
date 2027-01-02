@@ -1,6 +1,6 @@
 id: WO-CORE-20270102-UPBIT-LIMIT-BUY-FOK
 title: Prevent untradeable partial Upbit limit buys and close venue-canceled orders
-status: IN_PROGRESS
+status: READY_FOR_REVIEW
 priority: P1
 owner: nusa-development
 repository: cinamoncandy/NUSA
@@ -79,7 +79,7 @@ verification_commands:
   - "node scripts/validate-repository-portability.js"
   - "git diff --check"
 implementation_sha: aa47aaa5605b4ee1e01c8f2e8e531f7c0d7fea98
-local_validation_status: LOCAL_VALIDATED_PENDING_UPDATED_HEAD_CI_AND_INDEPENDENT_REVIEW
+local_validation_status: SOURCE_HEAD_CI_PASS_EVIDENCE_ONLY_HEAD_PENDING_EXACT_CI_AND_INDEPENDENT_REVIEW
 local_validation:
   regression: RED_BEFORE_FIX_MISSING_FOK_GREEN_AFTER_FIX
   focused_upbit_tests: PASS_19_OF_19_ON_PREVIOUS_FOK_IMPLEMENTATION
@@ -91,12 +91,14 @@ local_validation:
   full_root_typecheck: "BLOCKED_ENV_MISSING_REACT_AND_ASYNC_STORAGE_TYPES; targeted typecheck passes."
   diff_check: PASS
   aggregate_pnpm_preflight: NOT_RERUN_AFTER_FOLLOWUP
-  dependency_note: "No package files changed. Existing TypeScript 5.9.3 from a sibling checkout was used for strict compile; the available js-yaml 4.3.2 is one patch below the lockfile's 4.3.3. pnpm auto-install was disabled only to run the repository's unchanged preflight scripts against these existing modules; exact-lockfile CI remains pending."
-  git_publication: INITIAL_IMPLEMENTATION_PRESENT_IN_PR_BEFORE_FOLLOWUP
-  followup_publication: PENDING_PUBLICATION
+  dependency_note: "No package files changed. Existing TypeScript 5.9.3 from a sibling checkout was used for strict compile; the available js-yaml 4.3.2 is one patch below the lockfile's 4.3.3. pnpm auto-install was disabled only to run the repository's unchanged preflight scripts against these existing modules; exact-lockfile CI is covered by the reported exact-head CI run."
+  git_publication: SOURCE_AND_AIPOS_FOLLOWUP_PUBLISHED_IN_EXISTING_PR_3787
+  followup_publication: PUBLISHED_TO_EXISTING_PR_3787
 pull_request: 3787
 pull_request_base_sha_at_open: 0887d23a09c4e93a2bf47ca8bc52c796a941d79c
-mergeability_at_last_check: MERGEABLE_AT_PREVIOUS_HEAD
-exact_head_ci: PENDING_UPDATED_HEAD
+validated_source_head: 0cfcccf5a6a6829f43701c0f21df5c81b11b7893
+source_head_ci: PASS_RUN_53292620958_AFTER_ONE_FAILED_SHARD_RERUN
+source_head_companion_workflows: PASS_ALL_FIVE
+mergeability_at_source_head_check: MERGEABLE
 independent_review: REQUESTED_SITINURJANNAH_BOT_NOT_SUBMITTED
-next: Publish the validated source change and AIPOS evidence to existing Draft PR #3787; verify exact-head CI and keep it Draft while independent review is pending.
+next: Verify exact-head CI for the evidence-only AIPOS update, then keep existing PR #3787 Draft while the requested independent non-author review is pending. After a fresh review, route through the required Validator/Audit/Release gates. Do not merge, deploy, or activate.

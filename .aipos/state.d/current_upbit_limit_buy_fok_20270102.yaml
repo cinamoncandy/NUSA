@@ -1,19 +1,23 @@
 current_upbit_limit_buy_fok_20270102:
   work_order: WO-CORE-20270102-UPBIT-LIMIT-BUY-FOK
   issue: 3772
-  status: IN_PROGRESS
-  local_validation_status: LOCAL_VALIDATED_PENDING_UPDATED_HEAD_CI_AND_INDEPENDENT_REVIEW
+  status: READY_FOR_REVIEW
+  local_validation_status: EXACT_HEAD_CI_PASS_PENDING_INDEPENDENT_REVIEW
   branch: WO-CORE-20270102-UPBIT-LIMIT-BUY-FOK
   base_sha: 5befcf3125d6a140483bd937f4c632198aaac3d9
-  current_main_sha_at_followup: 0887d23a09c4e93a2bf47ca8bc52c796a941d79c
+  current_main_sha_at_followup: 54b6a798e4537cbd8006766c87025570739c4774
   authority_impact: dormant-upbit-order-request-semantics
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
   implementation_sha: aa47aaa5605b4ee1e01c8f2e8e531f7c0d7fea98
   pull_request: 3787
+  validated_source_head: 0cfcccf5a6a6829f43701c0f21df5c81b11b7893
   pull_request_base_sha_at_open: 0887d23a09c4e93a2bf47ca8bc52c796a941d79c
-  mergeability_at_last_check: MERGEABLE_AT_PREVIOUS_HEAD
-  evidence: "PR #3787 head e03f28562ae0f633205f273482c54135fa32e77b had exact-head CI and five companion workflows PASS. The owner-requested follow-up from #3772 item 36 reproduced replayRecovery returning stale ACCEPTED after Upbit terminal cancel. Commit aa47aaa5605b4ee1e01c8f2e8e531f7c0d7fea98 adds the CANCELED edge to both execution and storage tables, strengthens row parity, and passes 42 relevant execution/Upbit tests plus targeted strict typecheck."
+  mergeability_at_source_head_check: MERGEABLE
+  source_head_ci: PASS_RUN_53292620958
+  source_head_companion_workflows: PASS_ALL_FIVE
+  evidence: "PR #3787 head 0cfcccf5a6a6829f43701c0f21df5c81b11b7893 passed CI run 53292620958 and all five companion workflows. The first CI attempt had one unrelated existing candle-retention performance-threshold failure (78.9804 ms vs 30 ms on Windows); the targeted local test passed 7/7 and a single rerun of the failed shard succeeded. The owner-requested follow-up from #3772 item 36 reproduced replayRecovery returning stale ACCEPTED after Upbit terminal cancel. Commit aa47aaa5605b4ee1e01c8f2e8e531f7c0d7fea98 adds the CANCELED edge to both execution and storage tables, strengthens row parity, and passes 42 relevant execution/Upbit tests plus targeted strict typecheck."
   preflight: "Focused tests and changed-source typecheck PASS. Full root TypeScript compilation was blocked by absent React and AsyncStorage types in this environment; no dependency install was attempted."
   dependency_note: "Existing sibling-workspace modules were linked temporarily into the disposable worktree for local validation; the symlink is untracked and no package files changed."
-  blocker: "The updated PR #3787 head has not yet received exact-head CI. The owner-designated reviewer sitinurjannah-bot is requested but has not submitted a review."
-  next: "Publish the tested follow-up and AIPOS evidence to existing Draft PR #3787, verify exact-head CI, and keep it Draft pending independent review. Do not merge or release."
+  remote_validation: "Source exact-head CI PASS at run 53292620958; all five companion workflows PASS at head 0cfcccf5a6a6829f43701c0f21df5c81b11b7893. This AIPOS-only evidence commit still requires its own exact-head CI."
+  blocker: "Exact-head CI for this AIPOS-only evidence update is pending. Independent reviewer sitinurjannah-bot is requested but has not submitted a review. PR #3787 remains Draft."
+  next: "Verify exact-head CI for the AIPOS-only evidence update; keep the existing PR Draft pending fresh independent non-author review, then use the formal Validator/Audit/Release path. Do not merge, deploy, or activate."
