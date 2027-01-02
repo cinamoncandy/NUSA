@@ -1,0 +1,23 @@
+id: WO-RESEARCH-20270101-SHADOW-PIPELINE-TEST
+title: "Replayable test from a strategy signal to its order list and SHADOW rows"
+status: READY_FOR_REVIEW
+priority: P1
+owner: nusa-development
+base_branch: main
+base_sha: 0887d23a09c4e93a2bf47ca8bc52c796a941d79c
+authority_impact: none
+owner_approval: "2027-01-01: OWNER directive 004, first priority: make the SHADOW path testable from signal to record. Development and tests only."
+scope:
+  - tests/shadow-pipeline-synthetic.test.js
+  - docs/LIVE_GAP_ASSESSMENT_20261031.md (E11, state of the merged research, needs of CORE)
+exclusions:
+  - No recorder, store, timer or runtime wiring. The recorder lives inside the test.
+  - No real price. The RET48 registration forbids computing a signal of its span before 2028-03-31, so the prices are invented and nothing here is evidence.
+  - The pinned study scripts are imported and not changed. No threshold, stop or amount is proposed.
+finding: "Run together, the parts agree with the registered scoring when no price is missing. Six mismatches are listed in the gap document. One defect was found in the test's own recorder: a missing hour during a hold was read as the end of the hold, and the order side tried to sell too early."
+verification:
+  - 9 tests. Of 10 deliberate faults 9 are caught; the tenth cannot occur at the amounts used here and belongs to tests/spot-rebalance-plan.test.js
+  - full tsc, type-safety audit, preflight
+independent_review: PENDING
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Test and documents only."
+next: "PR 3779 is merged. Open a PR when the owner says so."

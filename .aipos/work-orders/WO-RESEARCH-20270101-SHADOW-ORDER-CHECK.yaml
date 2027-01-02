@@ -1,0 +1,24 @@
+id: WO-RESEARCH-20270101-SHADOW-ORDER-CHECK
+title: "SHADOW ledger: record whether a signal could have been sent as an order"
+status: READY_FOR_REVIEW
+priority: P1
+owner: nusa-development
+base_branch: claude/bundle-order
+base_sha: c4eea37730e9bd2be60c10f59f3251364005dc7c
+authority_impact: none
+owner_approval: "2027-01-01: OWNER directive 004, first priority: finish the SHADOW preparation."
+scope:
+  - packages/contracts/src/shadowLedger.ts (a third optional row kind, its counts, refusals with a name)
+  - tests/shadow-ledger-contract.test.js
+  - tests/shadow-pipeline-synthetic.test.js
+  - docs/LIVE_GAP_ASSESSMENT_20261031.md
+exclusions:
+  - No writer, store or wiring. No order, fill, account or exchange identifier is added. The contract still grants nothing.
+  - Decision and outcome rows are unchanged, and a ledger without the new rows stays valid. No real SHADOW row exists, so nothing has to be migrated.
+finding: "Two weaknesses of the contract in PR 3779 are fixed here because that head is under review: bad input was refused, but sometimes with a plain error instead of a named one, and a list holding one valid hash was accepted in place of the hash."
+verification:
+  - the contract and pipeline tests listed in the scope
+  - 14 deliberate defects are all caught
+independent_review: PENDING
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Contract and tests only."
+next: "One PR together with the SHADOW path test after PR 3779 is merged."

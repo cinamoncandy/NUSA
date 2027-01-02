@@ -7,7 +7,8 @@ import { canonicalResearchJson } from "./researchRuntime";
  * so a changed, removed, reordered or late-written row shows, as far as the writer states its times truthfully. It holds no order, account or exchange identifier and grants nothing.
  *
  * This file is the contract only: no store, no writer, no clock. Row shape: docs/ALPHA_LAB_PAPER_FOLD_IN_S0_ANSWERS_2026-11-26.md section 5, split into two
- * row kinds as that proposal requires.
+ * row kinds as that proposal requires. A third, optional kind says whether the decision could have been sent as an order at all: without it the returns of
+ * signals that no account could have traded look like the returns of an account.
  */
 export const SHADOW_GAP_FLAGS = ["MISSING_BARS", "STALE_QUOTE", "FEED_DISCONNECT", "BACKFILL_GAP", "PRICE_OUTLIER"] as const;
 export type ShadowGapFlag = (typeof SHADOW_GAP_FLAGS)[number];
@@ -61,6 +62,24 @@ export interface ShadowOutcomeInput {
 /** The returns are computed here from the prices and the decision's own cost model. A writer cannot supply them. */
 export interface ShadowOutcome extends ShadowOutcomeInput { readonly grossReturn: number | null; readonly netReturn: number | null; }
 
+export const SHADOW_ORDER_CHECK_STATUSES = ["ORDER_POSSIBLE", "ON_TARGET", "WAITING", "BLOCKED"] as const;
+/**
+ * What the order side answered for a decision, at the time of the decision. It is an answer about feasibility, not an order and not a fill, and it never
+ * changes the outcome: the returns stay those of the signal.
+ */
+export interface ShadowOrderCheck {
+  readonly decisionRowId: string;
+  readonly checkedAtMs: number;
+  readonly status: (typeof SHADOW_ORDER_CHECK_STATUSES)[number];
+  /** The side the order side wanted, which can differ from the signal's: a buy signal can trim a position that has grown. null when it could not tell. */
+  readonly side: "BUY" | "SELL" | null;
+  /** The code of the order side when waiting or blocked, otherwise null. */
+  readonly reason: string | null;
+  readonly inputSha256: string;
+  readonly sourceCommitSha: string;
+  readonly runId: string;
+}
+
 interface ShadowEnvelope {
   readonly schemaVersion: 1;
   readonly sequence: number;
@@ -76,10 +95,11 @@ interface ShadowEnvelope {
 }
 export type ShadowLedgerRow =
   | (ShadowEnvelope & { readonly kind: "DECISION"; readonly content: ShadowDecision })
-  | (ShadowEnvelope & { readonly kind: "OUTCOME"; readonly content: ShadowOutcome });
+  | (ShadowEnvelope & { readonly kind: "OUTCOME"; readonly content: ShadowOutcome })
+  | (ShadowEnvelope & { readonly kind: "ORDER_CHECK"; readonly content: ShadowOrderCheck });
 
 export interface ShadowLedgerPolicy {
-  /** A decision written later than this after it was made is a backfill and is refused. */
+  /** A decision, or the order check of it, written later than this after the decision was made is a backfill and is refused. */
   readonly maximumDecisionDelayMs: number;
   /** An outcome may be written this long after it was due. A later one is kept, and counted as late under this policy. The policy is not part of the rows: state it with every summary. */
   readonly maximumOutcomeDelayMs: number;
@@ -99,23 +119,37 @@ export interface ShadowLedgerSummary {
   readonly late: readonly string[];
 }
 
+/** What the order side answered to the buy signals. Only the first number could have become a buy. */
+export interface ShadowBuyChecks {
+  readonly possible: number;
+  readonly onTarget: number;
+  readonly waiting: number;
+  readonly blocked: number;
+  /** The order side wanted to sell, because more was held than the signal asks for. */
+  readonly sellInstead: number;
+  /** Buy decisions without a check. They may not be counted as tradable. */
+  readonly unchecked: readonly string[];
+}
+
 export class ShadowLedgerError extends Error {
   public constructor(readonly code: string, detail = "") { super(detail === "" ? code : `${code}: ${detail}`); this.name = "ShadowLedgerError"; }
 }
 
-const SHA256 = /^[a-f0-9]{64}$/, COMMIT = /^[a-f0-9]{40}$/, MARKET = /^[A-Z0-9]+-[A-Z0-9]+$/;
+const SHA256 = /^[a-f0-9]{64}$/, COMMIT = /^[a-f0-9]{40}$/, MARKET = /^[A-Z0-9]+-[A-Z0-9]+$/, REASON = /^[A-Z][A-Z0-9_]{0,63}$/;
 const DECISION_KEYS = ["candidateId", "costModel", "decisionAtMs", "gapFlags", "hypothesisSha256", "inputSha256", "inputsAsOfMs", "market", "outcomeDefinitionId", "outcomeDueAtMs", "probability", "reason", "regime", "runId", "side", "sizeBasis", "sourceCommitSha"];
 const COST_KEYS = ["evidence", "feeRatePerSide", "slippageRatePerSide", "spreadRate", "version"], SIZE_KEYS = ["kind", "value"];
 const OUTCOME_INPUT_KEYS = ["decisionRowId", "gapFlags", "inputSha256", "result", "runId", "sourceCommitSha"], OUTCOME_KEYS = [...OUTCOME_INPUT_KEYS, "grossReturn", "netReturn"].sort();
 const LABELLED_KEYS = ["entryAtMs", "entryPrice", "exitAtMs", "exitPrice", "exitRule", "status"], VOID_KEYS = ["status", "voidReason"];
+const CHECK_KEYS = ["checkedAtMs", "decisionRowId", "inputSha256", "reason", "runId", "side", "sourceCommitSha", "status"];
 const ROW_KEYS = ["aiAuthority", "authority", "content", "kind", "liveAuthority", "previousRowSha256", "productionMutationAllowed", "rowId", "rowSha256", "schemaVersion", "sequence", "writtenAtMs"];
 
 const fail = (code: string, detail = ""): never => { throw new ShadowLedgerError(code, detail); };
 function canonical(value: unknown): string { try { return canonicalResearchJson(value); } catch { return fail("SHAPE", "not plain data"); } }
-function copyOf(value: unknown): unknown {
+function copyOf(value: unknown, depth = 0): unknown {
+  if (depth > 8) return fail("SHAPE", "too deep"); // a row has five levels; shared references could otherwise grow without end
   if (value === null || typeof value !== "object") return Object.is(value, -0) ? 0 : value;
-  if (Array.isArray(value)) return Array.from(value, copyOf);
-  return Object.prototype.toString.call(value) === "[object Object]" ? Object.fromEntries(Object.keys(value).map((key) => [key, copyOf((value as Record<string, unknown>)[key])])) : fail("SHAPE");
+  if (Array.isArray(value)) return Array.from(value, (item) => copyOf(item, depth + 1));
+  return Object.prototype.toString.call(value) === "[object Object]" ? Object.fromEntries(Object.keys(value).map((key) => [key, copyOf((value as Record<string, unknown>)[key], depth + 1)])) : fail("SHAPE");
 }
 /** Every check and everything kept uses this one copy, so a value that reads differently the second time cannot slip through. Values stay as they are. */
 function plain<T>(value: T): T { try { return copyOf(value) as T; } catch { return fail("SHAPE", "not plain data"); } }
@@ -158,6 +192,15 @@ function checkCost(c: ShadowCostModel): void {
   need(sideCost(c) < 1, "COST_MODEL", "one side may not cost everything");
 }
 
+function checkOrderCheck(c: ShadowOrderCheck): void {
+  keys(c, CHECK_KEYS, "orderCheck");
+  need(like(SHA256, c.decisionRowId) && like(SHA256, c.inputSha256) && like(COMMIT, c.sourceCommitSha) && text(c.runId), "HASH");
+  need(time(c.checkedAtMs), "TIME");
+  need(SHADOW_ORDER_CHECK_STATUSES.includes(c.status), "ORDER_CHECK_STATUS");
+  need(c.status === "WAITING" || c.status === "BLOCKED" ? like(REASON, c.reason) : c.reason === null, "ORDER_CHECK_REASON");
+  need(c.status === "ON_TARGET" ? c.side === null : c.side === "BUY" || c.side === "SELL" || (c.side === null && c.status === "BLOCKED"), "ORDER_CHECK_SIDE");
+}
+
 const sideCost = (cost: ShadowCostModel): number => cost.feeRatePerSide + cost.slippageRatePerSide + cost.spreadRate / 2;
 /** Gross and net return of a spot buy: each side pays the fee, the slippage and half the spread. */
 export function shadowReturns(entryPrice: number, exitPrice: number, cost: ShadowCostModel): { readonly gross: number; readonly net: number } {
@@ -191,12 +234,14 @@ export class ShadowLedgerChain {
   private count = 0;
   private readonly decisions = new Map<string, ShadowDecision>();
   private readonly outcomes = new Map<string, ShadowOutcome>();
+  private readonly checks = new Map<string, ShadowOrderCheck>();
   private readonly decisionWrittenAt = new Map<string, number>();
   private readonly late: string[] = [];
 
   private readonly policy: ShadowLedgerPolicy;
 
-  public constructor(policy: ShadowLedgerPolicy) {
+  public constructor(given: ShadowLedgerPolicy) {
+    const policy = plain(given);
     need(policy !== null && typeof policy === "object" && Number.isSafeInteger(policy.maximumDecisionDelayMs) && policy.maximumDecisionDelayMs > 0 && Number.isSafeInteger(policy.maximumOutcomeDelayMs) && policy.maximumOutcomeDelayMs >= 0, "POLICY");
     this.policy = Object.freeze({ maximumDecisionDelayMs: policy.maximumDecisionDelayMs, maximumOutcomeDelayMs: policy.maximumOutcomeDelayMs }); // a later change by the caller changes nothing
   }
@@ -207,6 +252,8 @@ export class ShadowLedgerChain {
     const input = plain(given), decision = this.decisions.get(input?.decisionRowId) ?? fail("DECISION_UNKNOWN");
     return this.seal("OUTCOME", completeOutcome(input, decision), writtenAtMs);
   }
+
+  public sealOrderCheck(content: ShadowOrderCheck, writtenAtMs: number): ShadowLedgerRow { const copy = plain(content); checkOrderCheck(copy); return this.seal("ORDER_CHECK", copy, writtenAtMs); }
 
   public accept(given: ShadowLedgerRow): void {
     const row = plain(given); // a caller that changes its row later changes nothing here
@@ -234,9 +281,17 @@ export class ShadowLedgerChain {
         need(row.writtenAtMs >= row.content.result.exitAtMs, "WRITTEN_AT", "written before the exit");
         need(row.content.result.exitAtMs > this.decisionWrittenAt.get(row.content.decisionRowId)!, "DECISION_WRITTEN_AFTER_EXIT", "the decision was recorded when its result could be known");
       }
+    } else if (row.kind === "ORDER_CHECK") {
+      checkOrderCheck(row.content);
+      const { decisionRowId, checkedAtMs } = row.content, decision = this.decisions.get(decisionRowId) ?? fail("DECISION_UNKNOWN");
+      need(!this.checks.has(decisionRowId), "DUPLICATE_ORDER_CHECK");
+      need(!this.outcomes.has(decisionRowId), "ORDER_CHECK_AFTER_OUTCOME", "it could have been chosen knowing the result");
+      need(checkedAtMs >= decision.decisionAtMs && row.writtenAtMs >= checkedAtMs, "WRITTEN_AT", "checked before the decision or written before the check");
+      need(row.writtenAtMs - decision.decisionAtMs <= this.policy.maximumDecisionDelayMs, "BACKFILLED_ORDER_CHECK");
     } else fail("SHAPE", "kind");
     const kept = deepFreeze(row);
     if (kept.kind === "DECISION") { this.decisions.set(kept.rowId, kept.content); this.decisionWrittenAt.set(kept.rowId, kept.writtenAtMs); }
+    else if (kept.kind === "ORDER_CHECK") this.checks.set(kept.content.decisionRowId, kept.content);
     else {
       this.outcomes.set(kept.content.decisionRowId, kept.content);
       if (kept.writtenAtMs > this.decisions.get(kept.content.decisionRowId)!.outcomeDueAtMs + this.policy.maximumOutcomeDelayMs) this.late.push(kept.content.decisionRowId);
@@ -262,7 +317,17 @@ export class ShadowLedgerChain {
     return Object.freeze({ decisions: this.decisions.size, buys, labelled: results.filter((o) => o.result.status === "LABELLED").length, voided: results.filter((o) => o.result.status === "VOID").length, open, overdue: Object.freeze(overdue), late: Object.freeze([...this.late]) });
   }
 
-  private seal(kind: "DECISION" | "OUTCOME", content: ShadowDecision | ShadowOutcome, writtenAtMs: number): ShadowLedgerRow {
+  /** What the order side answered to the buy signals so far. */
+  public buyChecks(): ShadowBuyChecks {
+    const count = { ORDER_POSSIBLE: 0, ON_TARGET: 0, WAITING: 0, BLOCKED: 0 }, unchecked: string[] = []; let sellInstead = 0;
+    for (const [rowId, d] of this.decisions) {
+      if (d.side !== "BUY") continue;
+      const check = this.checks.get(rowId); if (check === undefined) unchecked.push(rowId); else if (check.side === "SELL") sellInstead += 1; else count[check.status] += 1;
+    }
+    return Object.freeze({ possible: count.ORDER_POSSIBLE, onTarget: count.ON_TARGET, waiting: count.WAITING, blocked: count.BLOCKED, sellInstead, unchecked: Object.freeze(unchecked) });
+  }
+
+  private seal(kind: ShadowLedgerRow["kind"], content: ShadowLedgerRow["content"], writtenAtMs: number): ShadowLedgerRow {
     need(time(writtenAtMs), "WRITTEN_AT");
     const rest = {
       schemaVersion: 1 as const, kind, content, sequence: this.count, writtenAtMs, rowId: hash({ kind, content }), previousRowSha256: this.head?.rowSha256 ?? null,
@@ -277,9 +342,9 @@ export class ShadowLedgerChain {
 /** Checks a whole ledger from its first row and returns the chain, ready for the next one. A head noted earlier must still be one of the rows. */
 export function verifyShadowLedger(rows: readonly ShadowLedgerRow[], policy: ShadowLedgerPolicy, expectedHeadSha256?: string): ShadowLedgerChain {
   const chain = new ShadowLedgerChain(policy);
-  need(Array.isArray(rows), "SHAPE", "rows");
+  const all = ((): readonly ShadowLedgerRow[] => { try { return Array.isArray(rows) ? Array.from(rows) : fail("SHAPE"); } catch { return fail("SHAPE", "rows"); } })();
   const heads: unknown[] = [];
-  for (const row of rows) { chain.accept(row); heads.push(chain.headSha256()); }
+  for (const row of all) { chain.accept(row); heads.push(chain.headSha256()); }
   need(expectedHeadSha256 === undefined || heads.includes(expectedHeadSha256), "NOTED_HEAD_MISSING", "rows were cut off or rewritten");
   return chain;
 }
