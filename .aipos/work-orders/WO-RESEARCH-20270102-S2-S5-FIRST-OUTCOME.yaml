@@ -26,4 +26,4 @@ validation:
 acceptance:
   - "Independent non-author review of the exact head. The decision that the outcome is final was made by the owner (owner_request)."
 unverified: "How much the spread bar and per-market gaps each reduced the number of eligible markets (a collector-wide stop is ruled out as the cause for S2, S4 and S5, by inference from the counts). Whether an older host still holds more order-book rows. The SHA-256 value of the database copy, which the host checked but did not print."
-remaining: "Entries in docs/research-ledger/experiments.json together with the runtime snapshot, after deciding how a study without a verdict is recorded (the meta-learner would read it as a failed trial); the receipt for cohort 1 after the independent review; restarting the recorder is a separate owner decision."
+remaining: "Entries in docs/research-ledger/experiments.json together with the runtime snapshot, after deciding how a study without a verdict is recorded (the meta-learner cannot tell it from a failed trial and would change its next recommendation); the receipt for cohort 1 after the independent review; restarting the recorder is a separate owner decision."
