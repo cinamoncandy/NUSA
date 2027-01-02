@@ -85,9 +85,19 @@ test("no rule answers inside the span its study will be judged on", () => {
 });
 
 test("exactly at a limit: what the registrations call at or above counts, and a close equal to its average is not above it", () => {
-  for (const reading of ["Q90", "Q80"]) { const limit = s.RET48_RULE.minReturn[reading], t = T0 + 9 * DAY, ask = (first, last) => s.ret48Signal(new Map([[t, last], [t - 48 * H, first]]), t + H, reading).action; assert.equal(ask(1, 1 + limit + 1e-12), "BUY"); assert.equal(ask(1, 1 + limit - 1e-12), "HOLD"); }
+  for (const reading of ["Q90", "Q80"]) { const limit = s.RET48_RULE.minReturn[reading], t = T0 + 9 * DAY, ask = (first, last) => s.ret48Signal(new Map([[t, last], [t - 48 * H, first]]), t + H, reading).action; assert.equal(ask(1, 1 + limit + 1e-12), "BUY"); if (1 + limit - 1 === limit) assert.equal(ask(1, 1 + limit), "BUY", "exactly the limit, which only Q90 can reach in doubles"); assert.equal(ask(1, 1 + limit - 1e-12), "HOLD"); }
   const day = T0 + 120 * DAY, basket = (above, count, history = 90) => { const markets = Array.from({ length: count }, (_, i) => `KRW-FAKE${i}`), closes = new Map(markets.map((m, i) => [m, new Map(Array.from({ length: history }, (_, k) => [day - k * DAY, k === 0 && i < above ? 101 : 100]))])), signals = s.breadthSignals({ markets, closes, completeThroughDayMs: day, nowMs: day + DAY, capitalRaw: 100n }, new Set()); assert.ok([...signals.values()].every((x) => x.signalAtMs === day + DAY)); return chosen(signals).length; };
   assert.deepEqual([basket(5, 10), basket(4, 10), basket(9, 9), basket(0, 10), basket(10, 10, 89)], [10, 0, 0, 0, 0]);
   const markets = Array.from({ length: 20 }, (_, i) => `KRW-FAKE${i}`), two = new Map(markets.map((m, i) => [m, new Map([[day, 100 + i], [day - DAY, 100]])])), input = { markets, closes: two, completeThroughDayMs: day, nowMs: day + DAY, capitalRaw: 70n };
   const r = s.rankingSignals("REVERSAL_1D", input, null); assert.deepEqual(chosen(r.signals), markets.slice(0, 7)); assert.equal(r.signals.get("KRW-FAKE0").targetRaw, 10n); const kept = s.rankingSignals("REVERSAL_1D", input, day - 4 * DAY); assert.equal(kept.chosenDayMs, day - 4 * DAY); assert.ok([...kept.signals.values()].every((x) => x.action === "HOLD" && x.signalAtMs === day + DAY)); assert.equal(s.rankingSignals("REVERSAL_1D", input, day - 5 * DAY).chosenDayMs, day);
+});
+
+test("a close that is no price is no close: 0, below 0, not a number or without end never leads to a buy", () => {
+  const day = T0 + 120 * DAY, markets = Array.from({ length: 24 }, (_, i) => `KRW-FAKE${i}`), t = T0 + 9 * DAY;
+  for (const bad of [0, -1, NaN, Infinity, -Infinity]) {
+    for (const reading of ["Q90", "Q80"]) for (const [first, last] of [[bad, 100], [100, bad], [bad, bad]]) assert.equal(s.ret48Signal(new Map([[t - 48 * H, first], [t, last]]), t + H, reading).action, "WAIT", `${bad} ${first} ${last}`);
+    const input = (at) => ({ markets, closes: new Map(markets.map((m, i) => [m, new Map(Array.from({ length: 90 }, (_, k) => [day - k * DAY, i === 0 && k === at ? bad : 100 + i + (k % 2)]))])), completeThroughDayMs: day, nowMs: day + DAY, capitalRaw: 70n });
+    for (const [rule, ats] of [["LOW_VOLATILITY_20D", [0, 7, 20]], ["REVERSAL_28D", [0, 28]], ["REVERSAL_1D", [0, 1]]]) for (const at of ats) { const picked = chosen(s.rankingSignals(rule, input(at), null).signals); assert.ok(picked.length > 0 && !picked.includes("KRW-FAKE0"), `${rule} ${bad} ${at}`); }
+    for (const at of [0, 45, 89]) assert.ok(!chosen(s.breadthSignals(input(at), new Set())).includes("KRW-FAKE0"), `breadth ${bad} ${at}`);
+  }
 });
