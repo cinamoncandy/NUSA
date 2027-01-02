@@ -5,6 +5,14 @@ created: 2026-12-03
 assignee: codex
 reviewer: independent_non_author
 authority_impact: none
+implementation_status: BLOCKED_PREREQUISITES
+implementation_blockers:
+  - "The shared Alpha Gauntlet P1 evaluator remains a prerequisite and no implementation lease is recorded."
+  - "The production registry/checkpoint has not been inspected or initialized; a separate owner-authorized audited checkpoint procedure is still required."
+  - "PRs #3447 and #3358 are merged, with exact-head and merge-commit checks passing. GitHub lists zero formal review submissions on both; owner-supplied review reports do not establish non-author identity, so the work order's independent-review requirement is not proven."
+  - "No owner-approved pre-registration of development/final manifests, folds, metrics, margins, seeds, total looks, or compute budget is recorded."
+  - "No approved CPU-only LightGBM runtime was verified."
+last_reconciled: 2026-12-05
 owner_request: >-
   Improve discovery performance without feature expansion by comparing LightGBM,
   symbolic regression, and Bayesian optimization as isolated offline arms under
@@ -26,7 +34,8 @@ coordination:
       - "WO-RESEARCH-20261128-ALPHA-LAB-CODEX-IC-DECAY: existing IC-decay measurement; reuse its declared horizons and output rather than creating a second metric implementation."
     runtime_audit: "The main package manifest, pnpm lockfile, and Alpha Lab source contain no declared LightGBM dependency or integration. The actual runner image/runtime was not inspected or executed; availability must be proven before implementation. No dependency was installed."
     current_wip:
-      - "Alpha Lab E1/E2/E3/E4/E5 lifecycle work remains tracked in the existing engine/recorder WOs and state records."
+      - "E1 row-contract, E1 strict-reader (#3447), and E4 programme-ledger (#3358) code are merged. The production checkpoint and registration remain blocked by a separate owner-authorized audit/initialization gate."
+      - "Phone and server display implementations (#3366 and #3449) are merged; physical-device acceptance and owner-approved server enablement remain separate."
       - "The Gauntlet P1 common evaluator is specified but is a prerequisite, not permission to build a parallel evaluator here."
     lease: "No implementation WIP lease is acquired by this documentation order. Before implementation, the Coordinator must repeat the duplicate/branch/state search, create one WIP/lease record for this WO and exact branch, and record the owner-designated Coordinator and Research role."
 
@@ -61,7 +70,7 @@ blocked_until:
   - "The Coordinator has acquired and recorded the WIP/lease for this exact WO and branch, with no overlapping active implementation."
   - "Before the first label, trial, or metric inspection, the owner-approved pre-registration freezes the exact permitted development-data manifest and hash, final untouched evaluation manifest/hash and access procedure, point-in-time feature/label definitions, folds, purge/embargo lengths, all search spaces/grammars, seeds, trial/look count, compute budget, primary metrics, practical superiority margins, risk non-inferiority limits, and analysis code hash. Missing any field means STOP; do not inspect outcomes."
   - "The existing E1 registry and E4 programme ledger are checked on the same base. All candidate hypotheses and declared look contributions fit the existing annual alpha policy. If not, wait for the budget period or a separate owner decision; do not increase alpha, split looks, or bypass registry admission."
-  - "The E1 integrity work order (#3444) and strict anchored reader implementation (#3447) are merged on main. The main AIPOS state for E1 is stale and still reports #3447 as OPEN_DRAFT; reconcile that state before relying on it as current evidence. Do not inspect or initialize the production registry/checkpoint here; owner-authorized checkpoint initialization is a separate gate. E4 PR #3358 remains OPEN/Draft, and its current AIPOS record says strict-reader integration and the lstat/read TOCTOU P2 are unresolved. Do not treat E4 budget admission as authoritative until E4 consumes the E1 single-open reader, removes and tests the TOCTOU precheck, and its exact-head CI and independent review pass. Until both that E4 gate and a separate owner-authorized, audited production-checkpoint initialization are complete, do not register candidate hypotheses, inspect labels/outcomes, treat E4 as proof of available alpha, or launch any algorithm arm. Never inspect registry or checkpoint contents for this comparison."
+  - "The E1 integrity work order (#3444), strict anchored reader (#3447), and E4 ledger integration (#3358) are merged. Their exact-head and merge-commit checks passed, and the AIPOS status records have been reconciled. GitHub lists zero formal review submissions for #3447 and #3358; supplied review reports do not establish non-author identity, so this work order's independent-review prerequisite is not proven. The production checkpoint remains uninitialized under this comparison and requires a separate owner-authorized audit/initialization. Do not inspect the registry/checkpoint here. E4 now consumes the E1 single-open reader and tests the prior TOCTOU path, but it remains an advisory precheck and cannot establish available alpha before the production checkpoint. Do not register candidates, inspect labels/outcomes, or launch any algorithm arm until the reviewer, checkpoint, Coordinator WIP/lease, shared Gauntlet P1 evaluator, LightGBM runtime, and owner-approved pre-registration prerequisites are all satisfied."
   - "The LightGBM runtime is available in an already locked, approved CPU-only environment. If it requires a new large/native runtime, platform, unpinned download, or license exception, stop and submit a separate dependency work order; do not silently substitute another algorithm."
 
 data_and_blinding:

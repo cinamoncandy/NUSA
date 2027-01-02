@@ -1,20 +1,23 @@
 current_alpha_lab_status_v2_server_s3_20261204:
   work_order: WO-OPS-20261202-ALPHA-LAB-STATUS-V2-SERVE-AND-PHONE
-  status: PENDING_FRESH_NONAUTHOR_REVIEW
+  status: MERGED_PENDING_OWNER_HOST_ENABLEMENT
   branch: fix/alpha-lab-status-v2-review-findings
   base_sha: 2b6a304b9186d29c53c001510019c7eac4e756ff
   original_pull_request: 3448
   original_merge_commit_sha: 2b6a304b9186d29c53c001510019c7eac4e756ff
   pull_request: 3449
-  pull_request_state: OPEN_DRAFT
+  pull_request_state: CLOSED_MERGED
+  final_pr_head: 4f08de6752404c6aab35763fd924ae7431487222
+  merge_commit: f427a1196432ddbc48201ec5a4d26c359d620964
+  merged_at_utc: "2026-12-04T10:09:46Z"
   prior_reviewed_head_sha: 07f9d084ccd9a448af95fe36750047f23bfe5bb4
   prior_review_result: ACCEPT_WITH_P2
   latest_code_test_commit_sha: 02292ec5b7b35bfb1de43951aa8768af663660531
   latest_code_test_validation: "Node 24 focused source and HTTP tests 28/28 pass. The new backward wall-clock jump test fails under a temporary wall-clock interval mutant; mutation was restored."
-  latest_reviewed_pr_head_sha: 4628f366b9a93c2ad153a8fb6901609b351486d3
-  latest_review_result: ACCEPT_WITH_P3
-  latest_review_source: OWNER_PROVIDED_NON_AUTHOR_REVIEW_REPORT
-  latest_review_validation: "Exact-head GitHub checks 6/6 pass: CI 47254415690, Actual PAPER 47254415724, Activation 47254415676, Transport 47254415708, Capability 47254415688, Broker 47254415817. Reviewer performed static review; independent local test and mutation execution were not performed."
+  latest_reviewed_pr_head_sha: 4f08de6752404c6aab35763fd924ae7431487222
+  latest_review_result: ACCEPT
+  latest_review_source: OWNER_SUPPLIED_REVIEW_REPORT_IDENTITY_UNVERIFIED
+  latest_review_validation: "Owner-supplied report addresses the final PR head. Exact-head GitHub checks passed 6/6: CI 47264465416, Actual PAPER 47264465451, Activation 47264465393, Transport 47264465384, Capability 47264465697, Broker 47264465383. The report is not a formal GitHub review; GitHub returned zero review submissions."
   latest_review_findings:
     p3_aipos_state_sync: "Resolved by this handoff/state reconciliation: record the exact reviewed head, CI runs, review result and next candidate separately."
     p3_backward_wall_clock_test: "Added test coverage in code commit 02292ec5; a wall-clock timing mutation was detected locally."
@@ -22,15 +25,17 @@ current_alpha_lab_status_v2_server_s3_20261204:
   remote_pr_head_before_previous_push: 4628f366b9a93c2ad153a8fb6901609b351486d3
   previous_push_result: "Code/test commit 02292ec5 and AIPOS commit cc21749a were pushed successfully to the existing Draft branch."
   last_remote_pr_head_before_current_state_update: cc21749a7f7f6f9abad59bbf68df499b09a4d001
-  last_verified_exact_head_ci_sha: cc21749a7f7f9abad59bbf68df499b09a4d001
+  last_verified_exact_head_ci_sha: 4f08de6752404c6aab35763fd924ae7431487222
   last_verified_exact_head_ci_result: PASS_6_OF_6
   last_verified_exact_head_ci_runs:
-    ci: 47263010236
-    actual_paper: 47263010426
-    read_only_broker: 47263010354
-    live_capability: 47263010285
-    live_activation: 47263010626
-    live_transport: 47263010284
+    ci: 47264465416
+    actual_paper: 47264465451
+    read_only_broker: 47264465383
+    live_capability: 47264465697
+    live_activation: 47264465393
+    live_transport: 47264465384
+  merge_commit_ci: "PASS 5/5: CI 47313297660, Actual PAPER 47313297406, Android Stable Release Trigger 47313297652, Event Bridge 47313297560, Sandbox Guard 47313297414."
+  formal_github_reviews: 0
   previously_checked_pr_head_sha: c18fd59659a33b3196b437f1c6ddfc8fc161cd52
   previously_checked_pr_head_result: PASS_6_OF_6
   previously_reviewed_pr_head_sha: c18fd59659a33b3196b437f1c6ddfc8fc161cd52
@@ -61,9 +66,9 @@ current_alpha_lab_status_v2_server_s3_20261204:
   behavior: "V1 response remains unchanged when schema is absent; exactly one schema=2 selects the validated v2 snapshot. Source remains read-only and disabled by default. Refresh attempts are throttled inside refresh() to at most once per five-minute interval using a monotonic clock; publication dates and maximum age use wall time. Disable clears the timer, aborts tracked requests, and invalidates in-flight generations. Stale snapshots become UNKNOWN, lose review, and withhold published returns; future-dated published points are refused."
   source_gate: "NUSA_ALPHA_LAB_STATUS_V2_SOURCE_ENABLED must equal true before any raw.githubusercontent.com request. It remains unset; host allow-list, host configuration, deployment, and orders were not changed. Enabling the source requires a separate owner decision after the exact allow-list host and production target are confirmed."
   local_validation: "Code/test commit 02292ec5: Node 24 focused source and HTTP tests 28/28 pass, including the backward wall-clock boundary; the backward-clock test fails under a temporary wall-clock timing mutation. pnpm run typecheck passes for server/mobile. XDG_DATA_HOME=/tmp/nusa-pnpm-data pnpm run preflight, aipos:drift, aipos:conformance, aipos:provenance, and git diff --check pass after the AIPOS reconciliation edits; strict YAML parses 895 files. Five earlier guard mutations were reported detected at c18fd596; two forward-clock/cache-guard mutations were reported detected at 4628f366."
-  exact_head_ci_result: "PASS_6_OF_6_FOR_CC21749A_CODE_TEST_HEAD; this AIPOS-only update creates a successor PR head, so verify its exact-head checks live on GitHub."
-  independent_review: ACCEPT_WITH_P3_FOR_4628; fresh non-author review required for the current PR head
-  owner_decision: "PR #3448 merged before fresh review repairs; PR #3449 remains Draft. Previous ACCEPT WITH P2 review is bound to 07f9d084 and is not approval of the new code. No host deployment, raw-source request, or feature-flag enablement was performed."
-  unverified: "Exact-head GitHub checks for the successor created by this AIPOS-only update; fresh non-author review of the current PR head; actual HTTP server integration; raw-host connectivity and allow-list; deployed runtime and phone behavior. Code/test commit 02292ec5 was covered by the 28/28 focused tests; code/test head cc21749a had 6/6 exact-head GitHub checks. No CI artifacts were opened and no live source request or host mutation was performed."
-  next: "Before any action, read the live PR head and its exact-head checks from GitHub; then obtain a fresh non-author review of that same head. Keep Draft until that review is accepted. Merge only through the established bot path. Keep the source flag disabled; deployment and S4 remain separate."
+  exact_head_ci_result: "PASS_6_OF_6_FOR_FINAL_PR_HEAD_4f08de6752404c6aab35763fd924ae7431487222; merge-commit checks passed 5/5 on f427a1196432ddbc48201ec5a4d26c359d620964."
+  independent_review: "Owner-supplied ACCEPT report exists for the final code; GitHub has zero formal review submissions, and reviewer identity is not established by metadata."
+  owner_decision: "PR #3449 is merged. No host deployment, raw-source request, or feature-flag enablement was performed. NUSA_ALPHA_LAB_STATUS_V2_SOURCE_ENABLED remains unset. Separate owner confirmation of exact host target/allow-list and deployment is required; physical phone acceptance is also outstanding."
+  unverified: "Formal non-author GitHub review, actual HTTP server integration, production host/allow-list, deployed runtime, raw-source connectivity and physical phone behavior. Exact-head CI for final PR head 4f08de6752404c6aab35763fd924ae7431487222 and merge-commit push checks are verified separately. No CI artifacts were opened and no live source request or host mutation was performed."
+  next: "Keep the source flag disabled. The code is merged; deployment requires the owner to confirm the exact production host target and allow-list, then follow a separate reviewed release procedure. No raw source fetch, host change, or phone acceptance is implied by the merge."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
