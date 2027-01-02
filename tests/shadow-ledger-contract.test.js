@@ -119,7 +119,7 @@ test("a caller that changes its rows after they were accepted changes nothing in
 });
 
 test("a wrong value anywhere is a named refusal", () => {
-  const WRONG = [undefined, null, true, 0, -1, 1.5, NaN, "", "x", 0n, [], {}, [null], [, 1], [,], () => 1, Symbol("s")]; let refused = 0;
+  const WRONG = [undefined, null, true, 0, -1, 1.5, NaN, "", "x", 0n, [], {}, [null], [, 1], [,], () => 1, Symbol("s"), new Uint8Array(3), new Number(5), new Map()]; let refused = 0;
   function* spoiled(value, rebuild = (v) => v) {
     for (const wrong of WRONG) yield rebuild(wrong);
     if (Array.isArray(value)) for (let i = 0; i < value.length; i += 1) yield* spoiled(value[i], (v) => rebuild(value.with(i, v)));
@@ -131,6 +131,19 @@ test("a wrong value anywhere is a named refusal", () => {
   for (const bad of spoiled(JSON.parse(JSON.stringify(ledger().rows)))) attempt(() => verifyShadowLedger(bad, policy)); assert.ok(refused > 1_500, String(refused));
   for (const gapFlags of [[,], [, "STALE_QUOTE"]]) assert.throws(() => new ShadowLedgerChain(policy).sealDecision(decision({ gapFlags }), T), code("GAP_FLAGS"));
   attempt(() => start()[0].sealOutcome(outcome(id, { entryPrice: 5e-324, exitPrice: 1e308 }), T + 1441 * MIN));
+  for (const bad of spoiled([100, 110, costModel])) attempt(() => { const r = shadowReturns(...(Array.isArray(bad) ? bad : [bad])); assert.ok(Number.isFinite(r.gross) && r.net <= r.gross && r.net > -1); });
+  for (const [bad, c] of [[[100, 110, null], "SHAPE"], [[100n, 110, costModel], "OUTCOME_PRICE"], [[0, 110, costModel], "OUTCOME_PRICE"], [[5e-324, 1e308, costModel], "OUTCOME_PRICE"], [[100, 110, { ...costModel, feeRatePerSide: 5 }], "COST_MODEL"]]) assert.throws(() => shadowReturns(...bad), code(c));
+  for (const at of [new Uint8Array(3), Buffer.from("x")]) { assert.throws(() => new ShadowLedgerChain(policy).sealDecision(decision(), at), code("WRITTEN_AT")); assert.throws(() => start()[0].sealOutcome(outcome(id), at), code("WRITTEN_AT")); }
+});
+
+test("a value that reads differently the second time is judged and kept as it was first read", () => {
+  const { rows } = ledger(), base = JSON.parse(JSON.stringify(rows)), turning = (object, key, first, then) => { let reads = 0; return Object.defineProperty({ ...object }, key, { enumerable: true, get: () => (reads++ === 0 ? first : then) }); };
+  const chain = new ShadowLedgerChain(policy); chain.accept({ ...base[0], content: turning(base[0].content, "side", "BUY", "SELL") }); assert.equal(chain.summary(T + MIN).buys, 1); chain.accept(base[1]);
+  chain.accept({ ...base[2], content: { ...base[2].content, result: turning(base[2].content.result, "exitPrice", 103, 200) } }); assert.equal(chain.headSha256(), rows[2].rowSha256);
+  const sealed = new ShadowLedgerChain(policy).sealDecision(turning(decision(), "market", "KRW-BTC", "KRW-ETH"), T); assert.equal(sealed.content.market, "KRW-BTC");
+  assert.throws(() => chain.accept({ ...base[0], get content() { throw new Error("own"); } }), code("SHAPE"));
+  for (const kind of ["NOTIONAL_KRW", "FRACTION_OF_EQUITY"]) new ShadowLedgerChain(policy).sealDecision(decision({ sizeBasis: { kind, value: 1 }, costModel: { ...costModel, evidence: "OBSERVED" } }), T);
+  for (const exitRule of ["", 5]) { const c = new ShadowLedgerChain(policy), d = c.sealDecision(decision(), T); assert.throws(() => c.sealOutcome(outcome(d.rowId, { exitRule }), T + 1441 * MIN), code("OUTCOME_PRICE")); }
 });
 
 // Found by changing every operator of the compiled file one at a time: the code was right here, but no test would have noticed the check going missing.
