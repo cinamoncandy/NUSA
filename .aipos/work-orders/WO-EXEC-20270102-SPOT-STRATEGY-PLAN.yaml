@@ -5,46 +5,42 @@ priority: P1
 owner: nusa-development
 base_branch: main
 base_sha: 54b6a798e4537cbd8006766c87025570739c4774
-depends_on: PR 3779; in the same branch as WO-EXEC-20270102-SPOT-ENTRY-SIZE and WO-EXEC-20270102-SPOT-EXIT-DECISION
+depends_on: WO-EXEC-20270102-SPOT-ENTRY-SIZE and WO-EXEC-20270102-SPOT-EXIT-DECISION, same branch
 authority_impact: none
-owner_approval: "2027-01-02: OWNER directive on completing the existing strategies, item 6 (conflicts when several strategies choose the same market), item 7 (interface for CORE) and item 8 (tests and fixes). Development and tests only."
+owner_approval: "2027-01-02: OWNER directive on completing the existing strategies, items 6 to 8. Development and tests."
 scope:
   - apps/execution/src/spot-strategy-plan.ts
   - apps/execution/src/index.ts (one export)
-  - apps/execution/src/spot-order-feasibility.ts, spot-rebalance-plan.ts and tests/spot-order-feasibility.test.js (files of PR 3779, changed in this branch only: a tick, warning or caution that is not known blocks buys and limit sells only. In planSpotRebalance a holding on its target is then ON_TARGET, a sale goes, and no money is kept back for it)
+  - apps/execution/src/spot-order-feasibility.ts, spot-rebalance-plan.ts and tests/spot-order-feasibility.test.js (of PR 3779: a tick, warning or caution that is not known blocks buys and limit sells only)
   - tests/spot-strategy-plan.test.js
   - tests/spot-rebalance-plan.test.js
   - tests/spot-strategies-synthetic.test.js
 exclusions:
   - No caller and no wiring. No strategy, priority, target, stop or limit is chosen; none has a default.
   - No change to Risk, TradePermission or the execution boundary.
-  - The surge avoidance rule is not built in. Its registration keeps it out of all code until a SHADOW test of its own.
 why: "The planner takes one target a market. Adding the targets of two strategies can hide a stop; the first test shows it."
-change: "planSpotStrategies keeps one part for every strategy and market and gives a market at most one order a round: all parts that must be sold as one sale, then a cut, then the first buy that is possible, in the priority the caller states. A part is never sold for another strategy, as long as the caller keeps a market in flight until every fill in it is booked. Parts that do not add up to the position, an exit that could not be judged, or a blocked sale stop buys in that market; an order in flight stops everything there. A sale or a cut too large for one order goes in pieces, one a round: as much as one order takes, but what stays is worth a tenth more than the smallest order, so that it can still be sold. Where the largest order is less than 2.2 times the smallest, equal pieces go if each is worth that much, and otherwise as much as one order takes. A market without facts, or of another time than the round, and a broken value that only a buy or a cut needs, hold back nothing else. shareSpotSale says who sold how much of a fill and what each gets of the money. A market sell names no price and no warning stops it, so an unknown or contradicting tick, warning or caution no longer stops it; buys and limit sells still need them. A strategy that answers nonsense is blocked alone; only a broken record of who holds what is an error for the whole round."
+change: "planSpotStrategies keeps one part for every strategy and market and gives a market at most one order a round: all that must be sold as one sale, then a cut, then the first buy that is possible, in the priority of the caller. A part is never sold for another strategy, as long as the caller keeps a market in flight until every fill in it is booked. Parts that do not add up to the position stop buys, cuts and a target of 0 in that market. An exit that could not be judged, or a sale that has to go and cannot, stops buys there; a sale that is only too small does not. An order in flight stops everything there. A sale or a cut too large for one order goes in pieces, one a round: as much as one order takes, but what stays is worth a tenth more than the smallest order, so that it can still be sold. Where the largest order is less than 2.2 times the smallest, equal pieces go if each is worth that much, and otherwise as much as one order takes. All of it counted in whole quantity steps. A market without facts, or of another time than the round, and a broken value that only a buy or a cut needs, hold back nothing else. shareSpotSale shares out a fill and its money. An unknown tick, warning or caution no longer stops a market sell. A strategy that answers nonsense is blocked alone; only a broken record of who holds what is an error for the whole round."
 verification:
-  - "tests/spot-strategy-plan.test.js, 24 tests, among them 1,500 random sales and 1,500 cuts in pieces with a falling price and part fills, and 400 invented runs of 60 rounds with fills booked a round late, in half of them in flight until then and with coins that no strategy knows of"
-  - "tests/spot-strategies-synthetic.test.js: three invented strategies in one account, 120 runs of 70 rounds, from exit and size to the position ledger of packages/storage. All stops together stay within the account limit, and every KRW is in the books of one strategy."
-  - "220 deliberate faults in the compiled module. Left are 14: four in comments, nine that change nothing or one hundred-millionth of a coin, and the reason SALE_BLOCKED, which no input is known to reach because a buy is then blocked for its own reason."
-  - "The scripts of both reviewers on the new code: 390,000 random rounds without a part sold for another strategy, an order outside its limits or a possible sale not planned; 12,000 accounts, none left with a part that could be sold; 40,000 chains of cuts, none below its target; 4,800 accounts with fills booked late, in flight until booked: nothing sold that was not to be sold (188 of 800 without that rule)"
+  - "tests/spot-strategy-plan.test.js, 25 tests, among them 1,500 random sales (some in coarse steps) and 1,500 cuts in pieces with a falling price, and 400 invented runs of 60 rounds with fills booked a round late"
+  - "tests/spot-strategies-synthetic.test.js: three invented strategies in one account, 120 runs of 70 rounds, from exit and size to the position ledger of packages/storage: all stops together within the account limit, every KRW in the books of one strategy"
+  - "225 deliberate faults in the compiled module, 13 left: five in comments, eight that change nothing or one hundred-millionth of a coin. The scripts of all three reviewers find nothing wrong on this code."
   - full tsc, type-safety audit, preflight
 known_limits:
-  - "The order limit has to be larger than the minimum by at least the value of one quantity step, or nothing can be sold: 5,000 KRW for both at a price of 333, for example."
-  - "All sales that have to go in a market are one sale, from the first strategy on, so a small stop of a later one can wait behind a large one."
-  - "orderInFlight has to stay true until every fill of the market is in heldRaw. Otherwise a stop that was filled and not booked can be sold once more, out of coins nobody claims or coins another strategy just bought: the sum alone cannot show it. readSpotExecutions of the next step gives both from the same records."
-  - "Two sales of one market have to be booked in the order in which they were filled."
-  - "Above one order a small rest waits for the next round. When the price falls by more than about 9 percent until then it is worth less than the smallest order and cannot be sold. When the largest order is below 2.2 times the smallest, such a rest can also stay without a fall."
-  - "With few orders a round, a sale in pieces, or one that Risk or the venue refuses every time, keeps its place in front of the sales after it. The caller has to notice a sale that is refused again and again."
-  - "Every piece of a cut has to be larger than the tolerance, or the cut stays blocked. It also stays blocked when the target is below the smallest order, because what is left could not be sold."
+  - "The order limit has to be larger than the minimum by at least the value of one quantity step, or nothing can be sold."
+  - "A small stop can wait behind a large one of an earlier strategy in the same market."
+  - "orderInFlight has to stay true until every fill of the market is in heldRaw. Otherwise a stop that was filled and not booked can be sold once more, out of coins that are not its own."
+  - "Two sales of one market have to be booked in the order in which they were filled, each shared out with the books of that moment."
+  - "Above one order a small rest waits for the next round. When the price falls by more than about 9 percent until then it is worth less than the smallest order and cannot be sold. When the largest order is below 2.2 times the smallest, both in whole quantity steps, such a rest can also stay without a fall. What is held beyond whole steps cannot be sold at all."
+  - "With few orders a round, a sale that is refused every time keeps its place in front of those after it. The caller has to notice that."
+  - "Every piece of a cut has to be larger than the tolerance, or the cut stays blocked. It also stays blocked when the target is not above the smallest order, because what is left could not be sold."
   - "rules.maxTotalRaw has to be the smaller of the venue maximum and what Risk allows for one order, or a large sale is refused by Risk every round."
-  - "An old market state, old rules or a book without asks still stop a sale, a stop too. Whether it may go without them is the decision of the owner."
+  - "An old market state, old rules, a book without asks, a fee, an end of trading, a quantity step or an age limit that cannot be read, or no policy still stop a sale, a stop too, and a policy is shared by all markets. Whether it may go without them is for the owner."
   - "Money is not kept back for a buy that waits or is blocked inside this module, so a strategy with lower priority can take the cash in that round."
-  - "A sale and a buy of the same market are never netted. The fee and the spread are paid twice."
+  - "A sale and a buy of the same market are never netted."
   - "A rest below the smallest order stays until another part of that market has to be sold, and until then that strategy cannot buy it again. A cut, or a target of 0 without an EXIT, does not take it along."
-  - "Two rules where one contains the other, such as RET48 at the 80 and the 90 percent limit, are one strategy. This module cannot see it."
-  - "sizeSpotEntry looks at one part. What the other strategies hold, and what was sized before in the same round, has to be taken off its limits first."
-  - "No strategy has passed. Only OFT states a stop, and it failed its test; a buy of every other one is blocked here as STOP_MISSING."
-  - "The position ledger has no place for the fee. A buy has to be booked with its fee added and a sell with its fee taken off; the size otherwise allows more loss than stated (a test shows it)."
-  - "A filled sale has to be shared out with the books as they are when it is booked."
-independent_review: "2027-01-02, two reviews, both FAIL, every finding reproduced. Head 65563ea6: some sales that had to go were never sent (F1 to F3, F5, F7). Head a8cdfb32: P2-1 a stop filled and not booked was sold again when coins nobody claims, or a late buy, hid the gap: now a stated and tested rule for orderInFlight; P2-2 a sale just above one order went in halves, and a small fall could leave half a stop: the pieces are cut anew. The smaller points are fixed, tested or limits above. The code after that has not been reviewed."
+  - "Two rules where one contains the other are one strategy."
+  - "No strategy has passed. Only OFT states a stop, and it failed its test; the others cannot buy here."
+  - "The position ledger has no place for the fee. A buy has to be booked with its fee added and a sell with its fee taken off, or the size allows more loss than stated."
+independent_review: "2027-01-02, three reviews, all FAIL, every finding reproduced. 65563ea6: some sales that had to go were never sent. a8cdfb32: a stop filled and not booked was sold again (now a tested rule for orderInFlight), and a sale just above one order went in halves. e9d4bbbd, no P0 or P1: the new pieces were not counted in whole steps, so with a coarse step a rest could stay unsold without a fall. All fixed, tested or limits above. The code after that has not been reviewed."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function."
-next: "PR 3784 is a Draft. The two reviews the owner allowed are used; another one on the new head needs a new yes of the owner. Then the approval of a second account and a separate yes of the owner. CORE decides the call site (issue 3772)."
+next: "PR 3784 is a Draft. Another review needs a new yes of the owner, then the approval of a second account and a separate yes. CORE decides the call site (issue 3772)."

@@ -3,8 +3,7 @@ import type { SpotQuote } from "./spot-order-feasibility";
 /**
  * Does a held position have to be sold now?
  *
- * Pure and without authority: it chooses no stop, no holding time and no strategy, sends nothing and approves nothing. EXIT means "the target of this market is
- * 0"; planSpotRebalance turns that into an order or says why it cannot, and Risk, TradePermission and the execution boundary still decide on their own.
+ * Pure and without authority. EXIT means "the target of this market is 0"; planSpotRebalance turns that into an order or says why it cannot.
  *
  * Every reason to sell is looked at on its own. One that is certain is enough, whatever else is missing or broken. The stop is certain when a quote with both
  * sides, seen while the position was held, has its bid at or below it. When none is certain, anything that could not be checked makes the answer UNKNOWN, never HOLD.
