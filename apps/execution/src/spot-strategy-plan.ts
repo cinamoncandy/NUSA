@@ -33,6 +33,7 @@ export interface SpotStrategyMarket {
   readonly orderInFlight: boolean | null;
   /** The value all strategies together may hold here after a buy. */
   readonly maxHoldingRaw: bigint;
+  /** `rules.maxTotalRaw` has to be the smaller of the venue's maximum and what Risk allows for one order, or a large sale is planned whole and refused there. */
   readonly context: SpotContext | null;
 }
 
@@ -61,7 +62,7 @@ export interface SpotStrategyPlan {
   /** One for every slice, in the order given. */
   readonly slices: readonly SpotSliceOutcome[];
   readonly plan: SpotRebalancePlan;
-  /** For every leg of the plan the strategies whose parts it is made of, and what a sale of whole parts sells; null for a cut or a buy of one part. */
+  /** For every leg of the plan the strategies whose parts it is made of, and what a sale of whole parts, or of a piece of one too large, sells; null for a cut or a buy of one part. */
   readonly legs: readonly { readonly market: string; readonly strategyIds: readonly string[]; readonly saleRaw: bigint | null }[];
   /** Markets whose holding is not the sum of its parts: position minus parts. Nothing is bought there. */
   readonly differences: readonly { readonly market: string; readonly differenceRaw: bigint }[];
@@ -74,6 +75,12 @@ const nonNegative = (value: unknown): value is bigint => typeof value === "bigin
 const text = (value: unknown): boolean => typeof value === "string" && value.length > 0;
 const sum = (values: readonly bigint[]): bigint => values.reduce((a, b) => a + b, 0n);
 const fail = (code: string): never => { throw new Error(`SPOT_STRATEGIES_${code}`); };
+
+/** How much of a sale too large for one order goes first. The last two pieces are made equal: a small rest could become too small to be sold as the price falls. */
+function pieceOf(saleRaw: bigint, { rules, quote }: SpotContext): bigint {
+  const mostRaw = (rules.maxTotalRaw * SPOT_SCALE) / quote.bidRaw;
+  return saleRaw > 2n * mostRaw ? mostRaw : (saleRaw + 1n) / 2n;
+}
 
 export function planSpotStrategies(input: SpotStrategyInput): SpotStrategyPlan {
   if (!object(input) || !Array.isArray(input.slices as unknown) || !Array.isArray(input.markets as unknown)) fail("INPUT_INVALID");
@@ -120,18 +127,34 @@ export function planSpotStrategies(input: SpotStrategyInput): SpotStrategyPlan {
       // A rest too small to be sold alone does not stop a buy of the others. It is sold with the next part that has to go.
       if (count === 1 && reason !== "BELOW_MINIMUM_TOTAL") noBuy ??= "SALE_BLOCKED";
     }
+    // A part too large for one order goes in pieces, one a round, once nothing else can be sold whole.
+    for (const i of selling) {
+      const outcome: SpotSliceOutcome | undefined = outcomes[i]; if (outcome?.status !== "BLOCKED" || outcome.reason !== "ABOVE_MAXIMUM_TOTAL") continue;
+      const othersRaw = sum(all.filter((other) => other !== i).map(held)), freeRaw = positionRaw - othersRaw, saleRaw = held(i) < freeRaw ? held(i) : freeRaw;
+      const leg: SpotTargetLeg = { market, targetRaw: 0n, positionRaw: pieceOf(saleRaw, context!), stopPriceRaw: null, latestExitAtMs: 0, context };
+      if (probe(leg).status !== "ORDER") continue;
+      if (taken === null) take(0, [i], leg, "SALE_FIRST"); else put(i, { status: "WAITING", reason: "OTHER_STRATEGY_FIRST" });
+    }
+    // A cut too large for one order goes in pieces too: the target of this round is what is left after the first one.
+    const wish = (i: number): { readonly i: number; readonly leg: SpotTargetLeg; readonly result: SpotLegOutcome } => {
+      const leg = legOf(i), result = probe(leg);
+      if (result.status !== "BLOCKED" || result.side !== "SELL" || result.reason !== "ABOVE_MAXIMUM_TOTAL") return { i, leg, result };
+      const bidRaw = context!.quote.bidRaw, keepRaw = leg.positionRaw - pieceOf(leg.positionRaw - (leg.targetRaw * SPOT_SCALE) / bidRaw, context!);
+      const first = { ...leg, targetRaw: (keepRaw * bidRaw + SPOT_SCALE - 1n) / SPOT_SCALE }, part = probe(first);
+      return part.status === "ORDER" ? { i, leg: first, result: part } : { i, leg, result };
+    };
     // Two passes, so that a cut of any strategy comes before a buy of any other.
     for (const i of wanting) if (!nonNegative(input.slices[i]!.targetRaw)) put(i, { status: "BLOCKED", reason: "INVALID_INPUT" });
-    const wants = wanting.filter((i) => nonNegative(input.slices[i]!.targetRaw)).map((i) => ({ i, result: probe(legOf(i)) })), sells = (r: SpotLegOutcome): boolean => r.status === "ORDER" && r.side === "SELL";
-    for (const { i, result } of [...wants.filter((w) => sells(w.result)), ...wants.filter((w) => !sells(w.result))]) {
+    const wants = wanting.filter((i) => nonNegative(input.slices[i]!.targetRaw)).map(wish), sells = (r: SpotLegOutcome): boolean => r.status === "ORDER" && r.side === "SELL";
+    for (const { i, leg, result } of [...wants.filter((w) => sells(w.result)), ...wants.filter((w) => !sells(w.result))]) {
       if (result.status === "BLOCKED") put(i, { status: "BLOCKED", reason: result.side === "BUY" && result.reason === "INVALID_INPUT" && input.slices[i]!.stopPriceRaw === null ? "STOP_MISSING" : result.reason });
       if (result.status !== "ORDER") continue;
       if (taken !== null) put(i, { status: "WAITING", reason: taken });
-      else if (result.side === "SELL" && differenceRaw === 0n) take(1, [i], legOf(i), "SALE_FIRST");
+      else if (result.side === "SELL" && differenceRaw === 0n) take(1, [i], leg, "SALE_FIRST");
       else if (result.side === "SELL") put(i, { status: "BLOCKED", reason: "PARTS_DIFFER" });
       else if (noBuy !== null) put(i, { status: "BLOCKED", reason: noBuy });
       else if ((positionRaw * context!.quote.bidRaw) / SPOT_SCALE + result.feasible.totalRaw > maxHoldingRaw) put(i, { status: "BLOCKED", reason: "HOLDING_LIMIT" });
-      else take(1, [i], legOf(i), "OTHER_STRATEGY_FIRST");
+      else take(1, [i], leg, "OTHER_STRATEGY_FIRST");
     }
   }
 

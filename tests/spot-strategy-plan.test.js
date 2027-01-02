@@ -43,17 +43,17 @@ test("too much for one order is sold in parts, and a rest too small to sell stop
   const r = plan([slice("A", 6_000, null, { exit: EXIT }), slice("B", 3_000, null, { exit: EXIT }), slice("C", 4_000, null, { exit: EXIT })], market(13_000)); assert.deepEqual(say(r), ["ORDER SELL", "ORDER SELL", "WAITING OTHER_STRATEGY_FIRST"]); assert.equal(sold(r), krw(9_000));
   assert.deepEqual(say(plan([slice("A", 10, null, { exit: EXIT }), slice("B", 0, 50_000)], market(10))), ["BLOCKED BELOW_MINIMUM_TOTAL", "ORDER BUY"]);
   const swept = plan([slice("A", 10, null, { exit: EXIT }), slice("B", 500, null, { exit: EXIT })], market(510)); assert.deepEqual(say(swept), ["ORDER SELL", "ORDER SELL"]); assert.equal(sold(swept), krw(510), "the small rest goes with the next sale");
-  assert.deepEqual(say(plan([slice("A", 11_000, null, { exit: EXIT }), slice("B", 0, 50_000)], market(11_000))), ["BLOCKED ABOVE_MAXIMUM_TOTAL", "BLOCKED SALE_BLOCKED"]);
+  assert.deepEqual(say(plan([slice("A", 11_000, null, { exit: EXIT }), slice("B", 0, 50_000)], market(11_000))), ["ORDER SELL", "WAITING SALE_FIRST"]);
 });
 
 test("a part that cannot be sold never holds back the stop of another", () => {
-  const out = (id, held) => slice(id, held, null, { exit: EXIT }), large = plan([out("A", 11_000), out("B", 3_000)], market(14_000)); assert.deepEqual(say(large), ["BLOCKED ABOVE_MAXIMUM_TOTAL", "ORDER SELL"]); assert.equal(sold(large), krw(3_000));
+  const out = (id, held) => slice(id, held, null, { exit: EXIT }), large = plan([out("A", 11_000), out("B", 3_000)], market(14_000)); assert.deepEqual(say(large), ["WAITING OTHER_STRATEGY_FIRST", "ORDER SELL"]); assert.equal(sold(large), krw(3_000));
   const small = plan([out("A", 10), out("B", 10_000), slice("C", 0, 50_000)], market(10_010)); assert.deepEqual(say(small), ["BLOCKED BELOW_MINIMUM_TOTAL", "ORDER SELL", "WAITING SALE_FIRST"]); assert.equal(sold(small), krw(10_000));
   const less = plan([out("A", 6_000), out("B", 6_000)], market(11_000)); assert.deepEqual(say(less), ["ORDER SELL", "WAITING OTHER_STRATEGY_FIRST"]); assert.equal(sold(less), krw(5_000), "what B still claims is not sold for A, although B has to go too");
   const random = mulberry32(3); for (let run = 0; run < 2_000; run += 1) {
-    let parts = Array.from({ length: 1 + Math.floor(random() * 5) }, (_, i) => out(`S${i}`, [10, 30, 49, 50, 800, 3_000, 9_990, 10_000, 10_001, 14_000][Math.floor(random() * 10)])); const rounds = parts.length;
+    let parts = Array.from({ length: 1 + Math.floor(random() * 5) }, (_, i) => out(`S${i}`, [10, 30, 49, 50, 800, 3_000, 9_990, 10_000, 10_001, 14_000][Math.floor(random() * 10)])); const rounds = 2 * parts.length; // a part too large takes two
     for (let round = 0; round < rounds; round += 1) { const all = parts.reduce((n, p) => n + p.heldRaw, 0n), r = plan(parts, market(0, { positionRaw: all })); if (r.plan.orders.length === 0) break; const ids = r.legs[0].strategyIds, mine = x.shareSpotSale(sold(r), 0n, parts.filter((p) => ids.includes(p.strategyId))); parts = parts.map((p) => ({ ...p, heldRaw: p.heldRaw - (mine.find((m) => m.strategyId === p.strategyId)?.soldRaw ?? 0n) })).filter((p) => p.heldRaw > 0n); }
-    for (const p of parts) assert.ok(p.heldRaw < krw(50) || p.heldRaw > krw(10_000), `a part that can be sold alone was left: ${p.heldRaw / S}`);
+    for (const p of parts) assert.ok(p.heldRaw < krw(50), `a part that can be sold was left: ${p.heldRaw / S}`);
   }
 });
 
@@ -96,6 +96,41 @@ test("a strategy that answers nonsense is blocked alone and named; the stop of a
   const with_ = (o) => plan([slice("A", 1_000, 0, { exit: EXIT }), slice("B", 1_000, 50_000, o), slice("C", 500, 90_000, { market: BBB })], [market(2_000), market(500, { market: BBB })]);
   for (const targetRaw of [undefined, 5, -1n, NaN, "5", {}]) assert.deepEqual(say(with_({ targetRaw })), ["ORDER SELL", "BLOCKED INVALID_INPUT", "ORDER BUY"]); for (const exit of [null, undefined, 5, {}, { action: "SELL" }, { action: "FLAT" }]) assert.deepEqual(say(with_({ exit })), ["ORDER SELL", "BLOCKED EXIT_UNKNOWN", "ORDER BUY"]);
   for (const o of [{ stopPriceRaw: 5 }, { latestExitAtMs: "x" }]) assert.deepEqual(say(with_({ ...o, targetRaw: krw(200_000) })), ["ORDER SELL", "BLOCKED INVALID_INPUT", "ORDER BUY"]); assert.deepEqual(say(with_({ exit: EXIT, targetRaw: "x" })), ["ORDER SELL", "ORDER SELL", "ORDER BUY"], "a sale does not look at the target");
+});
+
+test("a holding too large for one order is sold in pieces, and no small rest is left", () => {
+  const out = (id, held) => slice(id, held, null, { exit: EXIT }), r = plan([out("A", 35_000)], market(35_000)); assert.deepEqual(say(r), ["ORDER SELL"]); assert.equal(sold(r), krw(10_000)); assert.deepEqual(r.legs, [{ market: AAA, strategyIds: ["A"], saleRaw: krw(10_000) }]); assert.equal(r.complete, false);
+  assert.equal(sold(plan([out("A", 10_001)], market(10_001))), krw(10_001) / 2n, "not 10,000 and a rest of 1"); assert.equal(sold(plan([out("A", 20_000)], market(20_000))), krw(10_000)); assert.equal(sold(plan([out("A", 10_000)], market(10_000))), krw(10_000));
+  assert.deepEqual(say(plan([out("A", 30_000), out("B", 200)], market(30_200))), ["WAITING OTHER_STRATEGY_FIRST", "ORDER SELL"], "what can go whole goes first"); assert.deepEqual(say(plan([out("A", 30_000), out("B", 20)], market(30_020))), ["ORDER SELL", "BLOCKED BELOW_MINIMUM_TOTAL"]);
+  const hold = slice("H", 5_000, null), less = plan([out("A", 30_000), hold], market(20_000)); assert.equal(sold(less), krw(7_500), "what another part claims stays"); assert.deepEqual(say(plan([out("A", 30_000), hold], market(5_000))), ["BLOCKED PARTS_DIFFER", "NOTHING"]);
+  assert.deepEqual(say(plan([out("A", 200)], market(200, { context: context(AAA, 100, { rules: { maxTotalRaw: krw(9_000), minTotalRaw: krw(5_100) } }) }))), ["ORDER SELL"]); assert.deepEqual(say(plan([out("A", 100)], market(100, { context: context(AAA, 100, { rules: { maxTotalRaw: krw(9_000), minTotalRaw: krw(5_100) } }) }))), ["BLOCKED ABOVE_MAXIMUM_TOTAL"]);
+});
+
+test("a cut too large for one order goes in pieces down to its target", () => {
+  const cut = (held, target, o) => plan([slice("A", held, target)], market(held, o)), first = cut(50_000, 1_000_000); assert.deepEqual(say(first), ["ORDER SELL"]); assert.equal(sold(first), krw(10_000)); assert.equal(first.legs[0].saleRaw, null);
+  assert.equal(sold(cut(30_000, 1_000_000)), krw(10_000)); assert.equal(sold(cut(25_000, 1_000_000)), krw(7_500)); assert.equal(sold(cut(20_000, 1_000_000)), krw(10_000)); assert.equal(sold(cut(10_030, 0)), krw(5_015), "a target of 0 leaves no rest either");
+  assert.deepEqual(say(plan([slice("A", 0, 1_500_000)], market(0, { maxHoldingRaw: krw(9_000_000) }), { freeCashRaw: krw(9_000_000) })), ["BLOCKED ABOVE_MAXIMUM_TOTAL"], "a buy is never split");
+  const tight = { context: context(AAA, 100, { rules: { maxTotalRaw: krw(9_000), minTotalRaw: krw(5_100) } }) }; assert.deepEqual(say(plan([slice("A", 100, null, { exit: EXIT }), slice("B", 0, 6_000)], market(100, tight))), ["BLOCKED ABOVE_MAXIMUM_TOTAL", "BLOCKED SALE_BLOCKED"]); assert.deepEqual(say(plan([slice("B", 0, 6_000)], market(0, tight))), ["ORDER BUY"]);
+  const random = mulberry32(8); for (let run = 0; run < 1_500; run += 1) {
+    const ctx = context(AAA, 1 + Math.floor(random() * 5_000), { rules: { quantityStepRaw: [1n, 10_000n][run % 2] } }), bid = ctx.quote.bidRaw, value = (q) => (q * bid) / S, target = [0n, krw(5_000 + Math.floor(random() * 3_000_000))][Math.floor(random() * 2)]; let held = ((target + krw(Math.floor(random() * 9_000_000))) * S) / bid, round = 0;
+    for (; ; round += 1) { const r = plan([{ ...slice("A", 0, null), heldRaw: held, targetRaw: target, stopPriceRaw: null }], market(0, { positionRaw: held, context: ctx })); if (r.plan.orders.length === 0) break; const order = r.plan.orders[0].feasible.order; assert.equal(order.side, "SELL"); assert.ok(value(order.quantityRaw) <= krw(1_000_000)); held -= order.quantityRaw; assert.ok(target === 0n || value(held) + bid / 1_000n + S >= target, "not below the target"); assert.ok(round < 20); }
+    assert.ok(value(held) <= target + krw(5_000), `${run}: ${value(held)} of ${target}`);
+  }
+});
+
+test("1,500 sales with a falling price and part fills: every holding of any size ends, never oversold", () => {
+  const random = mulberry32(31); let pieces = 0;
+  for (let run = 0; run < 1_500; run += 1) {
+    let bid = 100 + Math.floor(random() * 900); const own = Array.from({ length: 1 + Math.floor(random() * 3) }, (_, i) => ({ id: `S${i}`, left: krw(200 + Math.floor(random() ** 3 * 60_000)) + BigInt(Math.floor(random() * 1e8)) })), cap = krw([20_000, 50_000, 1_000_000][Math.floor(random() * 3)]);
+    for (let round = 0; own.some((s) => s.left > 0n); round += 1) {
+      const position = own.reduce((a, s) => a + s.left, 0n), ctx = context(AAA, bid, { rules: { quantityStepRaw: 10_000n, maxTotalRaw: cap } }), r = plan(own.map((s) => ({ ...slice(s.id, 0, null, { exit: EXIT }), heldRaw: s.left })), market(0, { positionRaw: position, context: ctx }));
+      const value = (q) => (q * krw(bid)) / S; if (r.plan.orders.length === 0) { assert.ok(own.every((s) => value(s.left) < krw(5_000) || s.left < 10_000n), `${run} ${round} ${say(r)}`); break; }
+      const order = r.plan.orders[0].feasible.order.quantityRaw; assert.ok(value(order) <= cap); assert.ok(order <= position); const filled = random() < 0.1 ? order / 2n - ((order / 2n) % 10_000n) : order; if (r.legs[0].saleRaw < own.find((s) => s.id === r.legs[0].strategyIds[0]).left) pieces += 1;
+      for (const s of x.shareSpotSale(filled, 0n, r.legs[0].strategyIds.map((strategyId) => ({ strategyId, heldRaw: own.find((o) => o.id === strategyId).left })))) own.find((o) => o.id === s.strategyId).left -= s.soldRaw;
+      bid = Math.max(50, bid - Math.floor(random() * 3)); assert.ok(round < 5_000);
+    }
+  }
+  assert.ok(pieces > 1_000, `${pieces}`);
 });
 
 test("broken input is a named error", () => {
