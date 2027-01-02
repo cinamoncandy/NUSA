@@ -14,6 +14,7 @@ import {
   type UpbitOrderQuery,
   type UpbitOrderTrade,
 } from "./upbitRestAdapter";
+import { ExchangeOrderNotFoundError } from "../../../execution/src/durable-execution";
 import type {
   ExchangeCancelOrderResult,
   ExchangeExecutionPort,
@@ -42,6 +43,8 @@ export interface UpbitExecutionClientOptions {
   readonly baseUrl?: string;
   readonly fetchImpl?: typeof fetch;
   readonly nonce?: () => string;
+  /** Bounds the existing fail-closed REST read request; mutation requests remain prohibited. */
+  readonly requestTimeoutMs?: number;
 }
 
 export interface UpbitMutationClientOptions extends UpbitExecutionClientOptions {
@@ -62,10 +65,12 @@ export interface UpbitOrderAdapter {
 }
 
 export class UpbitExecutionRestClient implements UpbitOrderAdapter {
+  private static readonly defaultRequestTimeoutMs = 30_000;
   private readonly credentials: UpbitCredentials;
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
   private readonly nonce: () => string;
+  private readonly requestTimeoutMs: number;
 
   constructor(options: UpbitExecutionClientOptions) {
     const accessKey = options.credentials.accessKey.trim();
@@ -75,6 +80,7 @@ export class UpbitExecutionRestClient implements UpbitOrderAdapter {
     this.baseUrl = (options.baseUrl ?? "https://api.upbit.com").replace(/\/$/, "");
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.nonce = options.nonce ?? randomUUID;
+    this.requestTimeoutMs = normalizeRequestTimeout(options.requestTimeoutMs ?? UpbitExecutionRestClient.defaultRequestTimeoutMs);
   }
 
   async getAccounts(signal?: AbortSignal): Promise<readonly UpbitAccountBalance[]> { return this.request("/v1/accounts", undefined, signal); }
@@ -115,10 +121,12 @@ export class UpbitExecutionRestClient implements UpbitOrderAdapter {
     const url = `${this.baseUrl}${path}${queryString ? `?${queryString}` : ""}`;
     let response: Response;
     try {
+      const timeoutSignal = AbortSignal.timeout(this.requestTimeoutMs);
+      const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
       response = await this.fetchImpl(url, {
         method: "GET",
         headers: { Authorization: createUpbitJwt(this.credentials, { queryString: authQueryString, nonce: this.nonce() }), Accept: "application/json" },
-        signal,
+        signal: requestSignal,
       });
     } catch (error) {
       throw new UpbitTransportError(error instanceof Error ? error.message : String(error));
@@ -193,9 +201,15 @@ export class UpbitExchangeExecutionPort implements ExchangeExecutionPort {
   }
 
   async getOrder(request: { readonly executionId: string; readonly clientOrderId: string; readonly exchangeOrderId: string | null }): Promise<ExchangeOrderSnapshot> {
-    const order = request.exchangeOrderId
-      ? await this.client.getOrder(request.exchangeOrderId)
-      : await this.client.getOrderByIdentifier(validateIdentifier(request.clientOrderId));
+    let order: UpbitOrder;
+    try {
+      order = request.exchangeOrderId
+        ? await this.client.getOrder(request.exchangeOrderId)
+        : await this.client.getOrderByIdentifier(validateIdentifier(request.clientOrderId));
+    } catch (error) {
+      if (error instanceof UpbitApiError && error.status === 404 && error.code === "order_not_found") throw new ExchangeOrderNotFoundError();
+      throw error;
+    }
     return toExchangeSnapshot(order, request);
   }
 }
@@ -316,9 +330,15 @@ function compareDecimals(left: string, right: string): number {
 function isDefiniteSubmitRejection(error: unknown): boolean {
   if (error instanceof UpbitConfigurationError) return true;
   if (!(error instanceof UpbitApiError)) return false;
-  if (error.status === 409 || error.status === 429 || error.status >= 500) return false;
   if (error.code?.toLowerCase().includes("identifier")) return false;
-  return error.status >= 400 && error.status < 500;
+  // Only documented order-response classes prove that no order was created.
+  // Timeouts, throttles and other statuses may arrive after the venue accepted the request.
+  return [400, 401, 403, 404].includes(error.status);
+}
+
+function normalizeRequestTimeout(value: number): number {
+  if (!Number.isSafeInteger(value) || value < 1) throw new UpbitConfigurationError("requestTimeoutMs must be a positive safe integer");
+  return value;
 }
 
 function requiredText(value: string, name: string): string { const normalized = value.trim(); if (!normalized) throw new UpbitConfigurationError(`${name} is required`); return normalized; }

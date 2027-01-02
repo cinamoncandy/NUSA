@@ -35,7 +35,7 @@ function jsonResponse(value, status = 200) {
   return new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
 }
 
-function mutationClient(fetchImpl) {
+function mutationClient(fetchImpl, options = {}) {
   // Synthetic wire fixture only. No production mutation dispatcher or network fallback.
   const { createUpbitJwt, mapUpbitError } = require("../dist/apps/desktop/src/exchange/upbitRestAdapter.js");
   class FixtureClient extends UpbitOrderMutationRestClient {
@@ -51,7 +51,7 @@ function mutationClient(fetchImpl) {
       return payload;
     }
   }
-  return new FixtureClient({ credentials, baseUrl, nonce: () => "synthetic-nonce", fetchImpl, enableMutationTransport: true });
+  return new FixtureClient({ credentials, baseUrl, nonce: () => "synthetic-nonce", fetchImpl, enableMutationTransport: true, ...options });
 }
 
 function requestFixture(overrides = {}) {
@@ -71,6 +71,7 @@ function requestFixture(overrides = {}) {
 test("mutation transport requires explicit opt-in and the ordinary execution client remains read-only", async () => {
   assert.throws(() => new UpbitOrderMutationRestClient({ credentials, baseUrl, fetchImpl: async () => jsonResponse(orderFixture()) }), UpbitConfigurationError);
   assert.throws(() => new UpbitOrderMutationRestClient({ credentials, enableMutationTransport: true }), /explicit endpoint/);
+  assert.throws(() => new UpbitOrderMutationRestClient({ credentials, baseUrl, enableMutationTransport: true, requestTimeoutMs: 0 }), /requestTimeoutMs/);
   let calls = 0;
   const readOnly = new UpbitExecutionRestClient({ credentials, baseUrl, fetchImpl: async () => { calls += 1; return jsonResponse(orderFixture()); } });
   await assert.rejects(readOnly.submitOrder({ market: "KRW-BTC", side: "ask", ord_type: "market", volume: "1" }));
@@ -140,7 +141,7 @@ test("ambiguous and duplicate-identifier submit results are UNKNOWN and never re
   assert.deepEqual(await duplicatePort.submitOrder(requestFixture()), { status: "UNKNOWN", reasonCode: "UPBIT_SUBMIT_OUTCOME_UNKNOWN" });
   assert.equal(duplicateCalls, 1);
 
-  for (const status of [429, 500]) {
+  for (const status of [408, 418, 429, 500]) {
     let calls = 0;
     const retryableFailurePort = new UpbitExchangeExecutionPort(mutationClient(async () => { calls += 1; return jsonResponse({ error: { name: "temporary_failure", message: "synthetic temporary failure" } }, status); }));
     assert.equal((await retryableFailurePort.submitOrder(requestFixture())).status, "UNKNOWN");
@@ -148,9 +149,68 @@ test("ambiguous and duplicate-identifier submit results are UNKNOWN and never re
   }
 
   let rejectedCalls = 0;
-  const rejectedPort = new UpbitExchangeExecutionPort(mutationClient(async () => { rejectedCalls += 1; return jsonResponse({ error: { name: "invalid_order", message: "synthetic rejection" } }, 400); }));
-  assert.deepEqual(await rejectedPort.submitOrder(requestFixture()), { status: "REJECTED", reasonCode: "UPBIT_ORDER_REJECTED" });
-  assert.equal(rejectedCalls, 1);
+  for (const status of [400, 401, 403, 404]) {
+    const rejectedPort = new UpbitExchangeExecutionPort(mutationClient(async () => { rejectedCalls += 1; return jsonResponse({ error: { name: "invalid_order", message: "synthetic rejection" } }, status); }));
+    assert.deepEqual(await rejectedPort.submitOrder(requestFixture()), { status: "REJECTED", reasonCode: "UPBIT_ORDER_REJECTED" });
+  }
+  assert.equal(rejectedCalls, 4);
+});
+
+test("a stalled order lookup is bounded and remains fail-closed", async () => {
+  let aborted = false;
+  const port = new UpbitExchangeExecutionPort(mutationClient((_url, init) => new Promise((_resolve, reject) => {
+    const signal = init.signal;
+    if (signal?.aborted) { aborted = true; reject(signal.reason); return; }
+    signal?.addEventListener("abort", () => { aborted = true; reject(signal.reason); }, { once: true });
+  }), { requestTimeoutMs: 5 }));
+  await assert.rejects(port.getOrder({ executionId: "execution-1", clientOrderId: "client-order-1", exchangeOrderId: null }), /Upbit transport failed/i);
+  assert.equal(aborted, true);
+});
+
+test("an ambiguous submission closes only after an explicit not-found response and configured delay", async () => {
+  const notFound = [404, { error: { name: "order_not_found", message: "synthetic" } }];
+  const after = async ({ wait, lookup = notFound, known = false, fillSeen = false }) => {
+    const repository = new InMemoryExecutionRepository();
+    const port = new UpbitExchangeExecutionPort(mutationClient(async (_url, init) => {
+      const [status, body] = init.method === "POST" ? [429, null] : lookup;
+      return jsonResponse(body, status);
+    }));
+    const service = new ExecutionService(repository, port, true, ...(wait === undefined ? [] : [wait]));
+    const { executionId } = await service.createIntent({ strategyId: "synthetic", market: "KRW-BTC", side: "SELL", orderType: "MARKET", requestedQuantity: "1" });
+    await service.approveRisk(executionId, "risk-synthetic"); await service.queue(executionId); const sent = await service.submit(executionId);
+    if (known) repository.save({ ...sent, exchangeOrderId: "order-1", version: sent.version + 1 }, { transitionId: "known", executionId, fromState: sent.state, toState: sent.state, reasonCode: "SYNTHETIC", metadata: {}, createdAt: sent.updatedAt, sequence: sent.version + 1 });
+    if (fillSeen) repository.appendFill({ fillId: "synthetic-fill", executionId, exchangeTradeId: "synthetic-trade", quantity: "0.1", price: "100", fee: null, feeCurrency: null, executedAt: new Date().toISOString() });
+    await service.replayRecovery(); return [repository.get(executionId).state, repository.transitions(executionId).at(-1).reasonCode];
+  };
+  assert.deepEqual(await after({ wait: 0 }), ["REJECTED", "NEVER_ARRIVED"]);
+  const open = ["SUBMISSION_UNKNOWN", "UPBIT_SUBMIT_OUTCOME_UNKNOWN"];
+  assert.deepEqual(await after({}), open, "the safe default does not release an ambiguous order");
+  assert.deepEqual(await after({ wait: 3_600_000 }), open, "the order may still become visible");
+  for (const lookup of [[500, null], [429, null], [404, null], [404, { error: { name: "other", message: "synthetic" } }], [400, notFound[1]]]) {
+    assert.deepEqual(await after({ wait: 0, lookup }), open, "a non-authoritative lookup cannot release it");
+  }
+  const known = await after({ wait: 0, known: true });
+  assert.equal(known[0], "SUBMISSION_UNKNOWN", "a previously seen exchange order cannot be released");
+  assert.notEqual(known[1], "NEVER_ARRIVED");
+  const fillSeen = await after({ wait: 0, fillSeen: true });
+  assert.equal(fillSeen[0], "SUBMISSION_UNKNOWN", "a previously seen fill cannot be released as never arrived");
+});
+
+test("only intents proven never sent can be explicitly closed", async () => {
+  const repository = new InMemoryExecutionRepository();
+  const service = new ExecutionService(repository, new UpbitExchangeExecutionPort(mutationClient(async () => jsonResponse(null, 500))), true);
+  const states = [];
+  for (const steps of [0, 1, 2, 3]) {
+    const { executionId } = await service.createIntent({ strategyId: "synthetic", market: "KRW-BTC", side: "SELL", orderType: "MARKET", requestedQuantity: "1" });
+    if (steps > 0) await service.approveRisk(executionId, "risk-synthetic");
+    if (steps > 1) await service.queue(executionId);
+    if (steps > 2) await service.submit(executionId);
+    if (steps === 3) await assert.rejects(service.closeNeverSent(executionId), /EXECUTION_WAS_SENT/);
+    else await service.closeNeverSent(executionId);
+    states.push(repository.get(executionId).state);
+  }
+  assert.deepEqual(states, ["RISK_REJECTED", "CANCELED", "CANCELED", "SUBMISSION_UNKNOWN"]);
+  assert.equal(repository.listActive().length, 1);
 });
 
 test("ambiguous market-order shapes are rejected before any transport call", async () => {

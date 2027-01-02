@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const {
   ExecutionService,
   DisabledExchangeExecutionPort,
+  ExchangeOrderNotFoundError,
   allowedExecutionTransitions,
 } = require("../dist/apps/execution/src/durable-execution.js");
 const { SqliteDatabase } = require("../dist/packages/storage/src/index.js");
@@ -128,5 +129,28 @@ test("SQLite restart resumes cancellation when the exchange first confirms an op
     assert.equal(record.filledQuantity, "0.4");
     assert.equal((await service.listActiveExecutions()).length, 0);
     assert.equal(cancelCalls, 2);
+  } finally { db.close(); }
+});
+
+test("SQLite recovery closes an ambiguous submission only after a configured never-arrived decision", async () => {
+  const db = new SqliteDatabase(":memory:");
+  const port = {
+    async submitOrder() { return { status: "UNKNOWN", reasonCode: "SYNTHETIC_OUTCOME_UNKNOWN" }; },
+    async cancelOrder() { throw new Error("unexpected cancel"); },
+    async getOrder() { throw new ExchangeOrderNotFoundError(); },
+  };
+  try {
+    let service = new ExecutionService(new SqliteDurableExecutionRepository(db), port, true, 0);
+    let record = await service.createIntent(intent({ side: "SELL", orderType: "MARKET", requestedQuantity: "1" }));
+    record = await service.approveRisk(record.executionId, "risk-sqlite-never-arrived");
+    record = await service.queue(record.executionId);
+    record = await service.submit(record.executionId);
+    assert.equal(record.state, "SUBMISSION_UNKNOWN");
+
+    service = new ExecutionService(new SqliteDurableExecutionRepository(db), port, true, 0);
+    [record] = await service.replayRecovery();
+    assert.equal(record.state, "REJECTED");
+    assert.equal(record.completedAt !== null, true);
+    assert.equal((await service.listActiveExecutions()).length, 0);
   } finally { db.close(); }
 });
