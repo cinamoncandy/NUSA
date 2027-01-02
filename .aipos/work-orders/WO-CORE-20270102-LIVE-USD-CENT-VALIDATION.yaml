@@ -62,6 +62,8 @@ verification_commands:
   - "node scripts/validate-aipos-work-order-provenance.js"
   - "git diff --check"
 implementation_sha: 9fdc7d604e9db300fbcaa8f7b08bec3327e399a9
+pull_request: 3783
+pull_request_state: OPEN_DRAFT
 local_validation:
   focused_tests: PASS_5_OF_5_ON_NODE_24_TYPESCRIPT_5_9_3_TRANSPILATION
   full_cent_grid: PASS_100000_OF_100000
@@ -72,6 +74,6 @@ local_validation:
   aipos_contracts: PASS_YAML_DRIFT_CROSS_AI_PROVENANCE
   diff_check: PASS
   pnpm_preflight_aggregator: BLOCKED_ENV_MISSING_ROOT_NODE_MODULES_AUTO_INSTALL_CANNOT_CREATE_DEFAULT_PNPM_HOME
-exact_head_ci: PENDING
+exact_head_ci: PENDING_AFTER_AIPOS_STATE_SYNC
 independent_review: PENDING_OWNER_DESIGNATED_NON_AUTHOR_REVIEW
-next: "Open a Draft PR with the exact-head local evidence; do not request or submit an independent review without the per-PR reviewer/validator assignment."
+next: "Verify CI against PR #3783's current head after this AIPOS sync; keep Draft until it passes and an independent non-author validator is assigned and reviews it. Do not self-approve or merge."

@@ -13,8 +13,11 @@
 - `apps/cloud/src/liveBrokerTransportAdapter.ts` now rounds to integer cents, requires a safe positive integer, and round-trips cents to the exact original number. No request fields or policy changed.
 - `apps/cloud/src/liveBrokerTransportAdapter.test.ts` covers the full 100,000 amount grid, fractional cents, non-finite/non-positive values, unsafe amounts, and the unchanged fail-closed adapter behavior.
 - Implementation commit: `9fdc7d604e9db300fbcaa8f7b08bec3327e399a9`.
+- Draft PR: #3783, current head `762a80d335f2e886a508c64759cfd917a49f8bcb`, base `5befcf3125d6a140483bd937f4c632198aaac3d9`; the PR description was corrected to that observed head.
 - Focused tests: 5/5 pass (TypeScript 5.9.3 transpilation, Node 24 test runner); targeted strict TypeScript no-emit passes.
 - Direct runtime, portability, platform-independent test, Android contract, AIPOS YAML/drift/cross-AI/provenance, safety architecture, AI zero-authority, restricted LIVE, and `git diff --check` validations pass.
+- Exact-head CI workflows have started and were still in progress at last check. No review is submitted or assigned yet; Draft remains required.
+- This AIPOS status synchronization is a branch commit after the initial CI start, so those initial runs do not count for the resulting new PR head. Verify the new head's own CI; do not treat the prior runs as exact-head evidence.
 - The aggregate `pnpm run preflight` command could not start: root dependencies are absent, pnpm tried to auto-install, then could not create `/home/agent/.local/share/pnpm`. No install was attempted. Its component validation commands were run directly and passed.
 
 ## Open work and ownership
@@ -25,4 +28,4 @@
 
 ## Next permitted action
 
-Open a Draft PR from `WO-CORE-20270102-LIVE-USD-CENT-VALIDATION` after pushing the locally validated implementation. Wait for exact-head CI and the assigned independent review; preserve all safety and human-environment gates.
+Check the exact-head CI result for PR #3783 after the AIPOS sync and obtain an independent non-author validator assignment through the per-PR owner process. Keep the PR Draft until review passes; preserve all safety and human-environment gates.
