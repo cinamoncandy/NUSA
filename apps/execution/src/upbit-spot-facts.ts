@@ -14,9 +14,12 @@ export interface UpbitMarketAnswers {
   readonly chance: UpbitAnswer | null;
   /** GET /v1/market/all?is_details=true. */
   readonly markets: UpbitAnswer | null;
-  /** GET /v1/orderbook/instruments. */
+  /** GET /v1/orderbook/instruments. What is said about a list of markets under orderbook holds here too. */
   readonly instruments: UpbitAnswer | null;
-  /** GET /v1/orderbook, not grouped. */
+  /**
+   * GET /v1/orderbook, not grouped. One market that the venue does not know (a coin no longer traded) makes it refuse a whole list with 404, and a market named
+   * twice comes back twice, which counts as no answer. So name each market once, and after a 404 ask for the held ones one by one: without a book no stop is planned.
+   */
   readonly orderbook: UpbitAnswer | null;
 }
 
