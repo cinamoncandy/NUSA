@@ -145,6 +145,13 @@ const ROW_KEYS = ["aiAuthority", "authority", "content", "kind", "liveAuthority"
 
 const fail = (code: string, detail = ""): never => { throw new ShadowLedgerError(code, detail); };
 function canonical(value: unknown): string { try { return canonicalResearchJson(value); } catch { return fail("SHAPE", "not plain data"); } }
+function copyOf(value: unknown): unknown {
+  if (value === null || typeof value !== "object") return Object.is(value, -0) ? 0 : value;
+  if (Array.isArray(value)) return Array.from(value, copyOf);
+  return Object.prototype.toString.call(value) === "[object Object]" ? Object.fromEntries(Object.keys(value).map((key) => [key, copyOf((value as Record<string, unknown>)[key])])) : fail("SHAPE");
+}
+/** Every check and everything kept uses this one copy, so a value that reads differently the second time cannot slip through. Values stay as they are. */
+function plain<T>(value: T): T { try { return copyOf(value) as T; } catch { return fail("SHAPE", "not plain data"); } }
 const hash = (value: unknown): string => createHash("sha256").update(canonical(value), "utf8").digest("hex");
 /** A regular expression alone would also accept a list holding one matching text. */
 const like = (pattern: RegExp, value: unknown): boolean => typeof value === "string" && pattern.test(value);
@@ -176,8 +183,12 @@ function checkDecision(d: ShadowDecision): void {
   need(d.inputsAsOfMs <= d.decisionAtMs, "LOOKAHEAD", "the decision used a fact from after it was made");
   need(d.probability === null || (typeof d.probability === "number" && d.probability >= 0 && d.probability <= 1), "PROBABILITY");
   need(["NOTIONAL_KRW", "FRACTION_OF_EQUITY", "UNIT_NOTIONAL"].includes(d.sizeBasis.kind) && Number.isFinite(d.sizeBasis.value) && d.sizeBasis.value >= 0, "SIZE");
-  need(rate(d.costModel.feeRatePerSide) && rate(d.costModel.slippageRatePerSide) && rate(d.costModel.spreadRate) && ["OBSERVED", "CONSERVATIVE_MODEL"].includes(d.costModel.evidence), "COST_MODEL");
-  need(sideCost(d.costModel) < 1, "COST_MODEL", "one side may not cost everything");
+  checkCost(d.costModel);
+}
+function checkCost(c: ShadowCostModel): void {
+  keys(c, COST_KEYS, "costModel");
+  need(rate(c.feeRatePerSide) && rate(c.slippageRatePerSide) && rate(c.spreadRate) && ["OBSERVED", "CONSERVATIVE_MODEL"].includes(c.evidence), "COST_MODEL");
+  need(sideCost(c) < 1, "COST_MODEL", "one side may not cost everything");
 }
 
 function checkOrderCheck(c: ShadowOrderCheck): void {
@@ -192,7 +203,8 @@ function checkOrderCheck(c: ShadowOrderCheck): void {
 const sideCost = (cost: ShadowCostModel): number => cost.feeRatePerSide + cost.slippageRatePerSide + cost.spreadRate / 2;
 /** Gross and net return of a spot buy: each side pays the fee, the slippage and half the spread. */
 export function shadowReturns(entryPrice: number, exitPrice: number, cost: ShadowCostModel): { readonly gross: number; readonly net: number } {
-  const side = sideCost(cost);
+  need(price(entryPrice) && price(exitPrice) && Number.isFinite(exitPrice / entryPrice), "OUTCOME_PRICE");
+  const c = plain(cost); checkCost(c); const side = sideCost(c);
   return { gross: exitPrice / entryPrice - 1, net: (exitPrice * (1 - side)) / (entryPrice * (1 + side)) - 1 };
 }
 
@@ -232,16 +244,17 @@ export class ShadowLedgerChain {
     this.policy = Object.freeze({ maximumDecisionDelayMs: policy.maximumDecisionDelayMs, maximumOutcomeDelayMs: policy.maximumOutcomeDelayMs }); // a later change by the caller changes nothing
   }
 
-  public sealDecision(content: ShadowDecision, writtenAtMs: number): ShadowLedgerRow { checkDecision(content); return this.seal("DECISION", content, writtenAtMs); }
+  public sealDecision(content: ShadowDecision, writtenAtMs: number): ShadowLedgerRow { const copy = plain(content); checkDecision(copy); return this.seal("DECISION", copy, writtenAtMs); }
 
-  public sealOutcome(input: ShadowOutcomeInput, writtenAtMs: number): ShadowLedgerRow {
-    const decision = this.decisions.get(input?.decisionRowId) ?? fail("DECISION_UNKNOWN");
+  public sealOutcome(given: ShadowOutcomeInput, writtenAtMs: number): ShadowLedgerRow {
+    const input = plain(given), decision = this.decisions.get(input?.decisionRowId) ?? fail("DECISION_UNKNOWN");
     return this.seal("OUTCOME", completeOutcome(input, decision), writtenAtMs);
   }
 
-  public sealOrderCheck(content: ShadowOrderCheck, writtenAtMs: number): ShadowLedgerRow { checkOrderCheck(content); return this.seal("ORDER_CHECK", content, writtenAtMs); }
+  public sealOrderCheck(content: ShadowOrderCheck, writtenAtMs: number): ShadowLedgerRow { const copy = plain(content); checkOrderCheck(copy); return this.seal("ORDER_CHECK", copy, writtenAtMs); }
 
-  public accept(row: ShadowLedgerRow): void {
+  public accept(given: ShadowLedgerRow): void {
+    const row = plain(given); // a caller that changes its row later changes nothing here
     keys(row, ROW_KEYS, "row");
     need(row.schemaVersion === 1 && row.authority === "PAPER_RESEARCH_ONLY" && row.liveAuthority === "NONE" && row.productionMutationAllowed === false && row.aiAuthority === "ZERO_AUTHORITY", "AUTHORITY");
     need(row.sequence === this.count, "SEQUENCE", `expected ${this.count}`);
@@ -274,7 +287,7 @@ export class ShadowLedgerChain {
       need(checkedAtMs >= decision.decisionAtMs && row.writtenAtMs >= checkedAtMs, "WRITTEN_AT", "checked before the decision or written before the check");
       need(row.writtenAtMs - decision.decisionAtMs <= this.policy.maximumDecisionDelayMs, "BACKFILLED_ORDER_CHECK");
     } else fail("SHAPE", "kind");
-    const kept = deepFreeze(JSON.parse(canonical(row)) as ShadowLedgerRow); // a caller that changes its row later changes nothing here
+    const kept = deepFreeze(row);
     if (kept.kind === "DECISION") { this.decisions.set(kept.rowId, kept.content); this.decisionWrittenAt.set(kept.rowId, kept.writtenAtMs); }
     else if (kept.kind === "ORDER_CHECK") this.checks.set(kept.content.decisionRowId, kept.content);
     else {
@@ -313,9 +326,9 @@ export class ShadowLedgerChain {
   }
 
   private seal(kind: ShadowLedgerRow["kind"], content: ShadowLedgerRow["content"], writtenAtMs: number): ShadowLedgerRow {
-    const copy = JSON.parse(canonical(content)) as ShadowLedgerRow["content"]; // detached from the caller; Hermes has no structuredClone
+    need(time(writtenAtMs), "WRITTEN_AT");
     const rest = {
-      schemaVersion: 1 as const, kind, content: copy, sequence: this.count, writtenAtMs, rowId: hash({ kind, content: copy }), previousRowSha256: this.head?.rowSha256 ?? null,
+      schemaVersion: 1 as const, kind, content, sequence: this.count, writtenAtMs, rowId: hash({ kind, content }), previousRowSha256: this.head?.rowSha256 ?? null,
       authority: "PAPER_RESEARCH_ONLY" as const, liveAuthority: "NONE" as const, productionMutationAllowed: false as const, aiAuthority: "ZERO_AUTHORITY" as const,
     };
     const row = deepFreeze({ ...rest, rowSha256: hash(rest) }) as ShadowLedgerRow;
@@ -328,7 +341,8 @@ export class ShadowLedgerChain {
 export function verifyShadowLedger(rows: readonly ShadowLedgerRow[], policy: ShadowLedgerPolicy, expectedHeadSha256?: string): ShadowLedgerChain {
   const chain = new ShadowLedgerChain(policy);
   need(Array.isArray(rows), "SHAPE", "rows");
-  for (const row of rows) chain.accept(row);
-  need(expectedHeadSha256 === undefined || rows.some((row) => row.rowSha256 === expectedHeadSha256), "NOTED_HEAD_MISSING", "rows were cut off or rewritten");
+  const heads: unknown[] = [];
+  for (const row of rows) { chain.accept(row); heads.push(chain.headSha256()); }
+  need(expectedHeadSha256 === undefined || heads.includes(expectedHeadSha256), "NOTED_HEAD_MISSING", "rows were cut off or rewritten");
   return chain;
 }

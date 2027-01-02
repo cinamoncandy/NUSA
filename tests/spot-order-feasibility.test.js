@@ -80,7 +80,7 @@ test("stale, future, mixed up or unknown facts block both sides", () => {
     [{ quote: { observedAtMs: NOW - 5_001 } }, "QUOTE_STALE"], [{ quote: { observedAtMs: NOW + 1 } }, "QUOTE_STALE"],
     [{ rules: { market: "KRW-BTC" } }, "MARKET_MISMATCH"], [{ state: { market: "KRW-BTC" } }, "MARKET_MISMATCH"], [{ quote: { market: "KRW-BTC" } }, "MARKET_MISMATCH"],
     [{ rules: { quantityStepRaw: null } }, "QUANTITY_STEP_UNKNOWN"], [{ rules: { tickBands: [] } }, "TICK_UNKNOWN"],
-    [{ rules: { currentTickRaw: raw(5) } }, "TICK_RULE_CONFLICT"], [{ quote: { bidRaw: raw(1001) } }, "BOOK_INVALID"], [{ quote: { bidRaw: 0n } }, "BOOK_INVALID"], [{ quote: { askRaw: 0n } }, "BOOK_INVALID"], [{ rules: { feePpm: 1_000_000n } }, "INVALID_INPUT"],
+    [{ rules: { currentTickRaw: raw(5) } }, "TICK_RULE_CONFLICT"], [{ rules: { currentTickRaw: null } }, "INVALID_INPUT"], [{ quote: { bidRaw: raw(1001) } }, "BOOK_INVALID"], [{ quote: { bidRaw: 0n } }, "BOOK_INVALID"], [{ quote: { askRaw: 0n } }, "BOOK_INVALID"], [{ rules: { feePpm: 1_000_000n } }, "INVALID_INPUT"],
   ];
   for (const [change, expected] of cases) {
     assert.equal(reason(x.evaluateSpotEntry(limitBuy(), context(change))), expected, `buy ${expected}`);

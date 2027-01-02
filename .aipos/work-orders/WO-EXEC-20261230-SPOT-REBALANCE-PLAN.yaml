@@ -25,7 +25,8 @@ verification:
 known_limits:
   - "Between a sell round and the buy round the basket is not on target. How long that may last, and what a fall in between costs, is not studied."
   - "A holding above the venue's largest order stays BLOCKED with ABOVE_MAXIMUM_TOTAL, and a rest too small to sell stays BLOCKED for good. Neither is split or written off."
+  - "With cash equal to the targets and no spare, a rest of one market too small to order keeps its money back, and a later market can wait for ever. About 2 percent of spare cash avoided it in the review."
   - "Order book depth is not looked at. The stated slippage is an assumption of the caller."
-independent_review: "Codex PASS_WITH_NOTES on eb13c11f, read only. It does not cover the change of 2026-12-31: PENDING for that part. Codex FAIL on 14810191 was for the order check, its 5,000 random plans passed; the fix needs a new review. Separate agent on c4eea377: 409,714 random plans without a fault, and the stop finding of the order check applies here too, fixed there"
+independent_review: "Separate agent on dd106feb (2027-01-02): 2.8 million random plans equal to its own reference, no defect here; FAIL of the bundle for the ledger. The head after that fix is not reviewed."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Pure function."
 next: "Review after PR 3771. Used only if a multi-market candidate passes its registered study."
