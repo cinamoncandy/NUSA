@@ -105,6 +105,27 @@ test("market buy, market sell, and limit orders map to Upbit's distinct request 
   assert.equal(tokenPayload.query_hash, createHash("sha512").update("market=KRW-BTC&side=ask&ord_type=limit&volume=1&price=100&identifier=client-order-1").digest("hex"));
 });
 
+test("limit-buy entries use FOK while the mapping stays synthetic and scoped to the dormant adapter", async () => {
+  const posted = [];
+  const client = mutationClient(async (_url, init) => {
+    const body = JSON.parse(init.body);
+    posted.push(body);
+    return jsonResponse(orderFixture({ identifier: body.identifier, side: body.side, ord_type: body.ord_type, price: body.price ?? null }));
+  });
+  const port = new UpbitExchangeExecutionPort(client);
+  const result = await port.submitOrder(requestFixture({ clientOrderId: "limit-buy-fok-1", side: "BUY" }));
+  assert.equal(result.status, "ACCEPTED");
+  assert.deepEqual(posted, [{
+    market: "KRW-BTC",
+    side: "bid",
+    ord_type: "limit",
+    volume: "1",
+    price: "100",
+    identifier: "limit-buy-fok-1",
+    time_in_force: "fok",
+  }]);
+});
+
 test("ambiguous and duplicate-identifier submit results are UNKNOWN and never retried", async () => {
   let transportCalls = 0;
   const transportPort = new UpbitExchangeExecutionPort(mutationClient(async () => { transportCalls += 1; throw new Error("socket reset after request"); }));

@@ -207,7 +207,8 @@ function toUpbitOrderRequest(request: ExchangeSubmitOrderRequest): UpbitSubmitOr
   const identifier = validateIdentifier(request.clientOrderId);
   if (request.orderType === "LIMIT") {
     if (request.requestedQuoteAmount !== null) throw new UpbitConfigurationError("limit orders cannot include requestedQuoteAmount");
-    return { market, side: request.side === "BUY" ? "bid" : "ask", ord_type: "limit", volume: requiredPositiveDecimal(request.requestedQuantity, "volume"), price: requiredPositiveDecimal(request.limitPrice, "price"), identifier };
+    const limitOrder: UpbitSubmitOrderRequest = { market, side: request.side === "BUY" ? "bid" : "ask", ord_type: "limit", volume: requiredPositiveDecimal(request.requestedQuantity, "volume"), price: requiredPositiveDecimal(request.limitPrice, "price"), identifier };
+    return request.side === "BUY" ? { ...limitOrder, time_in_force: "fok" } : limitOrder;
   }
   if (request.orderType !== "MARKET" || request.limitPrice !== null) throw new UpbitConfigurationError("Invalid market order shape");
   if (request.side === "BUY") {
