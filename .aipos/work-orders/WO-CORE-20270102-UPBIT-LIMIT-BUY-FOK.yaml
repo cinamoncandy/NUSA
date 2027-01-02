@@ -49,7 +49,7 @@ safety:
   aiAuthority: ZERO_AUTHORITY
   fail_closed: true
 acceptance:
-  - Synthetic execution-port tests prove LIMIT BUY includes FOK in the signed request body.
+  - Synthetic execution-port tests prove LIMIT BUY includes FOK in the normalized payload passed to a fake mutation client; the fail-closed production transport does not sign or send a write.
   - A regression proves LIMIT SELL remains unchanged and MARKET order mappings remain unchanged.
   - Existing Upbit execution-port tests and strict changed-source typecheck pass.
   - Read-only/default production mutation guards continue to pass.
