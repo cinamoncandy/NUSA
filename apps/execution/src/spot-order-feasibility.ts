@@ -169,13 +169,13 @@ function fresh(observedAtMs: number, maxAgeMs: number, nowMs: number): boolean {
   return time(observedAtMs) && Number.isSafeInteger(maxAgeMs) && maxAgeMs > 0 && observedAtMs <= nowMs && nowMs - observedAtMs <= maxAgeMs;
 }
 
-/** What must hold before any order, buy or sell. A market sell names no price, so a tick that is unknown, broken or contradicted does not matter to it: `priced` is then false. */
+/** What must hold before any order, buy or sell. A market sell names no price, so a tick that is unknown, broken or contradicted does not matter to it, and nor does a warning or caution that cannot be read: `priced` is then false. */
 export function spotContextBlock(market: string, context: SpotContext, priced = true): SpotOrderBlock | null {
   if (!object(context)) return "INVALID_INPUT";
   const { rules, state, quote, policy, nowMs } = context;
   if (!rulesValid(rules, priced) || !object(state) || !object(quote) || !object(policy) || typeof market !== "string") return "INVALID_INPUT";
   if (!time(nowMs) || !/^KRW-[A-Z0-9]+$/.test(market)
-    || typeof state.warning !== "boolean" || !texts(state.cautions) || !texts(policy.blockingCautions)
+    || (priced && (typeof state.warning !== "boolean" || !texts(state.cautions) || !texts(policy.blockingCautions)))
     || (state.tradingEndsAtMs !== null && !time(state.tradingEndsAtMs))) return "INVALID_INPUT";
   if (rules.market !== market || state.market !== market || quote.market !== market) return "MARKET_MISMATCH";
   if (!fresh(rules.observedAtMs, policy.maxRulesAgeMs, nowMs)) return "RULES_STALE";
