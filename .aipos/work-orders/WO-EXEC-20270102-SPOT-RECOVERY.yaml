@@ -27,12 +27,14 @@ rules:
   - "EXITING is named when a sale was sent since the last buy. A cut looks the same, so it is not guessed."
   - "After a loss no signal given up to now buys."
 verification:
-  - "tests/spot-execution-link.test.js, 22 tests, 6 of them new: a cold start with the stored memory at eight points of a trade gives the same memory; without it at four points, with and without the decision of the strategy; rows from before the last buy; 27 broken rows; and the finding below"
+  - "tests/spot-execution-link.test.js, 23 tests, 7 of them new: a cold start with the stored memory at eight points of a trade gives the same memory; without it at four points, with and without the decision of the strategy; rows from before the last buy; 27 broken rows; and the findings below"
   - "60 invented worlds of two strategies and two markets, every third on SQLite with cold starts in between: about 190 with a stored memory, equal to that of a process that had not ended, and about 260 without. What is held is the same, no stop belongs to another buy, no signal buys twice, no false mismatch of the account"
   - "121 deliberate faults in the compiled module: 115 caught, the six left change no result"
   - full tsc, type-safety audit, preflight
 findings:
-  - "In ExecutionService (a CORE file, not changed here): an ACCEPTED order that ended at the venue without a fill can never become CANCELED, because the table of allowed changes has no such step, and replayRecovery drops the error. The market stays in flight and a stop in it is never sent. Asking for a cancel resolves it, whether the venue answers or refuses it. Two tests keep this until CORE changes it."
+  - "In ExecutionService on main (a CORE file, not changed here): an ACCEPTED order that ended at the venue without a fill never becomes CANCELED, so its market stays in flight and a stop in it is never sent. Known since note 36 to CORE, and fixed in PR 3787, which is not merged. New here: until then, asking for a cancel resolves it, whether the venue answers or refuses it."
+  - "All six states an order can be left in, against seven states of the order at the venue, in memory and on SQLite: after a restart it ends as the venue says. Left are the case above, and an order that the venue does not know (note 40)."
+  - "Low: if a cancel is tried while the execution port is switched off, the order is SUBMISSION_UNKNOWN. An order still open at the venue without a fill then stays so, because there is no step from there to CANCEL_REQUESTED. The Upbit port itself never gets there. Told to CORE."
 known_limits:
   - "The executions are found through the ledger (sourceTradeId) and the list of active ones, which has to be read before the recovery of the execution service runs. One that ended and was not booked when the process died is in neither. spotExpectedBalances then shows a mismatch (tested); the repository needs a read for ended executions (notes 40 and 41 to CORE)."
   - "All bookings of one execution have to be one transaction. A sale for two strategies that is booked for one of them only would count as booked."
