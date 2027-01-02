@@ -1,0 +1,40 @@
+id: WO-EXEC-20270102-SPOT-ACCOUNT-CHECK
+title: "What the spot account must hold by our own books, for the existing balance reconciliation"
+status: IN_PROGRESS
+priority: P1
+owner: nusa-development
+base_branch: main
+base_sha: 54b6a798e4537cbd8006766c87025570739c4774
+depends_on: WO-EXEC-20270102-SPOT-EXECUTION-LINK (branch claude/spot-execution-link at c193335a), which depends on PR 3784
+authority_impact: none
+owner_approval: "2027-01-02 22:26 KST: OWNER direction: orders and fills, agreement of balances and ledger, risk, recovery and checks of the venue connection come first; no new strategies, no UI work. Live activation and real orders stay with the OWNER."
+scope:
+  - apps/execution/src/spot-account-check.ts
+  - apps/execution/src/index.ts (one export)
+  - tests/spot-account-check.test.js
+  - tests/spot-execution-link.test.js (the invented account is compared with its books after every round)
+exclusions:
+  - No change to balance-reconciliation.ts, the Upbit reconciliation adapter, order-admission.ts or any other CORE file.
+  - No caller in a running program, no request to the venue, no tolerance or limit chosen.
+why: "reconcileBalance and the adapter that reads the balances of the venue are in main. The other side, what our books say must be there, had no producer: only tests called reconcileBalance, with typed in amounts."
+change: "spotExpectedBalances gives a LocalBalanceSnapshot for KRW and every coin, or null and the reason when the asset cannot be compared right now."
+rules:
+  - "A mismatch restricts the account until two people release it. So an asset is compared only when nothing can move it: no open order (for KRW in any market), no execution changed at or after the question to the venue less the settling time of the caller, every execution in the ledger with its money."
+  - "Coins count from what was filled, booked or not. KRW counts only from the ledger, which knows the fees."
+  - "Money at the start, deposits, withdrawals and coins held before come from the caller. One that is left out is a mismatch."
+  - "Every currency in the answer of the venue is compared, also one that the books do not know."
+  - "A ledger that differs from the positions made from it is an error of its own."
+verification:
+  - "tests/spot-account-check.test.js: 3 tests by hand. 58 deliberate faults in the compiled module; the 2 left make no difference (a time of 0, the order of equal names)"
+  - "tests/spot-execution-link.test.js: 60 invented worlds with two strategies and two markets through the real execution service, ledger, Upbit adapter and reconcileBalance, with part fills, lost answers, restarts, cancels and answers from before the round: no false mismatch. 1,000 more worlds once: about 49,000 comparisons, all matched"
+  - "The same path with faults put in: missing coins, missing KRW, a coin gone from the answer, a coin nobody knows, coins locked by an order that is not ours, a deposit that was not told, an execution the books do not know. Each is a MISMATCH of exactly its assets"
+  - full tsc, type-safety audit, preflight
+known_limits:
+  - "No real answer was used. How Upbit rounds the KRW balance and how long after a fill it changes are not known here. The caller sets the tolerance and the settling time."
+  - "While an order is always open somewhere, KRW is never compared. In the invented worlds that was nine of ten times."
+  - "An execution that ended without a known fee keeps KRW out of the comparison until somebody books it (note 38 to CORE)."
+  - "shortByAtMostRaw grows by two units of 1e-8 KRW for every booking."
+for_core:
+  - "admitOrder blocks sales as well as buys while a restriction is active, although the restriction says new exposure. One mismatch would keep a stop from being sold."
+  - "UpbitAccountReconciliationProvider answers unavailable for a currency that is not in the account and has no decimals, and its constructor throws on a currency in the account without decimals. Both need the decimals of the venue answer and of the books together."
+independent_review: "None yet."

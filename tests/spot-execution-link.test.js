@@ -2,7 +2,7 @@
 // From planned orders through the real execution service and the real Upbit mapping to fills, parts, memory and ledger. The venue is invented and answers in the
 // shapes of Upbit; no network, no key, no real price. The surge pullback is used because its answer carries a stop; it failed its own study and nothing here changes that.
 const test = require("node:test"), assert = require("node:assert/strict");
-const x = require("../dist/apps/execution/src/index.js"), exec = require("../dist/apps/execution/src/durable-execution.js"), upbit = require("../dist/apps/desktop/src/exchange/upbitExecutionRestClient.js"), rest = require("../dist/apps/desktop/src/exchange/upbitRestAdapter.js");
+const x = require("../dist/apps/execution/src/index.js"), exec = require("../dist/apps/execution/src/durable-execution.js"), upbit = require("../dist/apps/desktop/src/exchange/upbitExecutionRestClient.js"), rest = require("../dist/apps/desktop/src/exchange/upbitRestAdapter.js"), { UpbitAccountReconciliationProvider } = require("../dist/apps/desktop/src/exchange/upbitReconciliationAdapter.js");
 const oft = require("../dist/apps/cloud/src/paperSurgePullbackContract.js"), contracts = require("../dist/packages/contracts/src/index.js"), storage = require("../dist/packages/storage/src/index.js"), durable = require("../dist/packages/storage/src/durable-execution.js"), spec = require("../dist/apps/cloud/src/researchVenueSpec.js"), { mulberry32 } = require("../scripts/lib/preregisteredStudyStats.js");
 const S = x.SPOT_SCALE, krw = (n) => BigInt(n) * S, raw = (n) => x.spotRaw(n.toFixed(8)), MIN = 60_000, HOUR = 60 * MIN, NOW = Date.UTC(2001, 0, 8), A = "KRW-AAA", B = "KRW-BBB", total = (list) => list.reduce((a, b) => a + b, 0n);
 const text = (r, places = 8) => { const one = 10n ** BigInt(places), rest = (r % one).toString().padStart(places, "0").replace(/0+$/, ""); return `${r / one}${rest && `.${rest}`}`; };
@@ -54,13 +54,27 @@ function facts(venue, market, more) {
 /** One account: what CORE has to keep, and the order of the steps in one round. `signals(held)` gives each strategy its answer. */
 class Account {
   constructor(venue, ids, { sqlite = false, markets = [A] } = {}) {
-    Object.assign(this, { venue, ids, markets, memory: new Map(), known: [], booked: new Set(), held: [] }); this.db = new storage.SqliteDatabase(); this.snapshots = new storage.SqliteStrategyPositionSnapshotRepository(this.db);
-    this.ledger = new storage.StrategyPositionSnapshotService(new storage.SqlitePositionLedgerRepository(this.db), this.snapshots, new storage.SqliteAppliedLedgerMarkerRepository(this.db), this.db); this.repo = sqlite ? new durable.SqliteDurableExecutionRepository(this.db) : new exec.InMemoryExecutionRepository(); this.restart();
+    Object.assign(this, { venue, ids, markets, memory: new Map(), known: [], booked: new Set(), held: [], changed: new Map() }); this.db = new storage.SqliteDatabase(); this.snapshots = new storage.SqliteStrategyPositionSnapshotRepository(this.db);
+    this.ledger = new storage.StrategyPositionSnapshotService(this.entries = new storage.SqlitePositionLedgerRepository(this.db), this.snapshots, new storage.SqliteAppliedLedgerMarkerRepository(this.db), this.db); this.repo = sqlite ? new durable.SqliteDurableExecutionRepository(this.db) : new exec.InMemoryExecutionRepository(); this.restart();
   }
   restart() { this.service = new exec.ExecutionService(this.repo, new upbit.UpbitExchangeExecutionPort(new Client(this.venue)), true); }
   kept(id, m) { return this.memory.get(`${id} ${m}`) ?? x.EMPTY_SPOT_STRATEGY_MEMORY; }
   book(id, m) { return this.snapshots.get("w", id, m) ?? contracts.emptyStrategyPositionSnapshot("w", id, m); }
-  seen() { return x.readSpotExecutions(this.ids.flatMap((strategyId) => this.markets.map((market) => ({ strategyId, market, heldRaw: this.book(strategyId, market).baseQtyRaw }))), this.known.map((id) => ({ record: this.repo.get(id), fills: this.repo.fills(id), lastReason: this.repo.transitions(id).at(-1).reasonCode, booked: this.booked.has(id) })), this.venue.now); }
+  books() { return this.ids.flatMap((strategyId) => this.markets.map((market) => ({ strategyId, market, heldRaw: this.book(strategyId, market).baseQtyRaw }))); }
+  /** The service stamps a change with the clock of this machine; here it gets the time of the invented world. */
+  executions() { return this.known.map((id) => { const record = this.repo.get(id), last = this.changed.get(id); if (last?.version !== record.version) this.changed.set(id, { version: record.version, at: this.venue.now }); return { record: { ...record, updatedAt: new Date(this.changed.get(id).at).toISOString() }, fills: this.repo.fills(id), lastReason: this.repo.transitions(id).at(-1).reasonCode, booked: this.booked.has(id) }; }); }
+  seen() { return x.readSpotExecutions(this.books(), this.executions(), this.venue.now); }
+  /** What the books say against an answer of the venue, through the existing adapter and the existing comparison. The venue leaves out a currency with
+   *  nothing in it, and the adapter calls that unavailable unless it has the decimals, so they are given for every asset of the books too. Gives the status or the reason of every asset. */
+  compare(start, { rows, askedAtMs } = { rows: this.venue.accounts(), askedAtMs: this.venue.now + 1 }, more = {}) {
+    const readAtMs = Math.max(askedAtMs, this.venue.now) + 1, balances = x.spotExpectedBalances({ accountId: "w", moved: [{ asset: "KRW", amountRaw: start }], entries: this.entries.list(), booked: this.books(), executions: this.executions(), seenAssets: rows.map((row) => row.currency), askedAtMs, answeredAtMs: askedAtMs, readAtMs, settleMs: 0, ...more }), provider = new UpbitAccountReconciliationProvider({ snapshot: { accountId: "w", observedAtMs: askedAtMs, balancesComplete: true, accounts: rows }, decimalsByCurrency: Object.fromEntries(balances.map(({ asset }) => [asset, asset === "KRW" ? 16 : 8])) });
+    const restrictions = new x.InMemoryOrderOperationalRestrictionRepository(), status = {}, records = new Map(), evidence = { append: (e) => records.set(e.reconciliationId, e), getById: (id) => records.get(id), getLatest: () => undefined };
+    for (const { asset, expected, why, shortByAtMostRaw } of balances) {
+      if (expected === null) { status[asset] = why; continue; } const finer = asset === "KRW" ? S : 1n;
+      status[asset] = x.reconcileBalance({ reconciliationId: `c-${asset}`, restrictionId: `r-${asset}`, local: { ...expected, walletBalanceRaw: expected.walletBalanceRaw * finer, availableBalanceRaw: expected.availableBalanceRaw * finer }, provider, policy: { walletBalanceToleranceRaw: shortByAtMostRaw * finer, availableBalanceToleranceRaw: shortByAtMostRaw * finer }, restrictions, evidence, nowMs: readAtMs }).status;
+    }
+    assert.equal(restrictions.getActiveForAccount("w") !== undefined, Object.values(status).includes("MISMATCH")); return status;
+  }
   /** After a restart and before every round: ask the venue, book, and tell the memories. */
   async settle(again = true) {
     await this.service.replayRecovery(); const read = this.seen();
@@ -212,14 +226,30 @@ test("random worlds: pieces, lost answers, restarts, cancels, no money and clock
   for (let run = 0; run < 60; run += 1) {
     const random = mulberry32(run + 1), start = krw(300_000), venue = new Venue(start), markets = [A, B], account = new Account(venue, ["S", "T"], { markets, sqlite: run % 10 === 0 }), stops = new Map(); for (const m of markets) venue.price.set(m, 1_000); venue.ahead = Math.floor((random() - 0.5) * 6_000);
     for (let i = 0; i < 40; i += 1) {
+      const early = { rows: venue.accounts(), askedAtMs: venue.now + 1 }, compare = (when, answer) => { for (const [asset, status] of Object.entries(account.compare(start, answer))) { assert.notEqual(status, "MISMATCH", `${run} ${i} ${when} ${asset}`); add(`${when} ${asset === "KRW" ? "cash" : "coin"} ${status}`); } };
       venue.now = NOW + i * MIN + Math.floor(random() * 999); for (const m of markets) { venue.price.set(m, Math.max(200, Math.round(venue.price.get(m) * (1 + (random() - 0.5) * 0.06)))); if (random() < 0.8) { const open = [...venue.orders.values()].find((o) => o.market === m && o.state === "wait"); venue.fill(m, random() < 0.4 ? 37n : 100n, open?.filled > 0n || random() < 0.5); } }
       if (random() < 0.2) { account.restart(); add("restart"); } if (random() < 0.15) venue.lose = true;
       for (const e of await account.service.listActiveExecutions()) if (e.state === "PARTIALLY_FILLED" && random() < 0.5) { await account.service.requestCancel(e.executionId); await account.service.cancel(e.executionId); add("cancel"); }
       const out = await account.round((id, m, held) => { if (held > 0n) { assert.deepEqual(account.kept(id, m).opened.stop, stops.get(`${id} ${m} ${account.kept(id, m).lastEntrySignalAtMs}`), "the stop of its own buy"); return say(random() < 0.15 ? "SELL" : "HOLD", venue.now); } const stop = buy(venue.now, Math.floor(venue.price.get(m) * 0.97)); if (random() < 0.5) return say("HOLD", venue.now); stops.set(`${id} ${m} ${venue.now}`, stop.stop); return stop; }, { cash: random() < 0.1 ? krw(900_000) : undefined });
-      venue.lose = false; account.check(start); for (const e of out.records) add(e.state); for (const p of out.planned) add(p.strategyIds.length > 1 ? "shared" : p.intent.side); for (const p of out.r.parts) if (p.exit.action === "EXIT") add(p.exit.reason);
+      venue.lose = false; account.check(start); compare("now"); compare("early", early); for (const e of out.records) add(e.state); for (const p of out.planned) add(p.strategyIds.length > 1 ? "shared" : p.intent.side); for (const p of out.r.parts) if (p.exit.action === "EXIT") add(p.exit.reason);
       for (const h of out.read.holdings) if (h.heldRaw > 0n) assert.ok(account.kept(h.strategyId, h.market).opened.openedAtMs <= venue.now, "never opened in the future");
     }
     venue.now += MIN; for (const m of markets) venue.fill(m, 100n, true); const last = await account.settle(); assert.deepEqual([last.inFlight, last.feeUnknown], [[], []]); assert.ok(account.check(start)); for (const id of account.ids) for (const m of markets) { const a = account.book(id, m), b = account.ledger.rebuildFromLedger("w", id, m); assert.deepEqual([b.baseQtyRaw, b.quoteCostRaw, b.realizedPnlRaw], [a.baseQtyRaw, a.quoteCostRaw, a.realizedPnlRaw]); } assert.equal(venue.orders.size + (count.REJECTED ?? 0) - (count.before ?? 0), venue.posts); count.before = count.REJECTED ?? 0; account.db.close?.();
   }
-  for (const k of ["BUY", "SELL", "shared", "cancel", "restart", "ACCEPTED", "REJECTED", "SUBMISSION_UNKNOWN", "STOP_REACHED", "STRATEGY_EXIT"]) assert.ok((count[k] ?? 0) >= 20, `${k} ${JSON.stringify(count)}`);
+  for (const k of ["BUY", "SELL", "shared", "cancel", "restart", "ACCEPTED", "REJECTED", "SUBMISSION_UNKNOWN", "STOP_REACHED", "STRATEGY_EXIT", "now cash MATCHED", "now coin MATCHED", "now cash ORDER_OPEN", "now coin ORDER_OPEN", "early cash MATCHED", "early coin MATCHED", "early cash JUST_CHANGED", "early coin JUST_CHANGED"]) assert.ok((count[k] ?? 0) >= 20, `${k} ${JSON.stringify(count)}`);
+});
+
+test("the account against the books: everything that is not in the books is found, and a deposit that is told is not", async () => {
+  const start = krw(300_000), venue = new Venue(start), account = new Account(venue, ["S", "T"], { markets: [A, B] }), ok = { AAA: "MATCHED", BBB: "MATCHED", KRW: "MATCHED" }; for (const m of [A, B]) venue.price.set(m, 1_000);
+  await account.round((id) => (id === "S" ? buy(venue.now, 950) : say("HOLD", venue.now))); venue.now += 1_000; for (const m of [A, B]) venue.fill(m, 100n, true); await account.settle(); venue.now += 1_000;
+  assert.deepEqual(account.compare(start), ok); const rows = venue.accounts(), now = venue.now + 1, change = (currency, row) => ({ askedAtMs: now, rows: rows.map((r) => (r.currency === currency ? { ...r, ...row(r) } : r)) }), less = (r) => ({ balance: (Number(r.balance) - 1).toFixed(8) });
+  assert.deepEqual(account.compare(start, change("AAA", less)), { ...ok, AAA: "MISMATCH" }); assert.deepEqual(account.compare(start, change("KRW", less)), { ...ok, KRW: "MISMATCH" });
+  assert.deepEqual(account.compare(start, { askedAtMs: now, rows: rows.filter((r) => r.currency !== "BBB") }), { ...ok, BBB: "MISMATCH" }, "coins that are gone from the answer");
+  assert.deepEqual(account.compare(start, { askedAtMs: now, rows: [...rows, { ...rows[1], currency: "CCC", balance: "0.5", locked: "0" }] }), { ...ok, CCC: "MISMATCH" }, "a coin nobody knows");
+  assert.deepEqual(account.compare(start, change("AAA", (r) => ({ balance: "0", locked: r.balance }))), { ...ok, AAA: "MISMATCH" }, "locked by an order that is not ours");
+  venue.cash += krw(7) * S; assert.deepEqual(account.compare(start), { ...ok, KRW: "MISMATCH" }); assert.deepEqual(account.compare(start + krw(7)), ok); venue.cash -= krw(7) * S;
+  const known = account.known; account.known = []; assert.deepEqual(account.compare(start), ok, "executions that are booked and long over need not be given"); account.known = known;
+  const lost = account.known.at(-1), m = account.repo.get(lost).market, entries = account.entries.list().filter((e) => e.symbol !== m), booked = account.books().filter((b) => b.market !== m), executions = account.executions().filter((e) => e.record.executionId !== lost);
+  assert.deepEqual(account.compare(start, undefined, { entries, booked, executions }), { ...ok, [m.slice(4)]: "MISMATCH", KRW: "MISMATCH" }, "an execution that the books do not know");
+  assert.throws(() => account.compare(start, undefined, { entries }), /SPOT_ACCOUNT_LEDGER_AND_POSITIONS_DIFFER/);
 });
